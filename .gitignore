@@ -1,0 +1,15 @@
+# User personal save & config files
+dragon_3d_save.cfg
+dragon_settings.cfg
+
+# Raw intermediate scratch assets & legacy v1-v4 part files
+assets/base/
+assets/seg_tier*.png
+assets/tail_tier*.png
+dragon.png
+
+# Build / OS temp files
+*.pdb
+*.tmp
+Thumbs.db
+.DS_Store

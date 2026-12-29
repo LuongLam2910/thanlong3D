@@ -1,0 +1,58 @@
+# 🐉 Thần Long 3D Bảo Các (Desktop Dragon 3D)
+
+Ứng dụng thú cưng **Rồng Phương Đông 3D** sống động trên màn hình Windows Desktop — sử dụng công nghệ **dựng lưới xương sống Spine-3D liền khối (76 trạm Catmull-Rom)**, hòa trộn ánh sáng **Phun Lửa 3D HDR chân thực**, **Tổ Mây Vân Đài 3D** ở góc màn hình, hệ thống **Cày Chay Lên Cấp** từ lượt gõ phím & click chuột hằng ngày cùng **Cửa Hàng 44 Thần Trang & Phòng Mặc Thử 3D trực tiếp**.
+
+![6 Hệ Phun Lửa 3D HDR](docs/preview_breath.png)
+
+![Các Skin Rồng 3D & Ngủ Trên Tổ Mây](docs/preview_skins.png)
+
+---
+
+## ✨ Tính năng nổi bật
+
+### 1. 🔥 Dí & Kéo Con Lăn Chuột Giữa Để Phun Lửa 3D HDR Theo Hướng Kéo
+- **Điều khiển phun lửa chủ động**: Ở bất kỳ đâu trên màn hình, chỉ cần **nhấn giữ nút con lăn chuột giữa (Middle Mouse Button) và kéo chuột**, Rồng sẽ lập tức quay đầu khóa mục tiêu theo hướng con trỏ của bạn và phun luồng **lửa thể tích 3D (FBM Fluid HDR)** cuồn cuộn!
+- **6 Hệ Hơi Thở Rồng 3D Chân Thực**:
+  - **Đốm Lửa Sơ Khai**: Ngọn lửa hổ phách ấm áp kèm tàn lửa bay.
+  - **Tam Muội Chân Hỏa**: Bão lửa đỏ-cam-vàng thể tích 3D lõi trắng rực cháy.
+  - **Hàn Băng Tuyệt Đỉnh**: Sương tuyết cực hàn kết hợp **mảnh đao băng tinh đa diện 3D** xoay trong không trung.
+  - **Thanh Liên Địa Tâm Hỏa**: Lửa luyện đan xanh ngọc bích huyền ảo.
+  - **Tử Lôi Thần Điện**: Luồng plasma tím-lam phóng **hồ quang sét phân nhánh HDR** xé toạc không gian.
+  - **Tinh Hà Hủy Diệt**: Quang phổ siêu tân tinh kèm tia sét hoàng kim và vòng xung kích.
+
+### 2. 🐉 Mô Hình Rồng 3D Liền Khối Chuẩn HD/4K & Click Xuyên Qua 100%
+- **Lưới Spine-3D 76 trạm liền mạch**: Thân vảy 3D, vảy bụng ngà, gai lưng vàng và chóp đuôi lửa được dệt thành một dải lưới tam giác 3D liên tục, không gãy khúc khi lượn chữ S.
+- **Sắc nét 100% ở mọi kích cỡ (`35%` → `200%`)**: Bộ đệm Mipmap lọc `HighQualityBicubic` tự động khớp mật độ điểm ảnh thực tế.
+- **Click xuyên qua hoàn toàn (`WS_EX_TRANSPARENT`)**: Không bao giờ cản trở thao tác làm việc, lập trình, lướt web hay chơi game.
+
+### 3. ☁ Tổ Mây Vân Đài 3D & Ngủ Nghỉ Bình Yên (`Zzz`)
+- **Tự động bay về tổ ngủ**: Khi buông chuột rảnh sau `4 giây`, Rồng tự bay về đặt 4 chân lên đài vàng của Tổ Mây, **nhắm khít mí mắt vảy 3D** và thở chậm thả bong bóng `Zzz`.
+- **Phóng to / Thu nhỏ & Ẩn Tổ Mây thông minh**:
+  - Lăn con lăn chuột trên Tổ Mây (hoặc kéo thanh trượt trong `MENU`) để chỉnh kích thước Tổ Mây (`40% – 165%`).
+  - Có thể **ẩn riêng bảng điểm** dưới tổ để chỉ giữ lại đám mây 3D thuần khiết, hoặc **ẩn hẳn Tổ Mây** (khi ẩn tổ, lúc rảnh chuột Rồng sẽ tự bay khuất ra ngoài mép màn hình và bay trở lại ngay khi bạn dùng chuột!).
+
+### 4. 🛒 Nút `MENU` Nổi Cạnh Màn Hình, Cày Chay & Phòng Mặc Thử 3D
+- **Cày chay thực lực (`Lv.1 → Lv.100+`, 8 Đại Cảnh Giới)**: Mọi lượt gõ bàn phím và click chuột được gộp thành **Tổng Tích Lũy** để lên cấp và nhận **Điểm Đổi Quà**.
+- **44 Thần Trang có hình ảnh 3D qua 8 nhóm**: *Skin Rồng, Phun Lửa, Áo Giáp, Long Bào, Mũ Miện, Mắt Rồng, Râu Rồng, Móng Vuốt*.
+- **Phòng Mặc Thử Rồng 3D (60 FPS)**: Hỗ trợ cả chế độ **`◧ Ô Nhỏ Bên Cạnh`** và **`⛶ Mở Rộng Lớn`**, cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên chú Rồng 3D bên cạnh trước khi đổi điểm.
+
+---
+
+## 🚀 Chạy ngay hoặc Tự biên dịch từ mã nguồn
+
+### Cách 1: Chạy trực tiếp
+Tải và mở ngay file chạy độc lập **`DesktopDragon.exe`** (đã nhúng sẵn toàn bộ 56 tài nguyên 3D bên trong, không cần cài thêm thư viện ngoài).
+
+### Cách 2: Biên dịch từ mã nguồn (Windows PowerShell)
+Sử dụng trình biên dịch C# có sẵn của Windows (`.NET Framework 4.x`):
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+.\DesktopDragon.exe
+```
+
+## 📂 Cấu trúc mã nguồn
+- `DragonModels.cs`: Quản lý dữ liệu tu luyện, lưu trữ, bộ icon vector, thanh trượt vàng RPG và nạp tài nguyên 3D.
+- `CloudAndHubForms.cs`: Tổ Mây Vân Đài 3D, bộ đếm Raw Input toàn cục (Phím + Chuột), Nút `MENU` nổi ở cạnh màn hình.
+- `ShopFittingRoomForm.cs`: Cửa hàng trang bị có ảnh 3D (chế độ Ô Nhỏ / Mở To) và Phòng Mặc Thử Rồng 3D trực tiếp.
+- `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
+- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao.

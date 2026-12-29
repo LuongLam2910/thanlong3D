@@ -1,0 +1,2625 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace DesktopDragon3D
+{
+    internal sealed class Particle3D
+    {
+        public float X, Y;
+        public float VX, VY;
+        public float Life, MaxLife;
+        public float Size;
+        public float Stretch = 1.0f;
+        public float AngleRad;
+        public float SpinRadPerSec;
+        public int VfxSpriteIdx = -1; // 0..7 => HD 3D Volumetric FBM Breath Sprite!
+        public Color MainColor;
+        public Color SubColor;
+        public bool IsBreath;
+        public bool IsEmberSpark;
+        public bool IsIceShard;
+        public bool IsLightningBolt;
+        public PointF[] BoltPoints;
+        public PointF[] BoltBranch;
+        public bool IsShockwave;
+        public bool IsSleepZ;
+        public string TextGlyph;
+    }
+
+    // =========================================================================
+    // FAST PREMULTIPLIED TEXTURE BUFFER FOR WATERTIGHT SPINE-3D RIBBON MESH
+    // =========================================================================
+    internal sealed class PremulTextureBuffer
+    {
+        public readonly int Width;
+        public readonly int Height;
+        public readonly int[] Pixels;
+
+        public PremulTextureBuffer(Bitmap premulBmp)
+        {
+            Width = premulBmp.Width;
+            Height = premulBmp.Height;
+            Pixels = new int[Width * Height];
+            BitmapData bd = premulBmp.LockBits(
+                new Rectangle(0, 0, Width, Height),
+                ImageLockMode.ReadOnly,
+                PixelFormat.Format32bppPArgb);
+            try
+            {
+                Marshal.Copy(bd.Scan0, Pixels, 0, Pixels.Length);
+            }
+            finally
+            {
+                premulBmp.UnlockBits(bd);
+            }
+        }
+    }
+
+    // =========================================================================
+    // REUSABLE 3D ARTICULATED DRAGON RENDERER (WATERTIGHT SPINE MESH + 4K HQ)
+    // =========================================================================
+    internal sealed class Dragon3DRenderer : IDisposable
+    {
+        public const int MaxSpineJoints = 54;
+        public const int MeshStations = 76;
+        public const int WhiskerNodes = 11;
+        public const int EyeTrailLen = 12;
+
+        private readonly DragonAssetBundle _assets;
+        private readonly ScaledSpriteCache _scaleCache = new ScaledSpriteCache();
+        private readonly Dictionary<long, PremulTextureBuffer> _bodyMipCache = new Dictionary<long, PremulTextureBuffer>();
+        private readonly PremulTextureBuffer[] _breathVfxBufs = new PremulTextureBuffer[8];
+
+        private Bitmap _meshLayer;
+        private int[] _meshPixels;
+        private byte[] _shadowStamp;
+        private int _meshW, _meshH;
+
+        private Bitmap _vfxLayer;
+        private int[] _vfxPixels;
+        private int _vfxW, _vfxH;
+        private float _breathStreamAccum = 0.0f;
+        private float _muzzleFlashHeat = 0.0f;
+
+        // Reusable mesh station arrays (Tail = 0 -> Neck = MeshStations - 1)
+        private readonly float[] _arcLen = new float[MaxSpineJoints];
+        private readonly float[] _mx = new float[MeshStations];
+        private readonly float[] _my = new float[MeshStations];
+        private readonly float[] _mz = new float[MeshStations];
+        private readonly float[] _upx = new float[MeshStations];
+        private readonly float[] _upy = new float[MeshStations];
+        private readonly float[] _tmpX = new float[MeshStations];
+        private readonly float[] _tmpY = new float[MeshStations];
+        private readonly float[] _topX = new float[MeshStations];
+        private readonly float[] _topY = new float[MeshStations];
+        private readonly float[] _botX = new float[MeshStations];
+        private readonly float[] _botY = new float[MeshStations];
+
+        // Spine joints (0 = Neck Socket, jointCount - 1 = Tail Tip)
+        public readonly float[] Jx = new float[MaxSpineJoints];
+        public readonly float[] Jy = new float[MaxSpineJoints];
+        public readonly float[] Jz = new float[MaxSpineJoints];
+        public readonly float[] Jang = new float[MaxSpineJoints];
+
+        private readonly float[] _w1x = new float[WhiskerNodes];
+        private readonly float[] _w1y = new float[WhiskerNodes];
+        private readonly float[] _w1px = new float[WhiskerNodes];
+        private readonly float[] _w1py = new float[WhiskerNodes];
+
+        private readonly float[] _w2x = new float[WhiskerNodes];
+        private readonly float[] _w2y = new float[WhiskerNodes];
+        private readonly float[] _w2px = new float[WhiskerNodes];
+        private readonly float[] _w2py = new float[WhiskerNodes];
+
+        private readonly PointF[] _eyeTrail = new PointF[EyeTrailLen];
+        private int _eyeTrailCount = 0;
+
+        public float FacingSign = 1.0f;
+        public float PerchBlend = 0.0f;
+        public float SleepBlend = 0.0f;
+        private float _sleepZAccum = 0.0f;
+        private float _nextBlinkTimer = 4.5f;
+        private float _blinkActiveTimer = 0.0f;
+        private double _animTime = 0.0;
+
+        public readonly List<Particle3D> Particles = new List<Particle3D>();
+        private readonly Random _rng = new Random();
+
+        public Dragon3DRenderer(DragonAssetBundle assets)
+        {
+            _assets = assets;
+            for (int i = 0; i < 8; i++)
+            {
+                if (_assets.BreathSprites[i] != null)
+                    _breathVfxBufs[i] = new PremulTextureBuffer(_assets.BreathSprites[i]);
+            }
+        }
+
+        public void Dispose()
+        {
+            _scaleCache.Dispose();
+            _bodyMipCache.Clear();
+            if (_meshLayer != null) { _meshLayer.Dispose(); _meshLayer = null; }
+            if (_vfxLayer != null) { _vfxLayer.Dispose(); _vfxLayer = null; }
+        }
+
+        public void ResetPose(float x, float y)
+        {
+            for (int i = 0; i < MaxSpineJoints; i++)
+            {
+                Jx[i] = x - i * 8f;
+                Jy[i] = y;
+                Jz[i] = 0f;
+                Jang[i] = 0f;
+            }
+            for (int i = 0; i < WhiskerNodes; i++)
+            {
+                _w1x[i] = _w1px[i] = x - i * 5f;
+                _w1y[i] = _w1py[i] = y + i * 2f;
+                _w2x[i] = _w2px[i] = x - i * 5f;
+                _w2y[i] = _w2py[i] = y - i * 2f;
+            }
+            _eyeTrailCount = 0;
+        }
+
+        public void StepPreviewPose(
+            float dt, float headX, float headY, float headAng,
+            float scale, int jointCount, int whiskerCode, bool sleeping, PointF perch)
+        {
+            FacingSign = 1.0f;
+            PerchBlend += ((sleeping ? 1f : 0f) - PerchBlend) * Math.Min(1f, dt * 5f);
+            SleepBlend += ((sleeping ? 1f : 0f) - SleepBlend) * Math.Min(1f, dt * 5f);
+            StepKinematics(dt, headX, headY, headAng, scale, jointCount, sleeping ? 5f : 180f, whiskerCode, perch, DragonStateData.Realms[2]);
+        }
+
+        public void StepKinematics(
+            float dt, float headX, float headY, float headAng,
+            float scale, int jointCount, float speed, int whiskerCode, PointF perch, RealmInfo realm)
+        {
+            _animTime += dt;
+
+            if (_blinkActiveTimer > 0f) _blinkActiveTimer -= dt;
+            else
+            {
+                _nextBlinkTimer -= dt;
+                if (_nextBlinkTimer <= 0f)
+                {
+                    _blinkActiveTimer = 0.13f;
+                    _nextBlinkTimer = 4.2f + (float)_rng.NextDouble() * 3.8f;
+                }
+            }
+
+            Jx[0] = headX;
+            Jy[0] = headY;
+            Jz[0] = 0.25f;
+            Jang[0] = headAng;
+
+            float segSpacing = 10.6f * scale;
+            float waveSpeed = (SleepBlend > 0.5f) ? 1.8f : 7.0f;
+            float moveWaveAmp = ((SleepBlend > 0.5f ? 0.18f : 0.85f) + Math.Min(1.0f, speed / 350f) * 1.35f) * scale;
+
+            for (int i = 1; i < jointCount; i++)
+            {
+                float u = (float)i / (float)(jointCount - 1);
+
+                if (PerchBlend > 0.02f)
+                {
+                    // Smooth, wide, natural S-arch cradling the Cloud Nest cushion (zero accordion bunching!)
+                    double archAng = u * Math.PI * 1.18 + Math.Sin(_animTime * 1.25 + u * 2.0) * 0.06;
+                    float spanX = 96f * scale;
+                    float coilX = Jx[0] - FacingSign * ((float)Math.Sin(archAng * 0.72) * spanX + u * 48f * scale);
+                    float coilY = Jy[0] + (float)(1.0 - Math.Cos(archAng)) * (22f * scale) + (float)Math.Sin(u * Math.PI) * (14f * scale);
+
+                    float dx = Jx[i] - Jx[i - 1];
+                    float dy = Jy[i] - Jy[i - 1];
+                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+                    if (dist < 0.001f) { dx = -FacingSign; dy = 0f; dist = 1f; }
+                    float followX = Jx[i - 1] + (dx / dist) * segSpacing;
+                    float followY = Jy[i - 1] + (dy / dist) * segSpacing;
+
+                    float blend = PerchBlend * 0.35f;
+                    float tx = followX * (1.0f - blend) + coilX * blend;
+                    float ty = followY * (1.0f - blend) + coilY * blend;
+
+                    float cdx = tx - Jx[i - 1];
+                    float cdy = ty - Jy[i - 1];
+                    ClampVertebraDirection(i, ref cdx, ref cdy, 11.5f);
+                    float restSpacing = segSpacing * (1.0f - PerchBlend * 0.24f);
+                    Jx[i] = Jx[i - 1] + cdx * restSpacing;
+                    Jy[i] = Jy[i - 1] + cdy * restSpacing;
+                    Jz[i] = (float)Math.Cos(archAng) * 0.45f;
+                }
+                else
+                {
+                    float dx = Jx[i] - Jx[i - 1];
+                    float dy = Jy[i] - Jy[i - 1];
+                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+                    if (dist < 0.001f) { dx = -FacingSign; dy = 0f; dist = 1f; }
+
+                    float perpX = -(dy / dist);
+                    float perpY = (dx / dist);
+                    float wave = (float)Math.Sin(i * 0.30 - _animTime * waveSpeed) * moveWaveAmp * (0.25f + 0.75f * u);
+                    float tx = Jx[i - 1] + (dx / dist) * segSpacing + perpX * wave * dt * 15f;
+                    float ty = Jy[i - 1] + (dy / dist) * segSpacing + perpY * wave * dt * 15f;
+
+                    float cdx = tx - Jx[i - 1];
+                    float cdy = ty - Jy[i - 1];
+                    ClampVertebraDirection(i, ref cdx, ref cdy, 13.0f);
+                    Jx[i] = Jx[i - 1] + cdx * segSpacing;
+                    Jy[i] = Jy[i - 1] + cdy * segSpacing;
+                    Jz[i] = (float)Math.Sin(i * 0.28 - _animTime * 6.2) * 0.45f;
+                }
+
+                Jang[i] = (float)(Math.Atan2(Jy[i - 1] - Jy[i], Jx[i - 1] - Jx[i]) * 180.0 / Math.PI);
+            }
+
+            if (SleepBlend > 0.65f)
+            {
+                _sleepZAccum += dt;
+                if (_sleepZAccum >= 1.35f)
+                {
+                    _sleepZAccum = 0f;
+                    if (Particles.Count < 100)
+                    {
+                        Particle3D pz = new Particle3D();
+                        pz.X = headX + FacingSign * 22f * scale;
+                        pz.Y = headY - 18f * scale;
+                        pz.VX = FacingSign * 8f + ((float)_rng.NextDouble() - 0.5f) * 10f;
+                        pz.VY = -24f - (float)_rng.NextDouble() * 10f;
+                        pz.MaxLife = 2.0f;
+                        pz.Life = pz.MaxLife;
+                        pz.Size = (9.5f + (_rng.Next(0, 2) * 3.0f)) * Math.Max(0.75f, Math.Min(1.3f, scale));
+                        pz.IsSleepZ = true;
+                        pz.TextGlyph = (_rng.NextDouble() < 0.5) ? "Z" : "z";
+                        pz.MainColor = Color.FromArgb(255, 235, 165);
+                        Particles.Add(pz);
+                    }
+                }
+            }
+
+            StepWhiskers(dt, headX, headY, scale, whiskerCode);
+            StepEyeTrail(headX, headY, scale);
+            StepParticles(dt, realm, scale, speed, jointCount);
+        }
+
+        private void ClampVertebraDirection(int i, ref float dirX, ref float dirY, float maxDeg)
+        {
+            // Reference backward direction from joint i-1 (opposite of Jang[i-1])
+            float refBackRad = (Jang[i - 1] + 180.0f) * (float)(Math.PI / 180.0);
+            float rx = (float)Math.Cos(refBackRad);
+            float ry = (float)Math.Sin(refBackRad);
+
+            float len = (float)Math.Sqrt(dirX * dirX + dirY * dirY);
+            if (len < 0.001f)
+            {
+                dirX = rx;
+                dirY = ry;
+                return;
+            }
+            dirX /= len;
+            dirY /= len;
+
+            float dot = dirX * rx + dirY * ry;
+            float cross = rx * dirY - ry * dirX;
+            float ang = (float)Math.Atan2(cross, dot);
+            float maxRad = maxDeg * (float)(Math.PI / 180.0);
+            if (ang > maxRad) ang = maxRad;
+            else if (ang < -maxRad) ang = -maxRad;
+
+            float ca = (float)Math.Cos(ang);
+            float sa = (float)Math.Sin(ang);
+            dirX = rx * ca - ry * sa;
+            dirY = rx * sa + ry * ca;
+        }
+
+        private void StepWhiskers(float dt, float headX, float headY, float scale, int wCode)
+        {
+            float lenMult = (wCode == 4) ? 1.45f : ((wCode >= 1) ? 1.18f : 1.0f);
+            float rad = Jang[0] * (float)(Math.PI / 180.0);
+            float cos = (float)Math.Cos(rad);
+            float sin = (float)Math.Sin(rad);
+            float px = -sin * FacingSign;
+            float py = cos * FacingSign;
+
+            float snoutDist = 52f * scale;
+            _w1x[0] = headX + cos * snoutDist + px * (-6f * scale);
+            _w1y[0] = headY + sin * snoutDist + py * (-6f * scale);
+            _w2x[0] = headX + cos * snoutDist + px * (10f * scale);
+            _w2y[0] = headY + sin * snoutDist + py * (10f * scale);
+
+            float segLen = 7.2f * scale * lenMult;
+            StepVerlet(_w1x, _w1y, _w1px, _w1py, segLen, dt, 0.0);
+            StepVerlet(_w2x, _w2y, _w2px, _w2py, segLen, dt, 1.8);
+        }
+
+        private void StepVerlet(float[] x, float[] y, float[] ox, float[] oy, float segLen, float dt, double phaseOffset)
+        {
+            float calm = 1.0f - SleepBlend * 0.7f;
+            for (int i = 1; i < WhiskerNodes; i++)
+            {
+                float vx = (x[i] - ox[i]) * 0.87f;
+                float vy = (y[i] - oy[i]) * 0.87f;
+                ox[i] = x[i];
+                oy[i] = y[i];
+
+                // Gentle backward-swept flow so whiskers trail gracefully along the cheek instead of hanging straight down!
+                float sweepBackX = -FacingSign * 26f * dt;
+                float bx = (float)Math.Sin(_animTime * 5.0 + i * 0.5 + phaseOffset) * 18f * calm * dt + sweepBackX;
+                float by = ((float)Math.Cos(_animTime * 4.2 + i * 0.4 + phaseOffset) * 14f * calm + 6f) * dt;
+                x[i] += vx + bx;
+                y[i] += vy + by;
+            }
+            for (int iter = 0; iter < 3; iter++)
+            {
+                for (int i = 1; i < WhiskerNodes; i++)
+                {
+                    float dx = x[i] - x[i - 1];
+                    float dy = y[i] - y[i - 1];
+                    float d = (float)Math.Sqrt(dx * dx + dy * dy);
+                    if (d > 0.001f)
+                    {
+                        float diff = (d - segLen) / d;
+                        if (i == 1) { x[i] -= dx * diff; y[i] -= dy * diff; }
+                        else
+                        {
+                            x[i - 1] += dx * diff * 0.35f;
+                            y[i - 1] += dy * diff * 0.35f;
+                            x[i] -= dx * diff * 0.65f;
+                            y[i] -= dy * diff * 0.65f;
+                        }
+                    }
+                }
+            }
+        }
+
+        private void StepEyeTrail(float headX, float headY, float scale)
+        {
+            float headRad = Jang[0] * (float)(Math.PI / 180.0);
+            float perpUpX = (float)Math.Sin(headRad) * FacingSign;
+            float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
+            float ex = headX + (float)Math.Cos(headRad) * (27f * scale) + perpUpX * (8f * scale);
+            float ey = headY + (float)Math.Sin(headRad) * (27f * scale) + perpUpY * (8f * scale);
+
+            for (int i = EyeTrailLen - 1; i > 0; i--) _eyeTrail[i] = _eyeTrail[i - 1];
+            _eyeTrail[0] = new PointF(ex, ey);
+            if (_eyeTrailCount < EyeTrailLen) _eyeTrailCount++;
+        }
+
+        private void StepParticles(float dt, RealmInfo realm, float scale, float speed, int jointCount)
+        {
+            if (_muzzleFlashHeat > 0f) _muzzleFlashHeat = Math.Max(0f, _muzzleFlashHeat - dt * 4.5f);
+
+            if (SleepBlend < 0.5f)
+            {
+                float rate = (speed > 80f ? 11f : 1.8f) * (0.6f + realm.RealmIndex * 0.22f);
+                if (_rng.NextDouble() < rate * dt && Particles.Count < 220)
+                {
+                    int idx = _rng.Next(0, Math.Max(1, jointCount));
+                    Particle3D p = new Particle3D();
+                    p.X = Jx[idx] + ((float)_rng.NextDouble() - 0.5f) * 22f * scale;
+                    p.Y = Jy[idx] + ((float)_rng.NextDouble() - 0.5f) * 22f * scale;
+                    p.VX = ((float)_rng.NextDouble() - 0.5f) * 24f;
+                    p.VY = -12f - (float)_rng.NextDouble() * 20f;
+                    p.MaxLife = 0.55f + (float)_rng.NextDouble() * 0.35f;
+                    p.Life = p.MaxLife;
+                    p.Size = (3.0f + (float)_rng.NextDouble() * 3.5f) * Math.Min(1.25f, scale);
+                    p.MainColor = (_rng.NextDouble() < 0.65) ? realm.GlowColor : Color.FromArgb(255, 240, 150);
+                    Particles.Add(p);
+                }
+            }
+
+            for (int i = Particles.Count - 1; i >= 0; i--)
+            {
+                Particle3D p = Particles[i];
+                p.Life -= dt;
+                if (p.Life <= 0f) { Particles.RemoveAt(i); continue; }
+                if (p.IsShockwave) p.Size += dt * 340f;
+                else if (p.IsSleepZ)
+                {
+                    p.X += p.VX * dt + (float)Math.Sin(_animTime * 3.2 + p.Life * 4.0) * 14f * dt;
+                    p.Y += p.VY * dt;
+                }
+                else if (!p.IsLightningBolt)
+                {
+                    p.X += p.VX * dt;
+                    p.Y += p.VY * dt;
+                    p.AngleRad += p.SpinRadPerSec * dt;
+                    if (p.IsBreath)
+                    {
+                        // Real fluid expansion & thermal buoyancy as flame jet travels away from muzzle!
+                        float drag = p.IsEmberSpark ? 0.96f : (p.IsIceShard ? 0.97f : 0.945f);
+                        p.VX *= drag;
+                        p.VY = p.VY * drag - (p.IsIceShard ? -14f : 38f) * dt;
+                        if (p.VfxSpriteIdx >= 0 && !p.IsIceShard)
+                        {
+                            p.Size += dt * 46f * Math.Max(0.6f, scale);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Continuous 60-FPS 3D Volumetric Dragon Breath Streamer (for Middle-Mouse Hold & Drag + Fitting Room!)
+        public void StreamContinuous3DBreath(float dt, int bCode, float scale, float baseVx, float baseVy, PointF? aimTarget)
+        {
+            _muzzleFlashHeat = 1.0f;
+            float rate = (bCode == 0) ? 42f : 78f;
+            _breathStreamAccum += dt * rate;
+            int toSpawn = (int)_breathStreamAccum;
+            if (toSpawn <= 0) return;
+            _breathStreamAccum -= toSpawn;
+            if (toSpawn > 7) toSpawn = 7;
+
+            SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, toSpawn, aimTarget, true);
+        }
+
+        public void SpawnBreathBurst(int bCode, float scale, float baseVx, float baseVy, int count)
+        {
+            _muzzleFlashHeat = 1.0f;
+            SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, count, null, false);
+        }
+
+        private void SpawnVolumetricBreathInternal(int bCode, float scale, float baseVx, float baseVy, int count, PointF? aimTarget, bool isContinuousStream)
+        {
+            if (Particles.Count > 260) return;
+
+            float headRad = Jang[0] * (float)(Math.PI / 180.0);
+            float perpUpX = (float)Math.Sin(headRad) * FacingSign;
+            float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
+            // Exact open-jaws throat coordinates between upper and lower fangs on our 420px HD sculpted Dragon Head!
+            float mx = Jx[0] + (float)Math.Cos(headRad) * (76f * scale) - perpUpX * (24f * scale);
+            float my = Jy[0] + (float)Math.Sin(headRad) * (76f * scale) - perpUpY * (24f * scale);
+
+            float aimRad = headRad;
+            float targetDist = 240f * scale;
+            if (aimTarget.HasValue)
+            {
+                float adx = aimTarget.Value.X - mx;
+                float ady = aimTarget.Value.Y - my;
+                if (adx * adx + ady * ady > 25f)
+                {
+                    aimRad = (float)Math.Atan2(ady, adx);
+                    targetDist = Math.Max(95f * scale, Math.Min(460f * scale, (float)Math.Sqrt(adx * adx + ady * ady)));
+                }
+            }
+
+            float jetSpeedBase = isContinuousStream
+                ? Math.Max(270f * scale, Math.Min(680f, targetDist * 1.85f))
+                : (230f + 90f * scale);
+
+            for (int i = 0; i < count; i++)
+            {
+                double cone = (bCode == 4) ? 0.20 : ((bCode == 5) ? 0.24 : 0.30);
+                double ang = aimRad + (_rng.NextDouble() - 0.5) * cone;
+                float spd = jetSpeedBase * (0.78f + (float)_rng.NextDouble() * 0.48f);
+
+                Particle3D p = new Particle3D();
+                // Stagger spawn slightly along first 14px of jet to eliminate frame stepping at high speed!
+                float jitterFwd = (float)_rng.NextDouble() * 14f * scale;
+                p.X = mx + (float)Math.Cos(ang) * jitterFwd;
+                p.Y = my + (float)Math.Sin(ang) * jitterFwd;
+                p.VX = (float)Math.Cos(ang) * spd + baseVx * 0.20f;
+                p.VY = (float)Math.Sin(ang) * spd + baseVy * 0.20f;
+                p.IsBreath = true;
+                p.AngleRad = (float)ang;
+                p.SpinRadPerSec = ((float)_rng.NextDouble() - 0.5f) * 2.4f;
+
+                switch (bCode)
+                {
+                    case 0: // Đốm Lửa Sơ Khai (Crisp Golden-Amber 3D Flame Tongues)
+                        p.VfxSpriteIdx = 2;
+                        p.MaxLife = 0.36f + (float)_rng.NextDouble() * 0.20f;
+                        p.Size = (22f + (float)_rng.NextDouble() * 14f) * scale;
+                        p.Stretch = 1.45f;
+                        p.MainColor = Color.FromArgb(255, 145, 45);
+                        p.SubColor = Color.FromArgb(255, 240, 170);
+                        break;
+
+                    case 1: // Tam Muội Chân Hỏa (Roaring Volumetric Crimson-Gold Inferno!)
+                        p.VfxSpriteIdx = (_rng.Next(0, 2) == 0) ? 0 : 1;
+                        p.MaxLife = 0.48f + (float)_rng.NextDouble() * 0.26f;
+                        p.Size = (32f + (float)_rng.NextDouble() * 20f) * scale;
+                        p.Stretch = 1.65f;
+                        p.MainColor = Color.FromArgb(255, 78, 18);
+                        p.SubColor = Color.FromArgb(255, 242, 165);
+                        break;
+
+                    case 2: // Hàn Băng Tuyệt Đỉnh (Swirling Frost Blizzard + Spinning 3D Multifaceted Ice Spears!)
+                        bool isCrystal = (_rng.NextDouble() < 0.36);
+                        p.VfxSpriteIdx = isCrystal ? 4 : 3;
+                        p.IsIceShard = isCrystal;
+                        p.MaxLife = isCrystal ? (0.52f + (float)_rng.NextDouble() * 0.25f) : (0.46f + (float)_rng.NextDouble() * 0.24f);
+                        p.Size = (isCrystal ? (18f + (float)_rng.NextDouble() * 14f) : (30f + (float)_rng.NextDouble() * 18f)) * scale;
+                        p.Stretch = isCrystal ? 1.55f : 1.50f;
+                        p.SpinRadPerSec = isCrystal ? (((float)_rng.NextDouble() - 0.5f) * 7.5f) : p.SpinRadPerSec;
+                        p.MainColor = Color.FromArgb(70, 215, 255);
+                        p.SubColor = Color.FromArgb(235, 252, 255);
+                        break;
+
+                    case 3: // Thanh Liên Địa Tâm Hỏa (Sacred Emerald-Jade 3D Alchemical Fire!)
+                        p.VfxSpriteIdx = 5;
+                        p.MaxLife = 0.48f + (float)_rng.NextDouble() * 0.26f;
+                        p.Size = (31f + (float)_rng.NextDouble() * 19f) * scale;
+                        p.Stretch = 1.62f;
+                        p.MainColor = Color.FromArgb(30, 235, 165);
+                        p.SubColor = Color.FromArgb(205, 255, 235);
+                        break;
+
+                    case 4: // Tử Lôi Thần Điện (Volumetric Violet-Cyan Plasma Plumes + Multi-Branch Fractal Lightning!)
+                        p.VfxSpriteIdx = 6;
+                        p.MaxLife = 0.38f + (float)_rng.NextDouble() * 0.20f;
+                        p.Size = (28f + (float)_rng.NextDouble() * 16f) * scale;
+                        p.Stretch = 1.75f;
+                        p.MainColor = Color.FromArgb(185, 78, 255);
+                        p.SubColor = Color.FromArgb(145, 245, 255);
+                        break;
+
+                    default: // Tinh Hà Hủy Diệt (Supernova Prismatic Starfire Torrent!)
+                        p.VfxSpriteIdx = 7;
+                        p.MaxLife = 0.50f + (float)_rng.NextDouble() * 0.26f;
+                        p.Size = (34f + (float)_rng.NextDouble() * 22f) * scale;
+                        p.Stretch = 1.80f;
+                        int hueStep = (i * 55 + (int)(_animTime * 260)) % 360;
+                        p.MainColor = ColorFromHsv(hueStep, 0.85f, 1.0f);
+                        p.SubColor = Color.FromArgb(255, 255, 240);
+                        break;
+                }
+
+                p.Life = p.MaxLife;
+                Particles.Add(p);
+
+                // Companion scorching cinder sparks / frost snowflakes spiraling around the main 3D jet!
+                if (_rng.NextDouble() < 0.55 && Particles.Count < 265)
+                {
+                    Particle3D sp = new Particle3D();
+                    double sang = aimRad + (_rng.NextDouble() - 0.5) * 0.58;
+                    float sspd = spd * (0.85f + (float)_rng.NextDouble() * 0.55f);
+                    sp.X = mx;
+                    sp.Y = my;
+                    sp.VX = (float)Math.Cos(sang) * sspd;
+                    sp.VY = (float)Math.Sin(sang) * sspd;
+                    sp.IsBreath = true;
+                    sp.IsEmberSpark = true;
+                    sp.MaxLife = 0.35f + (float)_rng.NextDouble() * 0.30f;
+                    sp.Life = sp.MaxLife;
+                    sp.Size = (2.2f + (float)_rng.NextDouble() * 2.6f) * scale;
+                    sp.MainColor = p.MainColor;
+                    sp.SubColor = p.SubColor;
+                    Particles.Add(sp);
+                }
+            }
+
+            // Fractal Branching HDR Lightning Arcs for Tử Lôi Thần Điện (4) & Tinh Hà Hủy Diệt (5)!
+            if ((bCode == 4 || bCode == 5) && _rng.NextDouble() < (bCode == 4 ? 0.85 : 0.45) && Particles.Count < 265)
+            {
+                Particle3D bolt = BuildFractalLightningParticle(mx, my, aimRad, targetDist, scale, bCode == 5);
+                Particles.Add(bolt);
+            }
+
+            if (bCode == 5 && (!isContinuousStream || _rng.NextDouble() < 0.18))
+            {
+                Particle3D sw = new Particle3D();
+                sw.X = mx;
+                sw.Y = my;
+                sw.MaxLife = 0.42f;
+                sw.Life = 0.42f;
+                sw.Size = 10f * scale;
+                sw.IsShockwave = true;
+                sw.MainColor = Color.FromArgb(255, 225, 110);
+                Particles.Add(sw);
+            }
+        }
+
+        private Particle3D BuildFractalLightningParticle(float mx, float my, float aimRad, float reach, float scale, bool cosmicGold)
+        {
+            int segs = 9;
+            PointF[] mainPts = new PointF[segs + 1];
+            mainPts[0] = new PointF(mx, my);
+            float cos = (float)Math.Cos(aimRad);
+            float sin = (float)Math.Sin(aimRad);
+            float px = -sin;
+            float py = cos;
+
+            for (int k = 1; k <= segs; k++)
+            {
+                float frac = k / (float)segs;
+                float env = (float)Math.Sin(frac * Math.PI);
+                float jitter = ((float)_rng.NextDouble() - 0.5f) * 34f * scale * env;
+                mainPts[k] = new PointF(
+                    mx + cos * (reach * frac) + px * jitter,
+                    my + sin * (reach * frac) + py * jitter);
+            }
+
+            // Secondary fork branching off segment 4
+            PointF[] branch = new PointF[5];
+            branch[0] = mainPts[4];
+            float forkAng = aimRad + (_rng.NextDouble() < 0.5 ? 0.45f : -0.45f);
+            float fCos = (float)Math.Cos(forkAng);
+            float fSin = (float)Math.Sin(forkAng);
+            for (int k = 1; k < 5; k++)
+            {
+                float d = (reach * 0.12f) * k;
+                branch[k] = new PointF(
+                    branch[0].X + fCos * d + ((float)_rng.NextDouble() - 0.5f) * 14f * scale,
+                    branch[0].Y + fSin * d + ((float)_rng.NextDouble() - 0.5f) * 14f * scale);
+            }
+
+            Particle3D p = new Particle3D();
+            p.X = mx;
+            p.Y = my;
+            p.IsBreath = true;
+            p.IsLightningBolt = true;
+            p.BoltPoints = mainPts;
+            p.BoltBranch = branch;
+            p.MaxLife = 0.14f + (float)_rng.NextDouble() * 0.08f;
+            p.Life = p.MaxLife;
+            p.Size = scale;
+            p.MainColor = cosmicGold ? Color.FromArgb(255, 210, 75) : Color.FromArgb(185, 75, 255);
+            p.SubColor = cosmicGold ? Color.FromArgb(255, 255, 235) : Color.FromArgb(155, 248, 255);
+            return p;
+        }
+
+        private PremulTextureBuffer GetMipBodyTexture(int paletteIdx, Bitmap stripBmp, float texScale)
+        {
+            // Quantize scale to 4% steps so HighQualityBicubic pre-filtered mipmap matches 1:1 screen pixel density!
+            int qStep = Math.Max(4, Math.Min(50, (int)Math.Round(texScale * 25f)));
+            float qScale = qStep / 25f;
+            int mw = Math.Max(64, (int)Math.Round(stripBmp.Width * qScale));
+            int mh = Math.Max(16, (int)Math.Round(stripBmp.Height * qScale));
+
+            long key = ((long)paletteIdx << 32) | ((long)mw << 16) | (uint)mh;
+            PremulTextureBuffer buf;
+            if (_bodyMipCache.TryGetValue(key, out buf)) return buf;
+
+            if (_bodyMipCache.Count > 36) _bodyMipCache.Clear();
+            Bitmap scaled = _scaleCache.Get(stripBmp, mw, mh);
+            buf = new PremulTextureBuffer(scaled);
+            _bodyMipCache[key] = buf;
+            return buf;
+        }
+
+        private void EnsureMeshLayerSize(int w, int h)
+        {
+            if (_meshLayer != null && _meshW == w && _meshH == h) return;
+            if (_meshLayer != null) _meshLayer.Dispose();
+            _meshW = w;
+            _meshH = h;
+            _meshLayer = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+            _meshPixels = new int[w * h];
+            _shadowStamp = new byte[w * h];
+        }
+
+        // =====================================================================
+        // WATERTIGHT SPINE-3D CURVED RIBBON MESH BUILDER & RASTERIZER
+        // =====================================================================
+        private void RenderSeamlessBodyAndTailMesh(Graphics g, int winX, int winY, int viewW, int viewH, int paletteIdx, Bitmap stripBmp, float scale, int jointCount)
+        {
+            EnsureMeshLayerSize(viewW, viewH);
+            Array.Clear(_meshPixels, 0, _meshPixels.Length);
+
+            // 1. Build cumulative arc-length from Tail Tip (jointCount - 1) to Neck Socket (0)
+            _arcLen[0] = 0f;
+            for (int k = 1; k < jointCount; k++)
+            {
+                int curJ = (jointCount - 1) - k;
+                int prevJ = curJ + 1;
+                float dx = Jx[curJ] - Jx[prevJ];
+                float dy = Jy[curJ] - Jy[prevJ];
+                _arcLen[k] = _arcLen[k - 1] + (float)Math.Sqrt(dx * dx + dy * dy);
+            }
+            float totalArc = Math.Max(1f, _arcLen[jointCount - 1]);
+
+            // 2. Resample spine smoothly onto MeshStations uniform stations using Catmull-Rom interpolation!
+            int segIdx = 0;
+            for (int s = 0; s < MeshStations; s++)
+            {
+                float targetD = (s / (float)(MeshStations - 1)) * totalArc;
+                while (segIdx < jointCount - 2 && _arcLen[segIdx + 1] < targetD) segIdx++;
+
+                float d0 = _arcLen[segIdx];
+                float d1 = _arcLen[segIdx + 1];
+                float t = (d1 > d0 + 0.0001f) ? (targetD - d0) / (d1 - d0) : 0f;
+
+                // Map station back to Jx/Jy indices (tail -> neck)
+                int j1 = (jointCount - 1) - segIdx;
+                int j2 = j1 - 1;
+                int j0 = Math.Min(jointCount - 1, j1 + 1);
+                int j3 = Math.Max(0, j2 - 1);
+
+                _mx[s] = CatmullRom(Jx[j0], Jx[j1], Jx[j2], Jx[j3], t) - winX;
+                _my[s] = CatmullRom(Jy[j0], Jy[j1], Jy[j2], Jy[j3], t) - winY;
+                _mz[s] = Jz[j1] * (1f - t) + Jz[j2] * t;
+            }
+
+            // 3. Compute screen-consistent Dorsal Up normals & smooth them so tight curves never pinch!
+            for (int s = 0; s < MeshStations; s++)
+            {
+                int s0 = Math.Max(0, s - 1);
+                int s1 = Math.Min(MeshStations - 1, s + 1);
+                float tx = _mx[s1] - _mx[s0];
+                float ty = _my[s1] - _my[s0];
+                float tl = (float)Math.Sqrt(tx * tx + ty * ty);
+                if (tl < 0.001f) { tx = FacingSign; ty = 0f; tl = 1f; }
+                tx /= tl;
+                ty /= tl;
+                // Dorsal Up perpendicular to tangent (pointing towardHead)
+                _upx[s] = ty * FacingSign;
+                _upy[s] = -tx * FacingSign;
+            }
+
+            // 4-pass normal smoothing prevents self-intersecting bowties on tight turns/coils!
+            for (int pass = 0; pass < 4; pass++)
+            {
+                _tmpX[0] = _upx[0]; _tmpY[0] = _upy[0];
+                _tmpX[MeshStations - 1] = _upx[MeshStations - 1];
+                _tmpY[MeshStations - 1] = _upy[MeshStations - 1];
+                for (int s = 1; s < MeshStations - 1; s++)
+                {
+                    float nx = 0.25f * _upx[s - 1] + 0.50f * _upx[s] + 0.25f * _upx[s + 1];
+                    float ny = 0.25f * _upy[s - 1] + 0.50f * _upy[s] + 0.25f * _upy[s + 1];
+                    float nl = (float)Math.Sqrt(nx * nx + ny * ny);
+                    if (nl > 0.001f) { _tmpX[s] = nx / nl; _tmpY[s] = ny / nl; }
+                    else { _tmpX[s] = _upx[s]; _tmpY[s] = _upy[s]; }
+                }
+                Array.Copy(_tmpX, _upx, MeshStations);
+                Array.Copy(_tmpY, _upy, MeshStations);
+            }
+
+            // 4. Compute ribbon edge vertices matching BodyMeta (35px cylinder thickness at scale = 1.0)
+            float screenThick = 35.0f * scale;
+            float texScale = screenThick / Math.Max(1f, BodyMeta.Thick);
+            float baseTopExt = BodyMeta.CenterY * texScale;
+            float baseBotExt = (BodyMeta.TexH - BodyMeta.CenterY) * texScale;
+
+            PremulTextureBuffer tex = GetMipBodyTexture(paletteIdx, stripBmp, texScale);
+            float twMax = tex.Width - 1.001f;
+            float thMax = tex.Height - 1.001f;
+
+            int minBoundX = viewW, maxBoundX = 0, minBoundY = viewH, maxBoundY = 0;
+
+            for (int s = 0; s < MeshStations; s++)
+            {
+                float zScale = 1.0f + _mz[s] * 0.07f;
+                float te = baseTopExt * zScale;
+                float be = baseBotExt * zScale;
+                _topX[s] = _mx[s] + _upx[s] * te;
+                _topY[s] = _my[s] + _upy[s] * te;
+                _botX[s] = _mx[s] - _upx[s] * be;
+                _botY[s] = _my[s] - _upy[s] * be;
+
+                int xLo = (int)Math.Floor(Math.Min(_topX[s], _botX[s])) - 2;
+                int xHi = (int)Math.Ceiling(Math.Max(_topX[s], _botX[s])) + (int)(8f * scale) + 4;
+                int yLo = (int)Math.Floor(Math.Min(_topY[s], _botY[s])) - 2;
+                int yHi = (int)Math.Ceiling(Math.Max(_topY[s], _botY[s])) + (int)(22f * scale) + 4;
+                if (xLo < minBoundX) minBoundX = xLo;
+                if (xHi > maxBoundX) maxBoundX = xHi;
+                if (yLo < minBoundY) minBoundY = yLo;
+                if (yHi > maxBoundY) maxBoundY = yHi;
+            }
+
+            minBoundX = Math.Max(0, minBoundX);
+            minBoundY = Math.Max(0, minBoundY);
+            maxBoundX = Math.Min(viewW - 1, maxBoundX);
+            maxBoundY = Math.Min(viewH - 1, maxBoundY);
+            if (minBoundX >= maxBoundX || minBoundY >= maxBoundY) return;
+
+            // Clear shadow stamp only within active bounding rectangle
+            for (int row = minBoundY; row <= maxBoundY; row++)
+            {
+                Array.Clear(_shadowStamp, row * viewW + minBoundX, maxBoundX - minBoundX + 1);
+            }
+
+            // 5. Soft 3D Floating Drop-Shadow Pass (single-stamped so overlapping coils never double-darken!)
+            float shOffX = 4.0f * scale;
+            float shOffY = 15.0f * scale;
+            for (int s = 0; s < MeshStations - 1; s++)
+            {
+                float u0 = (s / (float)(MeshStations - 1)) * twMax;
+                float u1 = ((s + 1) / (float)(MeshStations - 1)) * twMax;
+                RasterizeShadowTri(
+                    _topX[s] + shOffX, _topY[s] + shOffY, u0, 0f,
+                    _topX[s + 1] + shOffX, _topY[s + 1] + shOffY, u1, 0f,
+                    _botX[s + 1] + shOffX, _botY[s + 1] + shOffY, u1, thMax,
+                    tex, viewW, viewH);
+                RasterizeShadowTri(
+                    _topX[s] + shOffX, _topY[s] + shOffY, u0, 0f,
+                    _botX[s + 1] + shOffX, _botY[s + 1] + shOffY, u1, thMax,
+                    _botX[s] + shOffX, _botY[s] + shOffY, u0, thMax,
+                    tex, viewW, viewH);
+            }
+
+            // 6. Main Crisp Bilinear Textured 3D Body + Tail Mesh Pass!
+            int quadCount = MeshStations - 1;
+            int[] quadOrder = new int[quadCount];
+            for (int q = 0; q < quadCount; q++) quadOrder[q] = q; // 0 = Tail -> quadCount-1 = Neck
+
+            if (PerchBlend > 0.40f)
+            {
+                // Depth-sort coils in 3D when curled on the Cloud Nest!
+                Array.Sort(quadOrder, delegate(int a, int b)
+                {
+                    float za = _mz[a] + a * 0.006f;
+                    float zb = _mz[b] + b * 0.006f;
+                    return za.CompareTo(zb);
+                });
+            }
+
+            for (int qi = 0; qi < quadCount; qi++)
+            {
+                int s = quadOrder[qi];
+                float u0 = (s / (float)quadCount) * twMax;
+                float u1 = ((s + 1) / (float)quadCount) * twMax;
+
+                RasterizeTexturedTri(
+                    _topX[s], _topY[s], u0, 0f,
+                    _topX[s + 1], _topY[s + 1], u1, 0f,
+                    _botX[s + 1], _botY[s + 1], u1, thMax,
+                    tex, viewW, viewH);
+
+                RasterizeTexturedTri(
+                    _topX[s], _topY[s], u0, 0f,
+                    _botX[s + 1], _botY[s + 1], u1, thMax,
+                    _botX[s], _botY[s], u0, thMax,
+                    tex, viewW, viewH);
+            }
+
+            // Copy premultiplied buffer into _meshLayer and composite 1:1 onto Graphics g!
+            BitmapData dstBd = _meshLayer.LockBits(
+                new Rectangle(0, 0, viewW, viewH),
+                ImageLockMode.WriteOnly,
+                PixelFormat.Format32bppPArgb);
+            try
+            {
+                Marshal.Copy(_meshPixels, 0, dstBd.Scan0, _meshPixels.Length);
+            }
+            finally
+            {
+                _meshLayer.UnlockBits(dstBd);
+            }
+
+            InterpolationMode prevInterp = g.InterpolationMode;
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.DrawImageUnscaled(_meshLayer, 0, 0);
+            g.InterpolationMode = prevInterp;
+        }
+
+        private void RasterizeTexturedTri(
+            float x0, float y0, float u0, float v0,
+            float x1, float y1, float u1, float v1,
+            float x2, float y2, float u2, float v2,
+            PremulTextureBuffer tex, int viewW, int viewH)
+        {
+            float denom = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+            if (Math.Abs(denom) < 0.05f) return;
+            float invDenom = 1.0f / denom;
+
+            int minX = Math.Max(0, (int)Math.Floor(Math.Min(x0, Math.Min(x1, x2))));
+            int maxX = Math.Min(viewW - 1, (int)Math.Ceiling(Math.Max(x0, Math.Max(x1, x2))));
+            int minY = Math.Max(0, (int)Math.Floor(Math.Min(y0, Math.Min(y1, y2))));
+            int maxY = Math.Min(viewH - 1, (int)Math.Ceiling(Math.Max(y0, Math.Max(y1, y2))));
+            if (minX > maxX || minY > maxY) return;
+
+            float dw1dx = (y2 - y0) * invDenom;
+            float dw1dy = (x0 - x2) * invDenom;
+            float dw2dx = (y0 - y1) * invDenom;
+            float dw2dy = (x1 - x0) * invDenom;
+
+            float dudx = dw1dx * (u1 - u0) + dw2dx * (u2 - u0);
+            float dvdx = dw1dx * (v1 - v0) + dw2dx * (v2 - v0);
+
+            int tw = tex.Width;
+            int th = tex.Height;
+            int[] tp = tex.Pixels;
+
+            for (int py = minY; py <= maxY; py++)
+            {
+                float cy = py + 0.5f - y0;
+                float cxStart = (minX + 0.5f) - x0;
+                float w1 = cxStart * dw1dx + cy * dw1dy;
+                float w2 = cxStart * dw2dx + cy * dw2dy;
+                float tu = u0 + w1 * (u1 - u0) + w2 * (u2 - u0);
+                float tv = v0 + w1 * (v1 - v0) + w2 * (v2 - v0);
+
+                int rowIdx = py * viewW;
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float w0 = 1.0f - w1 - w2;
+                    if (w0 >= -0.0005f && w1 >= -0.0005f && w2 >= -0.0005f)
+                    {
+                        // Bilinear 2x2 texel fetch in premultiplied ARGB space
+                        int ix = (int)tu;
+                        int iy = (int)tv;
+                        if (ix >= 0 && iy >= 0 && ix < tw - 1 && iy < th - 1)
+                        {
+                            int fx = (int)((tu - ix) * 256f);
+                            int fy = (int)((tv - iy) * 256f);
+                            int ifx = 256 - fx;
+                            int ify = 256 - fy;
+
+                            int idx00 = iy * tw + ix;
+                            uint c00 = (uint)tp[idx00];
+                            uint c10 = (uint)tp[idx00 + 1];
+                            uint c01 = (uint)tp[idx00 + tw];
+                            uint c11 = (uint)tp[idx00 + tw + 1];
+
+                            if ((c00 | c10 | c01 | c11) >= 0x01000000u)
+                            {
+                                int w00 = (ifx * ify) >> 8;
+                                int w10 = (fx * ify) >> 8;
+                                int w01 = (ifx * fy) >> 8;
+                                int w11 = (fx * fy) >> 8;
+
+                                uint sa = (((c00 >> 24) * (uint)w00 + (c10 >> 24) * (uint)w10 + (c01 >> 24) * (uint)w01 + (c11 >> 24) * (uint)w11) >> 8);
+                                if (sa > 1)
+                                {
+                                    uint sr = ((((c00 >> 16) & 0xFFu) * (uint)w00 + ((c10 >> 16) & 0xFFu) * (uint)w10 + ((c01 >> 16) & 0xFFu) * (uint)w01 + ((c11 >> 16) & 0xFFu) * (uint)w11) >> 8);
+                                    uint sg = ((((c00 >> 8) & 0xFFu) * (uint)w00 + ((c10 >> 8) & 0xFFu) * (uint)w10 + ((c01 >> 8) & 0xFFu) * (uint)w01 + ((c11 >> 8) & 0xFFu) * (uint)w11) >> 8);
+                                    uint sb = (((c00 & 0xFFu) * (uint)w00 + (c10 & 0xFFu) * (uint)w10 + (c01 & 0xFFu) * (uint)w01 + (c11 & 0xFFu) * (uint)w11) >> 8);
+
+                                    int dstIdx = rowIdx + px;
+                                    uint dst = (uint)_meshPixels[dstIdx];
+                                    if (sa >= 254 || dst == 0)
+                                    {
+                                        _meshPixels[dstIdx] = (int)((sa << 24) | (sr << 16) | (sg << 8) | sb);
+                                    }
+                                    else
+                                    {
+                                        uint invA = 255u - sa;
+                                        uint da = sa + (((dst >> 24) * invA + 127u) >> 8);
+                                        uint dr = sr + ((((dst >> 16) & 0xFFu) * invA + 127u) >> 8);
+                                        uint dg = sg + ((((dst >> 8) & 0xFFu) * invA + 127u) >> 8);
+                                        uint db = sb + (((dst & 0xFFu) * invA + 127u) >> 8);
+                                        _meshPixels[dstIdx] = (int)((da << 24) | (dr << 16) | (dg << 8) | db);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    w1 += dw1dx;
+                    w2 += dw2dx;
+                    tu += dudx;
+                    tv += dvdx;
+                }
+            }
+        }
+
+        private void RasterizeShadowTri(
+            float x0, float y0, float u0, float v0,
+            float x1, float y1, float u1, float v1,
+            float x2, float y2, float u2, float v2,
+            PremulTextureBuffer tex, int viewW, int viewH)
+        {
+            float denom = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+            if (Math.Abs(denom) < 0.05f) return;
+            float invDenom = 1.0f / denom;
+
+            int minX = Math.Max(0, (int)Math.Floor(Math.Min(x0, Math.Min(x1, x2))));
+            int maxX = Math.Min(viewW - 1, (int)Math.Ceiling(Math.Max(x0, Math.Max(x1, x2))));
+            int minY = Math.Max(0, (int)Math.Floor(Math.Min(y0, Math.Min(y1, y2))));
+            int maxY = Math.Min(viewH - 1, (int)Math.Ceiling(Math.Max(y0, Math.Max(y1, y2))));
+            if (minX > maxX || minY > maxY) return;
+
+            float dw1dx = (y2 - y0) * invDenom;
+            float dw1dy = (x0 - x2) * invDenom;
+            float dw2dx = (y0 - y1) * invDenom;
+            float dw2dy = (x1 - x0) * invDenom;
+            float dudx = dw1dx * (u1 - u0) + dw2dx * (u2 - u0);
+            float dvdx = dw1dx * (v1 - v0) + dw2dx * (v2 - v0);
+
+            int tw = tex.Width;
+            int th = tex.Height;
+            int[] tp = tex.Pixels;
+
+            for (int py = minY; py <= maxY; py++)
+            {
+                float cy = py + 0.5f - y0;
+                float cxStart = (minX + 0.5f) - x0;
+                float w1 = cxStart * dw1dx + cy * dw1dy;
+                float w2 = cxStart * dw2dx + cy * dw2dy;
+                float tu = u0 + w1 * (u1 - u0) + w2 * (u2 - u0);
+                float tv = v0 + w1 * (v1 - v0) + w2 * (v2 - v0);
+
+                int rowIdx = py * viewW;
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float w0 = 1.0f - w1 - w2;
+                    if (w0 >= 0f && w1 >= 0f && w2 >= 0f)
+                    {
+                        int dstIdx = rowIdx + px;
+                        if (_shadowStamp[dstIdx] == 0)
+                        {
+                            int ix = (int)tu;
+                            int iy = (int)tv;
+                            if (ix >= 0 && iy >= 0 && ix < tw && iy < th)
+                            {
+                                uint texA = ((uint)tp[iy * tw + ix]) >> 24;
+                                if (texA > 32)
+                                {
+                                    _shadowStamp[dstIdx] = 1;
+                                    uint sa = (texA * 52u) >> 8; // ~20% soft ambient shadow
+                                    _meshPixels[dstIdx] = (int)((sa << 24) | (3u << 16) | (2u << 8) | 5u);
+                                }
+                            }
+                        }
+                    }
+                    w1 += dw1dx;
+                    w2 += dw2dx;
+                    tu += dudx;
+                    tv += dvdx;
+                }
+            }
+        }
+
+        private static float CatmullRom(float p0, float p1, float p2, float p3, float t)
+        {
+            float t2 = t * t;
+            float t3 = t2 * t;
+            return 0.5f * ((2f * p1) +
+                           (-p0 + p2) * t +
+                           (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+                           (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
+        }
+
+        // =====================================================================
+        // FULL 4K HIGH-QUALITY BICUBIC DRAGON & EQUIPMENT COMPOSITOR
+        // =====================================================================
+        public void RenderDragon(
+            Graphics g, int winX, int winY, int clipW, int clipH,
+            RealmInfo realm, DragonVisualLoadout gear, float scale, int jointCount,
+            float speed, bool forceEyesClosed, float comboHeat)
+        {
+            g.SmoothingMode = SmoothingMode.HighQuality;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+            int pal = Math.Max(0, Math.Min(8, gear.PaletteIdx));
+            DragonPaletteSprites sprites = _assets.Palettes[pal];
+            bool eyesClosed = forceEyesClosed || (SleepBlend > 0.45f) || (_blinkActiveTimer > 0f);
+
+            // 1. Sacred 3D Halo behind Head
+            if (realm.RealmIndex >= 3 || gear.HatCode == 4)
+            {
+                DrawSacred3DHalo(g, Jx[0] - winX, Jy[0] - winY, realm, scale, gear.HatCode == 4);
+            }
+
+            // 2. Back-pass Long Bào Ribbon
+            if (gear.RobeCode > 0)
+            {
+                DrawImperialDragonRobe(g, winX, winY, jointCount, scale, gear.RobeCode, false);
+            }
+
+            // 3. Back Orbiting Pearls
+            if (realm.RealmIndex >= 5)
+            {
+                DrawOrbitingDragonPearls(g, winX, winY, realm, scale, false);
+            }
+
+            // 4. Far-side 3D Legs (anatomically placed behind chest mane & at rear hips!)
+            int frontLegIdx = Math.Min(jointCount - 3, Math.Max(7, (int)(jointCount * 0.26f)));
+            int hindLegIdx = Math.Min(jointCount - 3, Math.Max(frontLegIdx + 6, (int)(jointCount * 0.66f)));
+            float tuckAngle = Math.Min(28f, speed * 0.045f) * (1.0f - PerchBlend) + SleepBlend * 18f;
+            float legPaddle = (float)Math.Sin(_animTime * 6.5) * (5f + Math.Min(10f, speed * 0.02f)) * (1.0f - SleepBlend * 0.85f);
+
+            DrawDragonLegWithGear(g, sprites.LegFar, winX, winY, frontLegIdx, scale * 0.86f, tuckAngle - legPaddle, true, gear.ArmorCode, gear.ClawCode);
+            DrawDragonLegWithGear(g, sprites.LegFar, winX, winY, hindLegIdx, scale * 0.78f, tuckAngle + legPaddle + 6f, true, gear.ArmorCode, gear.ClawCode);
+
+            // 5. WATERTIGHT SEAMLESS 3D BODY + FLAME TAIL PLUME MESH!
+            RenderSeamlessBodyAndTailMesh(g, winX, winY, clipW, clipH, pal, sprites.BodyStrip, scale, jointCount);
+
+            // 6. Dorsal Spine Armor Plates (when Armor is equipped)
+            if (gear.ArmorCode >= 1 && gear.ArmorCode <= 4 && _assets.Armors[gear.ArmorCode] != null)
+            {
+                for (int i = 3; i < jointCount - 6; i += 5)
+                {
+                    float u = (float)i / (float)(jointCount - 1);
+                    float plateDim = 36f * scale * (1.0f - u * 0.35f);
+                    float sRad = Jang[i] * (float)(Math.PI / 180.0);
+                    float upX = (float)Math.Sin(sRad) * FacingSign;
+                    float upY = -(float)Math.Cos(sRad) * FacingSign;
+                    DrawCenteredSpriteHq(
+                        g, _assets.Armors[gear.ArmorCode],
+                        (Jx[i] - winX) + upX * (15f * scale),
+                        (Jy[i] - winY) + upY * (15f * scale),
+                        Jang[i], plateDim, plateDim * FacingSign);
+                }
+            }
+
+            // 7. Front-pass Long Bào Ribbon
+            if (gear.RobeCode > 0)
+            {
+                DrawImperialDragonRobe(g, winX, winY, jointCount, scale, gear.RobeCode, true);
+            }
+
+            // 8. Near-side 3D Legs + Pauldrons + Claws
+            DrawDragonLegWithGear(g, sprites.Leg, winX, winY, frontLegIdx + 1, scale * 0.94f, tuckAngle + legPaddle, false, gear.ArmorCode, gear.ClawCode);
+            DrawDragonLegWithGear(g, sprites.Leg, winX, winY, hindLegIdx + 1, scale * 0.86f, tuckAngle - legPaddle + 5f, false, gear.ArmorCode, gear.ClawCode);
+
+            // 9. Back Whisker
+            DrawEquippedWhisker(g, _w1x, _w1y, winX, winY, realm, scale, gear.WhiskerCode, 0.72f);
+
+            // 10. HD 3D Sculpted Dragon Head (420px master -> scaled 0.415f*scale via HighQualityBicubic cache!)
+            Bitmap headBmp = eyesClosed ? sprites.HeadSleep : sprites.HeadAwake;
+            float headRad = Jang[0] * (float)(Math.PI / 180.0);
+            float headW = headBmp.Width * 0.415f * scale;
+            float headH = headBmp.Height * 0.415f * scale;
+            float perpUpX = (float)Math.Sin(headRad) * FacingSign;
+            float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
+            float headCx = (Jx[0] - winX) + (float)Math.Cos(headRad) * (20f * scale) + perpUpX * (12f * scale);
+            float headCy = (Jy[0] - winY) + (float)Math.Sin(headRad) * (20f * scale) + perpUpY * (12f * scale);
+
+            DrawCenteredSpriteHq(g, headBmp, headCx, headCy, Jang[0], headW, headH * FacingSign);
+
+            // 11. 3D Crown / Helmet
+            if (gear.HatCode >= 1 && gear.HatCode <= 4 && _assets.Hats[gear.HatCode] != null)
+            {
+                Bitmap hatBmp = _assets.Hats[gear.HatCode];
+                int hPx = Math.Max(8, (int)Math.Round(54f * scale));
+                Bitmap hatPre = _scaleCache.Get(hatBmp, hPx, hPx);
+                float hatX = headCx + (float)Math.Cos(headRad) * (6f * scale) + perpUpX * (33f * scale);
+                float hatY = headCy + (float)Math.Sin(headRad) * (6f * scale) + perpUpY * (33f * scale);
+                float hatRot = (FacingSign >= 0f) ? Jang[0] : (Jang[0] - 180f);
+                GraphicsState hst = g.Save();
+                g.TranslateTransform(hatX, hatY);
+                g.RotateTransform(hatRot);
+                g.DrawImage(hatPre, -hPx * 0.5f, -hPx * 0.5f, hPx, hPx);
+                g.Restore(hst);
+            }
+
+            // 12. Glowing Eyes & Eye Light Trail (automatically off when sleeping/blinking!)
+            if (!eyesClosed && (gear.EyeCode > 0 || comboHeat > 0.2f))
+            {
+                DrawEquippedEyeGlow(g, winX, winY, headRad, perpUpX, perpUpY, scale, gear.EyeCode, realm, speed, comboHeat);
+            }
+
+            // 13. Front Whisker
+            DrawEquippedWhisker(g, _w2x, _w2y, winX, winY, realm, scale, gear.WhiskerCode, 1.0f);
+
+            // 14. Floating Dragon Pearl below the lower jaw (never blocking the snout!) & Front Orbiting Pearls
+            if (realm.RealmIndex >= 3 && SleepBlend < 0.6f)
+            {
+                float px = (Jx[0] - winX) + (float)Math.Cos(headRad) * (66f * scale) - perpUpX * (44f * scale);
+                float py = (Jy[0] - winY) + (float)Math.Sin(headRad) * (66f * scale) - perpUpY * (44f * scale)
+                         + (float)Math.Sin(_animTime * 4.2) * 4f * scale;
+                DrawGlowing3DPearl(g, px, py, 8.5f * scale, realm.GlowColor, realm.PrimaryColor);
+            }
+            if (realm.RealmIndex >= 5)
+            {
+                DrawOrbitingDragonPearls(g, winX, winY, realm, scale, true);
+            }
+
+            // 15. HDR 3D Volumetric Breath Weapons, Muzzle Glow, Fractal Lightning & Sleep Zzz!
+            RenderHdrVolumetricBreathAndParticles(g, winX, winY, clipW, clipH, gear.BreathCode, scale);
+        }
+
+        private void DrawCenteredSpriteHq(Graphics g, Bitmap src, float cx, float cy, float angleDeg, float drawW, float drawH)
+        {
+            bool flipY = false;
+            if (drawH < 0f)
+            {
+                flipY = true;
+                drawH = -drawH;
+            }
+            int pw = Math.Max(4, (int)Math.Round(drawW));
+            int ph = Math.Max(4, (int)Math.Round(drawH));
+            Bitmap pre = _scaleCache.Get(src, pw, ph);
+
+            GraphicsState st = g.Save();
+            g.TranslateTransform(cx, cy);
+            g.RotateTransform(angleDeg);
+            if (flipY) g.ScaleTransform(1.0f, -1.0f);
+            g.DrawImage(pre, -pw * 0.5f, -ph * 0.5f, pw, ph);
+            g.Restore(st);
+        }
+
+        private void DrawDragonLegWithGear(
+            Graphics g, Bitmap legBmp, int winX, int winY, int jointIdx,
+            float scale, float swingDeg, bool isFarLeg, int armorCode, int clawCode)
+        {
+            float jx = Jx[jointIdx] - winX;
+            float jy = Jy[jointIdx] - winY;
+            float bodyRad = Jang[jointIdx] * (float)(Math.PI / 180.0);
+            float downX = -(float)Math.Sin(bodyRad) * FacingSign;
+            float downY = (float)Math.Cos(bodyRad) * FacingSign;
+
+            float sx = jx + downX * (11f * scale) + (isFarLeg ? 5f * FacingSign : -3f * FacingSign);
+            float sy = jy + downY * (11f * scale) + (isFarLeg ? -3f : 3f);
+
+            // legBmp is 270px HD master (0.312f * 270 = 84px at scale=1.0)
+            int legW = Math.Max(6, (int)Math.Round(legBmp.Width * 0.312f * scale));
+            int legH = Math.Max(6, (int)Math.Round(legBmp.Height * 0.312f * scale));
+            Bitmap legPre = _scaleCache.Get(legBmp, legW, legH);
+
+            GraphicsState st = g.Save();
+            g.TranslateTransform(sx, sy);
+            g.ScaleTransform(FacingSign, 1.0f);
+            g.RotateTransform(swingDeg);
+
+            g.DrawImage(legPre, -legW * 0.34f, -legH * 0.22f, legW, legH);
+
+            if (clawCode > 0)
+            {
+                float cx = legW * 0.40f;
+                float cy = legH * 0.55f;
+                float cr = (11f + (float)Math.Sin(_animTime * 7.0 + jointIdx) * 2.2f) * scale;
+                Color cMain, cCore;
+                switch (clawCode)
+                {
+                    case 1: cMain = Color.FromArgb(255, 75, 20);  cCore = Color.FromArgb(255, 230, 110); break;
+                    case 2: cMain = Color.FromArgb(75, 225, 255); cCore = Color.FromArgb(235, 252, 255); break;
+                    case 3: cMain = Color.FromArgb(190, 90, 255); cCore = Color.FromArgb(140, 245, 255); break;
+                    default: cMain = Color.FromArgb(255, 210, 55); cCore = Color.FromArgb(255, 252, 210); break;
+                }
+                int aMult = isFarLeg ? 115 : 185;
+                using (SolidBrush bAura = new SolidBrush(Color.FromArgb(aMult / 2, cMain)))
+                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(aMult, cCore)))
+                {
+                    g.FillEllipse(bAura, cx - cr * 1.4f, cy - cr * 1.4f, cr * 2.8f, cr * 2.8f);
+                    if (clawCode >= 3)
+                        g.FillEllipse(bCore, cx - cr * 0.52f, cy - cr * 0.52f, cr * 1.04f, cr * 1.04f);
+                }
+            }
+
+            if (!isFarLeg && armorCode >= 1 && armorCode <= 4 && _assets.Armors[armorCode] != null)
+            {
+                int pDim = Math.Max(6, (int)Math.Round(42f * scale));
+                Bitmap armPre = _scaleCache.Get(_assets.Armors[armorCode], pDim, pDim);
+                g.DrawImage(armPre, -pDim * 0.52f, -pDim * 0.48f, pDim, pDim);
+                if (armorCode == 3 && SleepBlend < 0.4f)
+                {
+                    using (Pen pBolt = new Pen(Color.FromArgb(190, 155, 245, 255), 1.5f * scale))
+                    {
+                        float j1 = ((float)_rng.NextDouble() - 0.5f) * 14f * scale;
+                        float j2 = ((float)_rng.NextDouble() - 0.5f) * 14f * scale;
+                        g.DrawLines(pBolt, new PointF[]
+                        {
+                            new PointF(0, 0),
+                            new PointF(legW * 0.2f + j1, legH * 0.25f + j2),
+                            new PointF(legW * 0.38f, legH * 0.50f)
+                        });
+                    }
+                }
+            }
+
+            g.Restore(st);
+        }
+
+        private void DrawImperialDragonRobe(Graphics g, int winX, int winY, int jointCount, float scale, int robeCode, bool frontPass)
+        {
+            Color silkMain, goldTrim;
+            switch (robeCode)
+            {
+                case 1: silkMain = Color.FromArgb(215, 225, 38, 42);  goldTrim = Color.FromArgb(235, 255, 215, 85); break;
+                case 2: silkMain = Color.FromArgb(225, 242, 178, 24); goldTrim = Color.FromArgb(245, 255, 248, 175); break;
+                case 3: silkMain = Color.FromArgb(210, 32, 205, 155); goldTrim = Color.FromArgb(235, 215, 255, 235); break;
+                default: silkMain = Color.FromArgb(220, 138, 48, 225); goldTrim = Color.FromArgb(245, 135, 240, 255); break;
+            }
+
+            int count = Math.Min(jointCount - 2, 24);
+            if (count < 6) return;
+
+            PointF[] ribbonPts = new PointF[count];
+            float phaseSign = frontPass ? 1.0f : -1.0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                int jIdx = Math.Min(jointCount - 1, i + 2);
+                float rad = Jang[jIdx] * (float)(Math.PI / 180.0);
+                float nx = (float)Math.Sin(rad) * FacingSign;
+                float ny = -(float)Math.Cos(rad) * FacingSign;
+                float arch = (i < 7)
+                    ? (float)Math.Sin((i / 6.0) * Math.PI) * 32f * phaseSign
+                    : (float)Math.Sin(i * 0.42 - _animTime * 5.8 + (frontPass ? 0 : Math.PI)) * 22f;
+
+                ribbonPts[i] = new PointF((Jx[jIdx] - winX) + nx * arch * scale, (Jy[jIdx] - winY) + ny * arch * scale);
+            }
+
+            using (Pen pSilk = new Pen(silkMain, (frontPass ? 9.5f : 7.5f) * scale))
+            using (Pen pTrim = new Pen(goldTrim, 2.0f * scale))
+            {
+                pSilk.StartCap = LineCap.Round;
+                pSilk.EndCap = LineCap.Triangle;
+                pTrim.StartCap = LineCap.Round;
+                pTrim.EndCap = LineCap.Triangle;
+                g.DrawCurve(pSilk, ribbonPts, 0.5f);
+                g.DrawCurve(pTrim, ribbonPts, 0.5f);
+            }
+        }
+
+        private void DrawEquippedEyeGlow(
+            Graphics g, int winX, int winY, float headRad, float perpUpX, float perpUpY,
+            float scale, int eyeCode, RealmInfo realm, float speed, float comboHeat)
+        {
+            Color eyeCol;
+            switch (eyeCode)
+            {
+                case 1: eyeCol = Color.FromArgb(255, 85, 25); break;
+                case 2: eyeCol = Color.FromArgb(75, 235, 255); break;
+                case 3: eyeCol = Color.FromArgb(205, 95, 255); break;
+                case 4: eyeCol = ColorFromHsv((float)((_animTime * 160.0) % 360.0), 0.85f, 1.0f); break;
+                default: eyeCol = realm.GlowColor; break;
+            }
+
+            float ex = (Jx[0] - winX) + (float)Math.Cos(headRad) * (27f * scale) + perpUpX * (8f * scale);
+            float ey = (Jy[0] - winY) + (float)Math.Sin(headRad) * (27f * scale) + perpUpY * (8f * scale);
+
+            if (eyeCode > 0 && _eyeTrailCount >= 4 && speed > 55f)
+            {
+                for (int i = 0; i < _eyeTrailCount - 1; i++)
+                {
+                    float t = 1.0f - (float)i / _eyeTrailCount;
+                    int ta = (int)(175 * t * t);
+                    using (Pen tp = new Pen(Color.FromArgb(ta, eyeCol), (4.5f * t + 1f) * scale))
+                    {
+                        tp.StartCap = LineCap.Round;
+                        tp.EndCap = LineCap.Round;
+                        g.DrawLine(tp, _eyeTrail[i].X - winX, _eyeTrail[i].Y - winY, _eyeTrail[i + 1].X - winX, _eyeTrail[i + 1].Y - winY);
+                    }
+                }
+            }
+
+            float er = (8.5f + comboHeat * 6f) * scale;
+            using (SolidBrush bOuter = new SolidBrush(Color.FromArgb(125, eyeCol)))
+            using (SolidBrush bCore = new SolidBrush(Color.FromArgb(235, 255, 252, 220)))
+            {
+                g.FillEllipse(bOuter, ex - er, ey - er, er * 2f, er * 2f);
+                if (eyeCode > 0)
+                {
+                    float cr = 2.8f * scale;
+                    g.FillEllipse(bCore, ex - cr, ey - cr, cr * 2f, cr * 2f);
+                }
+            }
+        }
+
+        private void DrawEquippedWhisker(
+            Graphics g, float[] wx, float[] wy, int winX, int winY,
+            RealmInfo realm, float scale, int whiskCode, float alphaScale)
+        {
+            Color cGlow, cCore;
+            switch (whiskCode)
+            {
+                case 1: cGlow = Color.FromArgb(255, 75, 20);  cCore = Color.FromArgb(255, 235, 130); break;
+                case 2: cGlow = Color.FromArgb(45, 235, 175); cCore = Color.FromArgb(205, 255, 235); break;
+                case 3: cGlow = Color.FromArgb(95, 220, 255); cCore = Color.FromArgb(240, 250, 255); break;
+                case 4: cGlow = ColorFromHsv((float)((_animTime * 130.0) % 360.0), 0.8f, 1.0f); cCore = Color.FromArgb(255, 248, 220); break;
+                default: cGlow = realm.GlowColor; cCore = Color.FromArgb(255, 232, 155); break;
+            }
+
+            PointF[] pts = new PointF[WhiskerNodes];
+            for (int i = 0; i < WhiskerNodes; i++)
+            {
+                float jx = 0f, jy = 0f;
+                if (whiskCode == 3 && i > 0 && SleepBlend < 0.5f)
+                {
+                    jx = ((float)_rng.NextDouble() - 0.5f) * 6.5f * scale;
+                    jy = ((float)_rng.NextDouble() - 0.5f) * 6.5f * scale;
+                }
+                pts[i] = new PointF(wx[i] - winX + jx, wy[i] - winY + jy);
+            }
+
+            int aGlow = Math.Min(255, (int)((115 + (whiskCode > 0 ? 65 : 0)) * alphaScale));
+            int aCore = Math.Min(255, (int)(235 * alphaScale));
+            using (Pen pGlow = new Pen(Color.FromArgb(aGlow, cGlow), (whiskCode > 0 ? 5.2f : 4.0f) * scale))
+            using (Pen pCore = new Pen(Color.FromArgb(aCore, cCore), 1.9f * scale))
+            {
+                pGlow.StartCap = LineCap.Round;
+                pGlow.EndCap = LineCap.Triangle;
+                pCore.StartCap = LineCap.Round;
+                pCore.EndCap = LineCap.Triangle;
+                if (whiskCode == 3) { g.DrawLines(pGlow, pts); g.DrawLines(pCore, pts); }
+                else { g.DrawCurve(pGlow, pts, 0.45f); g.DrawCurve(pCore, pts, 0.45f); }
+            }
+        }
+
+        private void DrawSacred3DHalo(Graphics g, float hx, float hy, RealmInfo realm, float scale, bool sunGod)
+        {
+            GraphicsState st = g.Save();
+            g.TranslateTransform(hx - FacingSign * 14f * scale, hy - 8f * scale);
+            g.RotateTransform(Jang[0] * 0.3f);
+            g.ScaleTransform(0.46f, 1.0f);
+            float r = (55f + (sunGod ? 14f : 0f)) * scale;
+            float rot = (float)(_animTime * 60.0);
+
+            Color haloCol = sunGod ? Color.FromArgb(255, 220, 85) : realm.GlowColor;
+            using (Pen pOuter = new Pen(Color.FromArgb(130, haloCol), 3.4f * scale))
+            using (Pen pDash = new Pen(Color.FromArgb(215, 255, 240, 150), 2.1f * scale))
+            {
+                pDash.DashStyle = DashStyle.DashDot;
+                g.DrawEllipse(pOuter, -r, -r, r * 2f, r * 2f);
+                g.RotateTransform(rot);
+                g.DrawEllipse(pDash, -r * 0.84f, -r * 0.84f, r * 1.68f, r * 1.68f);
+            }
+            g.Restore(st);
+        }
+
+        private void DrawOrbitingDragonPearls(Graphics g, int winX, int winY, RealmInfo realm, float scale, bool frontPass)
+        {
+            int orbCount = (realm.RealmIndex >= 7) ? 3 : 2;
+            float cx = Jx[3] - winX;
+            float cy = Jy[3] - winY;
+            for (int k = 0; k < orbCount; k++)
+            {
+                double ph = _animTime * 2.6 + k * (Math.PI * 2.0 / orbCount);
+                float z = (float)Math.Sin(ph);
+                if (frontPass && z < 0f) continue;
+                if (!frontPass && z >= 0f) continue;
+
+                float ox = cx + (float)Math.Cos(ph) * 22f * scale;
+                float oy = cy + (float)Math.Sin(ph) * 30f * scale;
+                DrawGlowing3DPearl(g, ox, oy, (6.5f + z * 1.8f) * scale, realm.GlowColor, Color.FromArgb(255, 250, 210));
+            }
+        }
+
+        private static void DrawGlowing3DPearl(Graphics g, float x, float y, float r, Color glowCol, Color coreCol)
+        {
+            if (r < 2f) return;
+            using (SolidBrush bAura = new SolidBrush(Color.FromArgb(75, glowCol)))
+            using (SolidBrush bMid = new SolidBrush(Color.FromArgb(190, glowCol)))
+            using (SolidBrush bCore = new SolidBrush(Color.FromArgb(250, coreCol)))
+            using (SolidBrush bSpec = new SolidBrush(Color.FromArgb(245, 255, 255, 255)))
+            {
+                g.FillEllipse(bAura, x - r * 2.0f, y - r * 2.0f, r * 4.0f, r * 4.0f);
+                g.FillEllipse(bMid, x - r, y - r, r * 2f, r * 2f);
+                g.FillEllipse(bCore, x - r * 0.68f, y - r * 0.68f, r * 1.36f, r * 1.36f);
+                g.FillEllipse(bSpec, x - r * 0.38f, y - r * 0.42f, r * 0.45f, r * 0.45f);
+            }
+        }
+
+        private void EnsureVfxLayerSize(int w, int h)
+        {
+            if (_vfxLayer != null && _vfxW == w && _vfxH == h) return;
+            if (_vfxLayer != null) _vfxLayer.Dispose();
+            _vfxW = w;
+            _vfxH = h;
+            _vfxLayer = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+            _vfxPixels = new int[w * h];
+        }
+
+        private void RenderHdrVolumetricBreathAndParticles(Graphics g, int winX, int winY, int clipW, int clipH, int activeBreathCode, float scale)
+        {
+            // Pass A: Fast HDR Additive-Screen 3D Volumetric Fluid Flame / Frost / Crystal / Plasma Sprites!
+            bool hasVolumetric = false;
+            for (int i = 0; i < Particles.Count; i++)
+            {
+                if (Particles[i].VfxSpriteIdx >= 0) { hasVolumetric = true; break; }
+            }
+
+            if (hasVolumetric)
+            {
+                EnsureVfxLayerSize(clipW, clipH);
+                int bMinX = clipW, bMaxX = 0, bMinY = clipH, bMaxY = 0;
+
+                // First compute tight active pixel rect to clear
+                for (int i = 0; i < Particles.Count; i++)
+                {
+                    Particle3D p = Particles[i];
+                    if (p.VfxSpriteIdx < 0) continue;
+                    float cx = p.X - winX;
+                    float cy = p.Y - winY;
+                    float rad = p.Size * p.Stretch + 4f;
+                    int x0 = (int)(cx - rad), x1 = (int)(cx + rad);
+                    int y0 = (int)(cy - rad), y1 = (int)(cy + rad);
+                    if (x0 < bMinX) bMinX = x0;
+                    if (x1 > bMaxX) bMaxX = x1;
+                    if (y0 < bMinY) bMinY = y0;
+                    if (y1 > bMaxY) bMaxY = y1;
+                }
+
+                bMinX = Math.Max(0, bMinX);
+                bMinY = Math.Max(0, bMinY);
+                bMaxX = Math.Min(clipW - 1, bMaxX);
+                bMaxY = Math.Min(clipH - 1, bMaxY);
+
+                if (bMinX < bMaxX && bMinY < bMaxY)
+                {
+                    int span = bMaxX - bMinX + 1;
+                    for (int row = bMinY; row <= bMaxY; row++)
+                    {
+                        Array.Clear(_vfxPixels, row * clipW + bMinX, span);
+                    }
+
+                    for (int i = 0; i < Particles.Count; i++)
+                    {
+                        Particle3D p = Particles[i];
+                        if (p.VfxSpriteIdx < 0 || p.VfxSpriteIdx >= 8) continue;
+                        PremulTextureBuffer vbuf = _breathVfxBufs[p.VfxSpriteIdx];
+                        if (vbuf == null) continue;
+
+                        float t = Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife));
+                        // Smooth ignition ramp (t: 1 -> 0.85) & smooth smoke/ember dissipation (t: 0.85 -> 0)
+                        float fade = (t > 0.84f) ? ((1.0f - t) / 0.16f * 0.65f + 0.35f) : (float)Math.Pow(t / 0.84f, 0.78);
+                        int intensity256 = Math.Max(0, Math.Min(280, (int)(fade * (p.IsIceShard ? 255f : 235f))));
+                        if (intensity256 <= 3) continue;
+
+                        BlitAdditiveRotatedSprite(
+                            vbuf,
+                            p.X - winX, p.Y - winY,
+                            p.Size * p.Stretch, p.Size,
+                            p.AngleRad, intensity256,
+                            clipW, clipH);
+                    }
+
+                    BitmapData vbd = _vfxLayer.LockBits(
+                        new Rectangle(0, 0, clipW, clipH),
+                        ImageLockMode.WriteOnly,
+                        PixelFormat.Format32bppPArgb);
+                    try
+                    {
+                        Marshal.Copy(_vfxPixels, 0, vbd.Scan0, _vfxPixels.Length);
+                    }
+                    finally
+                    {
+                        _vfxLayer.UnlockBits(vbd);
+                    }
+
+                    InterpolationMode prev = g.InterpolationMode;
+                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                    g.DrawImageUnscaled(_vfxLayer, 0, 0);
+                    g.InterpolationMode = prev;
+                }
+            }
+
+            // Pass B: Incandescent Jaw Muzzle Illumination Glow while breathing fire!
+            if (_muzzleFlashHeat > 0.04f && SleepBlend < 0.3f)
+            {
+                float headRad = Jang[0] * (float)(Math.PI / 180.0);
+                float perpUpX = (float)Math.Sin(headRad) * FacingSign;
+                float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
+                float mx = (Jx[0] - winX) + (float)Math.Cos(headRad) * (74f * scale) - perpUpX * (23f * scale);
+                float my = (Jy[0] - winY) + (float)Math.Sin(headRad) * (74f * scale) - perpUpY * (23f * scale);
+
+                Color mCol;
+                switch (activeBreathCode)
+                {
+                    case 2: mCol = Color.FromArgb(95, 225, 255); break;
+                    case 3: mCol = Color.FromArgb(45, 245, 175); break;
+                    case 4: mCol = Color.FromArgb(195, 95, 255); break;
+                    case 5: mCol = Color.FromArgb(255, 225, 120); break;
+                    default: mCol = Color.FromArgb(255, 130, 30); break;
+                }
+                float mr = (24f + (float)Math.Sin(_animTime * 38.0) * 4f) * scale * _muzzleFlashHeat;
+                int ma = (int)(175 * _muzzleFlashHeat);
+                using (SolidBrush bOuter = new SolidBrush(Color.FromArgb(ma / 2, mCol)))
+                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(Math.Min(255, ma + 45), 255, 252, 225)))
+                {
+                    g.FillEllipse(bOuter, mx - mr, my - mr, mr * 2f, mr * 2f);
+                    float cr = mr * 0.36f;
+                    g.FillEllipse(bCore, mx - cr, my - cr, cr * 2f, cr * 2f);
+                }
+            }
+
+            // Pass C: Crisp Vector HDR Fractal Lightning Bolts, Motion-Streaked Cinder Sparks, Shockwaves & Sleep Zzz!
+            for (int i = 0; i < Particles.Count; i++)
+            {
+                Particle3D p = Particles[i];
+                if (p.VfxSpriteIdx >= 0) continue;
+
+                float px = p.X - winX;
+                float py = p.Y - winY;
+
+                float t = Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife));
+
+                if (p.IsLightningBolt && p.BoltPoints != null)
+                {
+                    int la = (int)(250 * t);
+                    if (la <= 8) continue;
+                    PointF[] shifted = new PointF[p.BoltPoints.Length];
+                    for (int k = 0; k < shifted.Length; k++)
+                        shifted[k] = new PointF(p.BoltPoints[k].X - winX, p.BoltPoints[k].Y - winY);
+
+                    using (Pen pCorona = new Pen(Color.FromArgb(la / 2, p.MainColor), 8.5f * p.Size))
+                    using (Pen pMid = new Pen(Color.FromArgb(la * 4 / 5, p.SubColor), 4.0f * p.Size))
+                    using (Pen pCore = new Pen(Color.FromArgb(la, 255, 255, 255), 1.8f * p.Size))
+                    {
+                        pCorona.LineJoin = LineJoin.Round;
+                        pMid.LineJoin = LineJoin.Round;
+                        pCore.LineJoin = LineJoin.Round;
+                        g.DrawLines(pCorona, shifted);
+                        g.DrawLines(pMid, shifted);
+                        g.DrawLines(pCore, shifted);
+
+                        if (p.BoltBranch != null)
+                        {
+                            PointF[] br = new PointF[p.BoltBranch.Length];
+                            for (int k = 0; k < br.Length; k++)
+                                br[k] = new PointF(p.BoltBranch[k].X - winX, p.BoltBranch[k].Y - winY);
+                            using (Pen pBrOut = new Pen(Color.FromArgb(la * 2 / 3, p.MainColor), 3.6f * p.Size))
+                            using (Pen pBrIn = new Pen(Color.FromArgb(la, 255, 255, 255), 1.3f * p.Size))
+                            {
+                                g.DrawLines(pBrOut, br);
+                                g.DrawLines(pBrIn, br);
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                if (px < -70 || py < -70 || px > clipW + 70 || py > clipH + 70) continue;
+
+                if (p.IsShockwave)
+                {
+                    int sa = (int)(220 * t * t);
+                    using (Pen swPen = new Pen(Color.FromArgb(sa, p.MainColor), 4.5f * t + 1f))
+                        g.DrawEllipse(swPen, px - p.Size, py - p.Size, p.Size * 2f, p.Size * 2f);
+                    continue;
+                }
+
+                if (p.IsSleepZ)
+                {
+                    int za = (int)(220 * Math.Sin(t * Math.PI));
+                    if (za > 5)
+                    {
+                        using (Font fz = new Font("Segoe UI", Math.Max(7f, p.Size), FontStyle.Bold | FontStyle.Italic))
+                        using (SolidBrush bz = new SolidBrush(Color.FromArgb(za, p.MainColor)))
+                            g.DrawString(p.TextGlyph, fz, bz, px, py);
+                    }
+                    continue;
+                }
+
+                if (p.IsEmberSpark)
+                {
+                    int ea = (int)(245 * t);
+                    if (ea <= 6) continue;
+                    float tailX = px - p.VX * 0.028f;
+                    float tailY = py - p.VY * 0.028f;
+                    using (Pen pGlow = new Pen(Color.FromArgb(ea / 2, p.MainColor), p.Size * 1.9f))
+                    using (Pen pHot = new Pen(Color.FromArgb(ea, p.SubColor), p.Size * 0.85f))
+                    {
+                        pGlow.StartCap = LineCap.Round;
+                        pGlow.EndCap = LineCap.Round;
+                        pHot.StartCap = LineCap.Round;
+                        pHot.EndCap = LineCap.Round;
+                        g.DrawLine(pGlow, tailX, tailY, px, py);
+                        g.DrawLine(pHot, tailX, tailY, px, py);
+                    }
+                    continue;
+                }
+
+                int alpha = (int)(235 * t * t);
+                if (alpha <= 5) continue;
+                float r = p.Size * (0.5f + 0.5f * t);
+                using (SolidBrush bGlow = new SolidBrush(Color.FromArgb(alpha / 2, p.MainColor)))
+                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(alpha, 255, 248, 205)))
+                {
+                    g.FillEllipse(bGlow, px - r * 1.65f, py - r * 1.65f, r * 3.3f, r * 3.3f);
+                    g.FillEllipse(bCore, px - r * 0.68f, py - r * 0.68f, r * 1.36f, r * 1.36f);
+                }
+            }
+        }
+
+        private void BlitAdditiveRotatedSprite(
+            PremulTextureBuffer tex, float cx, float cy, float drawW, float drawH,
+            float angleRad, int intensity256, int clipW, int clipH)
+        {
+            if (drawW < 4f || drawH < 4f) return;
+            float cos = (float)Math.Cos(angleRad);
+            float sin = (float)Math.Sin(angleRad);
+
+            float halfW = drawW * 0.5f;
+            float halfH = drawH * 0.5f;
+            float extX = Math.Abs(cos) * halfW + Math.Abs(sin) * halfH;
+            float extY = Math.Abs(sin) * halfW + Math.Abs(cos) * halfH;
+
+            int minX = Math.Max(0, (int)Math.Floor(cx - extX));
+            int maxX = Math.Min(clipW - 1, (int)Math.Ceiling(cx + extX));
+            int minY = Math.Max(0, (int)Math.Floor(cy - extY));
+            int maxY = Math.Min(clipH - 1, (int)Math.Ceiling(cy + extY));
+            if (minX > maxX || minY > maxY) return;
+
+            int tw = tex.Width;
+            int th = tex.Height;
+            int[] tp = tex.Pixels;
+
+            float invW = (tw - 1.001f) / drawW;
+            float invH = (th - 1.001f) / drawH;
+            float dudx = cos * invW;
+            float dudy = sin * invW;
+            float dvdx = -sin * invH;
+            float dvdy = cos * invH;
+
+            float midU = (tw - 1.001f) * 0.5f;
+            float midV = (th - 1.001f) * 0.5f;
+
+            for (int py = minY; py <= maxY; py++)
+            {
+                float dy = (py + 0.5f) - cy;
+                float dx0 = (minX + 0.5f) - cx;
+                float tu = midU + dx0 * dudx + dy * dudy;
+                float tv = midV + dx0 * dvdx + dy * dvdy;
+
+                int rowOffset = py * clipW;
+                for (int px = minX; px <= maxX; px++)
+                {
+                    int ix = (int)tu;
+                    int iy = (int)tv;
+                    if (ix >= 0 && iy >= 0 && ix < tw - 1 && iy < th - 1)
+                    {
+                        int idx00 = iy * tw + ix;
+                        uint c00 = (uint)tp[idx00];
+                        uint c10 = (uint)tp[idx00 + 1];
+                        uint c01 = (uint)tp[idx00 + tw];
+                        uint c11 = (uint)tp[idx00 + tw + 1];
+
+                        if ((c00 | c10 | c01 | c11) >= 0x02000000u)
+                        {
+                            int fx = (int)((tu - ix) * 256f);
+                            int fy = (int)((tv - iy) * 256f);
+                            int ifx = 256 - fx;
+                            int ify = 256 - fy;
+
+                            int w00 = (ifx * ify) >> 8;
+                            int w10 = (fx * ify) >> 8;
+                            int w01 = (ifx * fy) >> 8;
+                            int w11 = (fx * fy) >> 8;
+
+                            uint sa = (((c00 >> 24) * (uint)w00 + (c10 >> 24) * (uint)w10 + (c01 >> 24) * (uint)w01 + (c11 >> 24) * (uint)w11) >> 8);
+                            sa = (sa * (uint)intensity256) >> 8;
+                            if (sa > 2)
+                            {
+                                uint sr = ((((c00 >> 16) & 0xFFu) * (uint)w00 + ((c10 >> 16) & 0xFFu) * (uint)w10 + ((c01 >> 16) & 0xFFu) * (uint)w01 + ((c11 >> 16) & 0xFFu) * (uint)w11) >> 8);
+                                uint sg = ((((c00 >> 8) & 0xFFu) * (uint)w00 + ((c10 >> 8) & 0xFFu) * (uint)w10 + ((c01 >> 8) & 0xFFu) * (uint)w01 + ((c11 >> 8) & 0xFFu) * (uint)w11) >> 8);
+                                uint sb = (((c00 & 0xFFu) * (uint)w00 + (c10 & 0xFFu) * (uint)w10 + (c01 & 0xFFu) * (uint)w01 + (c11 & 0xFFu) * (uint)w11) >> 8);
+
+                                sr = (sr * (uint)intensity256) >> 8;
+                                sg = (sg * (uint)intensity256) >> 8;
+                                sb = (sb * (uint)intensity256) >> 8;
+
+                                int dstIdx = rowOffset + px;
+                                uint dst = (uint)_vfxPixels[dstIdx];
+                                if (dst == 0)
+                                {
+                                    uint na0 = Math.Min(255u, Math.Max(sa, Math.Max(sr, Math.Max(sg, sb))));
+                                    _vfxPixels[dstIdx] = (int)((na0 << 24) | (Math.Min(255u, sr) << 16) | (Math.Min(255u, sg) << 8) | Math.Min(255u, sb));
+                                }
+                                else
+                                {
+                                    uint da = dst >> 24;
+                                    uint dr = (dst >> 16) & 0xFFu;
+                                    uint dg = (dst >> 8) & 0xFFu;
+                                    uint db = dst & 0xFFu;
+
+                                    // HDR Additive-Screen Accumulation: overlaps glow incandescent white-hot while staying opaque on bright windows!
+                                    uint nr = Math.Min(255u, dr + sr);
+                                    uint ng = Math.Min(255u, dg + sg);
+                                    uint nb = Math.Min(255u, db + sb);
+                                    uint screenA = da + (((255u - da) * Math.Min(255u, sa) + 127u) >> 8);
+                                    uint na = Math.Min(255u, Math.Max(screenA, Math.Max(nr, Math.Max(ng, nb))));
+                                    _vfxPixels[dstIdx] = (int)((na << 24) | (nr << 16) | (ng << 8) | nb);
+                                }
+                            }
+                        }
+                    }
+                    tu += dudx;
+                    tv += dvdx;
+                }
+            }
+        }
+
+        public static Color ColorFromHsv(float hue, float sat, float val)
+        {
+            int hi = Convert.ToInt32(Math.Floor(hue / 60f)) % 6;
+            if (hi < 0) hi += 6;
+            double f = hue / 60.0 - Math.Floor(hue / 60.0);
+            val = val * 255f;
+            int v = Math.Max(0, Math.Min(255, Convert.ToInt32(val)));
+            int p = Math.Max(0, Math.Min(255, Convert.ToInt32(val * (1 - sat))));
+            int q = Math.Max(0, Math.Min(255, Convert.ToInt32(val * (1 - f * sat))));
+            int t = Math.Max(0, Math.Min(255, Convert.ToInt32(val * (1 - (1 - f) * sat))));
+            switch (hi)
+            {
+                case 0: return Color.FromArgb(255, v, t, p);
+                case 1: return Color.FromArgb(255, q, v, p);
+                case 2: return Color.FromArgb(255, p, v, t);
+                case 3: return Color.FromArgb(255, p, q, v);
+                case 4: return Color.FromArgb(255, t, p, v);
+                default: return Color.FromArgb(255, v, p, q);
+            }
+        }
+    }
+
+    // =========================================================================
+    // DESKTOP CLICK-THROUGH 3D DRAGON OVERLAY WINDOW
+    // =========================================================================
+    internal sealed class Dragon3DOverlayForm : Form
+    {
+        private readonly DragonStateData _state;
+        private readonly CloudNestForm _nestForm;
+        private readonly Dragon3DRenderer _renderer;
+
+        private Bitmap _canvas;
+        private int _canvasSize = 860;
+        private float _lastCanvasScale = -1f;
+
+        private float _headX, _headY, _headAng;
+        private float _velX, _velY;
+        private double _animTime = 0.0;
+
+        private Point _lastActiveCursor;
+        private double _mouseIdleSeconds = 0.0;
+        private bool _isPerchedOnNest = false;
+        private float _offScreenVisibility = 1.0f;
+        private PointF _offScreenExitTarget;
+        private bool _hasOffScreenTarget = false;
+
+        // Middle-Mouse-Wheel Hold & Drag Flamethrower state!
+        private bool _prevMiddleDown = false;
+        private Point _middleDownStart;
+        private float _middleHoldSeconds = 0.0f;
+        private bool _manualFlameDragging = false;
+
+        private int _lastLevel = 1;
+        private int _lastRealmIdx = 0;
+        private float _comboHeat = 0.0f;
+        private float _bannerTimer = 0.0f;
+        private string _bannerText = "";
+        private readonly Random _rng = new Random();
+
+        public bool IsSleepingAtNest
+        {
+            get { return _isPerchedOnNest && _renderer.SleepBlend > 0.45f && !_state.NestHidden; }
+        }
+
+        public Dragon3DOverlayForm(DragonStateData state, CloudNestForm nestForm, DragonAssetBundle assets)
+        {
+            _state = state;
+            _nestForm = nestForm;
+            _renderer = new Dragon3DRenderer(assets);
+            _lastLevel = _state.GetCurrentLevel();
+            _lastRealmIdx = _state.GetCurrentRealm().RealmIndex;
+
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+
+            EnsureCanvasForScale();
+
+            NativeMethods.POINT cur;
+            NativeMethods.GetCursorPos(out cur);
+            _lastActiveCursor = new Point(cur.X, cur.Y);
+
+            PointF perch = _nestForm.GetPerchScreenPoint();
+            _headX = _state.FollowMouseMode ? (cur.X - 75f) : perch.X;
+            _headY = _state.FollowMouseMode ? (cur.Y - 35f) : perch.Y;
+            _renderer.ResetPose(_headX, _headY);
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= NativeMethods.WS_EX_LAYERED
+                            | NativeMethods.WS_EX_TRANSPARENT
+                            | NativeMethods.WS_EX_TOPMOST
+                            | NativeMethods.WS_EX_TOOLWINDOW
+                            | NativeMethods.WS_EX_NOACTIVATE;
+                return cp;
+            }
+        }
+
+        private void EnsureCanvasForScale()
+        {
+            float eff = _state.GetEffectiveDragonScale();
+            if (_canvas != null && Math.Abs(eff - _lastCanvasScale) < 0.08f) return;
+            _lastCanvasScale = eff;
+            int desired = Math.Max(760, Math.Min(1400, (int)Math.Round(920f * Math.Max(0.85f, eff))));
+            if (_canvas == null || _canvasSize != desired)
+            {
+                if (_canvas != null) _canvas.Dispose();
+                _canvasSize = desired;
+                _canvas = new Bitmap(_canvasSize, _canvasSize, PixelFormat.Format32bppArgb);
+                Size = new Size(_canvasSize, _canvasSize);
+            }
+        }
+
+        public void OnUserInputEnergy(bool isClick, Point cursorPos)
+        {
+            if (isClick) _mouseIdleSeconds = 0.0;
+            _comboHeat = Math.Min(1.0f, _comboHeat + 0.15f);
+
+            if (_offScreenVisibility > 0.15f && _renderer.Particles.Count < 120)
+            {
+                RealmInfo realm = _state.GetCurrentRealm();
+                Particle3D p = new Particle3D();
+                if (_isPerchedOnNest && !_state.NestHidden)
+                {
+                    PointF perch = _nestForm.GetPerchScreenPoint();
+                    p.X = perch.X + ((float)_rng.NextDouble() - 0.5f) * 80f * _state.NestScale;
+                    p.Y = perch.Y + 28f * _state.NestScale;
+                    p.VX = (_headX - p.X) * 1.6f;
+                    p.VY = -45f - (float)_rng.NextDouble() * 35f;
+                }
+                else
+                {
+                    p.X = _headX + ((float)_rng.NextDouble() - 0.5f) * 46f;
+                    p.Y = _headY + ((float)_rng.NextDouble() - 0.5f) * 46f;
+                    p.VX = ((float)_rng.NextDouble() - 0.5f) * 55f;
+                    p.VY = -30f - (float)_rng.NextDouble() * 40f;
+                }
+                p.MaxLife = 0.62f;
+                p.Life = p.MaxLife;
+                p.Size = 4.2f + (float)_rng.NextDouble() * 3.5f;
+                p.MainColor = realm.GlowColor;
+                _renderer.Particles.Add(p);
+            }
+
+            if (_offScreenVisibility > 0.4f && _renderer.SleepBlend < 0.25f && _comboHeat > 0.66f && _rng.NextDouble() < 0.48)
+            {
+                DragonVisualLoadout gear = _state.GetActiveLoadout();
+                _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetEffectiveDragonScale(), _velX, _velY, 4);
+            }
+
+            CheckLevelAndRealmProgress();
+        }
+
+        public void ShowcaseNewlyEquipped(ShopItemDef item)
+        {
+            _renderer.SleepBlend = 0f;
+            _offScreenVisibility = 1.0f;
+            DragonVisualLoadout gear = _state.GetActiveLoadout();
+            if (item.Category == EquipCategory.Breath)
+            {
+                _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetEffectiveDragonScale(), _velX, _velY, 15);
+            }
+            else
+            {
+                Particle3D ring = new Particle3D();
+                ring.X = _headX;
+                ring.Y = _headY;
+                ring.MaxLife = 0.7f;
+                ring.Life = 0.7f;
+                ring.Size = 16f;
+                ring.IsShockwave = true;
+                ring.MainColor = item.AccentColor;
+                _renderer.Particles.Add(ring);
+            }
+        }
+
+        private void CheckLevelAndRealmProgress()
+        {
+            int curLv = _state.GetCurrentLevel();
+            RealmInfo curRealm = _state.GetCurrentRealm();
+            if (curRealm.RealmIndex > _lastRealmIdx)
+            {
+                _lastRealmIdx = curRealm.RealmIndex;
+                _lastLevel = curLv;
+                TriggerBreakthroughBanner("★ ĐỘT PHÁ CẢNH GIỚI: " + curRealm.Name.ToUpper() + " (Lv." + curLv + ")! ★", curRealm.PrimaryColor, true);
+            }
+            else if (curLv > _lastLevel)
+            {
+                _lastLevel = curLv;
+                TriggerBreakthroughBanner("★ THĂNG CẤP Lv." + curLv + " — " + curRealm.Name + "!", curRealm.PrimaryColor, false);
+            }
+        }
+
+        private void TriggerBreakthroughBanner(string msg, Color col, bool majorRealm)
+        {
+            _bannerText = msg;
+            _bannerTimer = majorRealm ? 4.2f : 2.6f;
+            if (_offScreenVisibility < 0.2f) return;
+
+            Particle3D wave = new Particle3D();
+            wave.X = _headX;
+            wave.Y = _headY;
+            wave.MaxLife = majorRealm ? 1.1f : 0.75f;
+            wave.Life = wave.MaxLife;
+            wave.Size = 18f;
+            wave.IsShockwave = true;
+            wave.MainColor = col;
+            _renderer.Particles.Add(wave);
+
+            if (_renderer.SleepBlend < 0.3f)
+            {
+                DragonVisualLoadout gear = _state.GetActiveLoadout();
+                _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetEffectiveDragonScale(), _velX, _velY, majorRealm ? 14 : 7);
+            }
+        }
+
+        private PointF ComputeNearestOffScreenExit(float curX, float curY, float margin)
+        {
+            Screen scr = Screen.FromPoint(new Point((int)curX, (int)curY));
+            Rectangle b = scr.Bounds;
+            float dLeft = Math.Abs(curX - b.Left);
+            float dRight = Math.Abs(b.Right - curX);
+            float dTop = Math.Abs(curY - b.Top);
+            float dBot = Math.Abs(b.Bottom - curY);
+            float minD = Math.Min(Math.Min(dLeft, dRight), Math.Min(dTop, dBot));
+            if (minD == dRight) return new PointF(b.Right + margin, curY);
+            if (minD == dLeft) return new PointF(b.Left - margin, curY);
+            if (minD == dBot) return new PointF(curX, b.Bottom + margin);
+            return new PointF(curX, b.Top - margin);
+        }
+
+        public void StepSimulationAndRender(float dt)
+        {
+            _animTime += dt;
+            EnsureCanvasForScale();
+
+            if (_comboHeat > 0f) _comboHeat = Math.Max(0f, _comboHeat - dt * 0.34f);
+            if (_bannerTimer > 0f) _bannerTimer = Math.Max(0f, _bannerTimer - dt);
+
+            NativeMethods.POINT cur;
+            NativeMethods.GetCursorPos(out cur);
+
+            int mdx = cur.X - _lastActiveCursor.X;
+            int mdy = cur.Y - _lastActiveCursor.Y;
+            if (mdx * mdx + mdy * mdy > 144)
+            {
+                _lastActiveCursor = new Point(cur.X, cur.Y);
+                _mouseIdleSeconds = 0.0;
+            }
+            else
+            {
+                _mouseIdleSeconds += dt;
+            }
+
+            RealmInfo realm = _state.GetCurrentRealm();
+            float scale = _state.GetEffectiveDragonScale();
+            int jointCount = realm.SpineCount;
+            DragonVisualLoadout gear = _state.GetActiveLoadout();
+
+            // Check Middle-Mouse-Button (Scroll Wheel Button) Hold & Drag for Manual 3D Flamethrower!
+            bool midDown = _state.MiddleDragFireEnabled && ((NativeMethods.GetAsyncKeyState(0x04) & 0x8000) != 0);
+            if (midDown)
+            {
+                if (!_prevMiddleDown)
+                {
+                    _middleDownStart = new Point(cur.X, cur.Y);
+                    _middleHoldSeconds = 0f;
+                    _manualFlameDragging = false;
+                }
+                else
+                {
+                    _middleHoldSeconds += dt;
+                    int ddx = cur.X - _middleDownStart.X;
+                    int ddy = cur.Y - _middleDownStart.Y;
+                    if (!_manualFlameDragging && (_middleHoldSeconds >= 0.12f || (ddx * ddx + ddy * ddy) >= 64))
+                    {
+                        _manualFlameDragging = true;
+                    }
+                }
+            }
+            else
+            {
+                _manualFlameDragging = false;
+                _middleHoldSeconds = 0f;
+            }
+            _prevMiddleDown = midDown;
+
+            if (_manualFlameDragging) _mouseIdleSeconds = 0.0;
+
+            bool isIdleOrRest = !_manualFlameDragging && (!_state.FollowMouseMode
+                || (_state.IdleReturnSeconds > 0.1f && _mouseIdleSeconds >= _state.IdleReturnSeconds));
+
+            PointF perch = _nestForm.GetPerchScreenPoint();
+            float targetX, targetY;
+
+            if (_manualFlameDragging)
+            {
+                // MANUAL 3D FLAMETHROWER MODE: Wake dragon & hover at optimal range behind cursor while aiming jaws straight at cursor!
+                _hasOffScreenTarget = false;
+                _isPerchedOnNest = false;
+                _offScreenVisibility = 1.0f;
+                _renderer.SleepBlend = 0f;
+
+                float aimDx = cur.X - _headX;
+                float aimDy = cur.Y - _headY;
+                float aimDist = (float)Math.Sqrt(aimDx * aimDx + aimDy * aimDy);
+
+                if (aimDx > 16f) _renderer.FacingSign = 1.0f;
+                else if (aimDx < -16f) _renderer.FacingSign = -1.0f;
+
+                // Keep dragon hovering at comfortable breath range (~175px * scale) behind your drag cursor!
+                float idealRange = 175f * scale;
+                if (aimDist > idealRange)
+                {
+                    float inv = 1.0f / Math.Max(1f, aimDist);
+                    targetX = cur.X - aimDx * inv * idealRange;
+                    targetY = cur.Y - aimDy * inv * idealRange;
+                }
+                else if (aimDist < 65f * scale)
+                {
+                    targetX = cur.X - _renderer.FacingSign * (95f * scale);
+                    targetY = cur.Y - 12f * scale;
+                }
+                else
+                {
+                    // Steady aerial turret hover while sweeping cursor around!
+                    targetX = _headX;
+                    targetY = _headY + (float)Math.Sin(_animTime * 4.5) * 4f;
+                }
+            }
+            else if (isIdleOrRest && _state.NestHidden)
+            {
+                _isPerchedOnNest = false;
+                if (!_hasOffScreenTarget)
+                {
+                    _offScreenExitTarget = ComputeNearestOffScreenExit(_headX, _headY, 340f * Math.Max(0.8f, scale));
+                    _hasOffScreenTarget = true;
+                }
+                targetX = _offScreenExitTarget.X;
+                targetY = _offScreenExitTarget.Y;
+
+                float dxExit = targetX - _headX;
+                if (Math.Abs(dxExit) > 25f) _renderer.FacingSign = dxExit >= 0f ? 1.0f : -1.0f;
+
+                float distExit = (float)Math.Sqrt((targetX - _headX) * (targetX - _headX) + (targetY - _headY) * (targetY - _headY));
+                if (distExit < 85f) _offScreenVisibility = Math.Max(0f, _offScreenVisibility - dt * 3.5f);
+
+                if (_offScreenVisibility <= 0.01f)
+                {
+                    NativeMethods.PushLayeredBitmap(Handle, _canvas, (int)_headX - _canvasSize / 2, (int)_headY - _canvasSize / 2, 0);
+                    return;
+                }
+            }
+            else if (isIdleOrRest && !_state.NestHidden)
+            {
+                _hasOffScreenTarget = false;
+                _offScreenVisibility = Math.Min(1.0f, _offScreenVisibility + dt * 4.5f);
+
+                float distToPerch = (float)Math.Sqrt((_headX - perch.X) * (_headX - perch.X) + (_headY - perch.Y) * (_headY - perch.Y));
+                if (distToPerch < 50f) _isPerchedOnNest = true;
+
+                Screen nestScr = Screen.FromPoint(new Point((int)perch.X, (int)perch.Y));
+                bool onRight = perch.X > (nestScr.Bounds.Left + nestScr.Bounds.Width * 0.5f);
+                float restFace = onRight ? -1.0f : 1.0f;
+
+                if (_isPerchedOnNest) _renderer.FacingSign = restFace;
+                else
+                {
+                    float dxHome = perch.X - _headX;
+                    if (Math.Abs(dxHome) > 28f) _renderer.FacingSign = dxHome >= 0f ? 1.0f : -1.0f;
+                }
+
+                float breathRate = (_renderer.SleepBlend > 0.5f) ? 1.25f : 2.1f;
+                float sleepDropY = _renderer.SleepBlend * 11f * _state.NestScale;
+                float swayX = (float)Math.Sin(_animTime * breathRate) * (7f * (1.2f - _renderer.SleepBlend * 0.6f)) * scale + _renderer.FacingSign * 16f * scale;
+                float swayY = -24f * scale + sleepDropY + (float)Math.Cos(_animTime * breathRate) * 5.5f;
+
+                targetX = perch.X + swayX;
+                targetY = perch.Y + swayY;
+            }
+            else
+            {
+                _hasOffScreenTarget = false;
+                _isPerchedOnNest = false;
+                _offScreenVisibility = Math.Min(1.0f, _offScreenVisibility + dt * 5.0f);
+
+                float dxCur = cur.X - _headX;
+                if (dxCur > 34f) _renderer.FacingSign = 1.0f;
+                else if (dxCur < -34f) _renderer.FacingSign = -1.0f;
+
+                float followGap = 56f * scale + 18f;
+                float hoverWaveY = (float)Math.Sin(_animTime * 3.4) * 13f * scale;
+                targetX = cur.X - _renderer.FacingSign * followGap;
+                targetY = cur.Y - 15f * scale + hoverWaveY;
+            }
+
+            float targetPerch = (_isPerchedOnNest && !_state.NestHidden) ? 1.0f : 0.0f;
+            _renderer.PerchBlend += (targetPerch - _renderer.PerchBlend) * Math.Min(1.0f, dt * 3.6f);
+
+            float targetSleep = (_isPerchedOnNest && !_state.NestHidden && _renderer.PerchBlend > 0.65f) ? 1.0f : 0.0f;
+            _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Math.Min(1.0f, dt * (targetSleep > 0.5f ? 1.8f : 7.5f));
+
+            float speedMult = _state.SpeedMultiplier;
+            float stiffness = (isIdleOrRest && !_isPerchedOnNest) ? (19f * speedMult) : (26f * speedMult);
+            float damping = 8.8f * (float)Math.Sqrt(speedMult);
+
+            _velX += ((targetX - _headX) * stiffness - _velX * damping) * dt;
+            _velY += ((targetY - _headY) * stiffness - _velY * damping) * dt;
+
+            float speed = (float)Math.Sqrt(_velX * _velX + _velY * _velY);
+            if (speed > 45f && _renderer.PerchBlend < 0.35f)
+            {
+                float nx = -_velY / speed;
+                float ny = _velX / speed;
+                float slither = (float)Math.Sin(_animTime * 8.4) * Math.Min(250f, speed * 0.52f);
+                _velX += nx * slither * dt * 3.0f;
+                _velY += ny * slither * dt * 3.0f;
+            }
+
+            float maxSpd = 2600f * speedMult;
+            if (speed > maxSpd)
+            {
+                _velX *= maxSpd / speed;
+                _velY *= maxSpd / speed;
+                speed = maxSpd;
+            }
+
+            _headX += _velX * dt;
+            _headY += _velY * dt;
+
+            float neutralAngle = (_renderer.FacingSign >= 0f) ? 0f : 180f;
+            if (_manualFlameDragging)
+            {
+                // Aim 3D Dragon Head directly toward the dragged cursor!
+                float aimAng = (float)(Math.Atan2(cur.Y - _headY, cur.X - _headX) * 180.0 / Math.PI);
+                _headAng = LerpAngleDeg(_headAng, aimAng, Math.Min(1f, dt * 18f));
+            }
+            else
+            {
+                float flightWeight = Math.Min(1.0f, speed / 140f) * (1.0f - _renderer.PerchBlend * 0.85f);
+                if (flightWeight > 0.05f)
+                {
+                    float velAngle = (float)(Math.Atan2(_velY, _velX) * 180.0 / Math.PI);
+                    _headAng = LerpAngleDeg(neutralAngle, velAngle, flightWeight * 0.78f);
+                }
+                else
+                {
+                    float restPitch = (_renderer.SleepBlend * 9.5f + (float)Math.Sin(_animTime * (_renderer.SleepBlend > 0.5f ? 1.3 : 2.4)) * (4.5f - _renderer.SleepBlend * 2.5f)) * _renderer.FacingSign;
+                    _headAng = LerpAngleDeg(_headAng, neutralAngle + restPitch, Math.Min(1f, dt * 6.5f));
+                }
+            }
+
+            _renderer.StepKinematics(dt, _headX, _headY, _headAng, scale, jointCount, speed, gear.WhiskerCode, perch, realm);
+
+            if (_manualFlameDragging)
+            {
+                _comboHeat = 1.0f;
+                _renderer.StreamContinuous3DBreath(dt, gear.BreathCode, scale, _velX, _velY, new PointF(cur.X, cur.Y));
+            }
+
+            float minX = _renderer.Jx[0], maxX = _renderer.Jx[0], minY = _renderer.Jy[0], maxY = _renderer.Jy[0];
+            for (int i = 1; i < jointCount; i++)
+            {
+                if (_renderer.Jx[i] < minX) minX = _renderer.Jx[i];
+                if (_renderer.Jx[i] > maxX) maxX = _renderer.Jx[i];
+                if (_renderer.Jy[i] < minY) minY = _renderer.Jy[i];
+                if (_renderer.Jy[i] > maxY) maxY = _renderer.Jy[i];
+            }
+            // Also include active breath particles in center calculation so long flame streams never clip!
+            for (int i = 0; i < _renderer.Particles.Count; i++)
+            {
+                Particle3D p = _renderer.Particles[i];
+                if (!p.IsBreath) continue;
+                if (p.X < minX) minX = p.X;
+                if (p.X > maxX) maxX = p.X;
+                if (p.Y < minY) minY = p.Y;
+                if (p.Y > maxY) maxY = p.Y;
+            }
+            int winX = (int)Math.Round((minX + maxX) * 0.5f - _canvasSize * 0.5f);
+            int winY = (int)Math.Round((minY + maxY) * 0.5f - _canvasSize * 0.5f);
+
+            using (Graphics g = Graphics.FromImage(_canvas))
+            {
+                g.Clear(Color.Transparent);
+                _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, gear, scale, jointCount, speed, false, _comboHeat);
+
+                if (_bannerTimer > 0f && _bannerText.Length > 0)
+                {
+                    float bt = Math.Min(1f, _bannerTimer * 0.9f);
+                    int ba = (int)(245 * bt);
+                    float bx = (_headX - winX);
+                    float by = (_headY - winY) - 76f * scale - (3.5f - Math.Min(3.5f, _bannerTimer)) * 8f;
+                    using (Font fBan = new Font("Segoe UI", 10.5f, FontStyle.Bold))
+                    using (SolidBrush bBack = new SolidBrush(Color.FromArgb(ba * 4 / 5, 18, 12, 28)))
+                    using (SolidBrush bText = new SolidBrush(Color.FromArgb(ba, 255, 235, 115)))
+                    using (Pen pGold = new Pen(Color.FromArgb(ba, realm.PrimaryColor), 1.6f))
+                    {
+                        SizeF sz = g.MeasureString(_bannerText, fBan);
+                        RectangleF rc = new RectangleF(bx - sz.Width * 0.5f - 14f, by - sz.Height * 0.5f - 5f, sz.Width + 28f, sz.Height + 10f);
+                        g.FillRectangle(bBack, rc);
+                        g.DrawRectangle(pGold, rc.X, rc.Y, rc.Width, rc.Height);
+                        StringFormat sf = new StringFormat();
+                        sf.Alignment = StringAlignment.Center;
+                        sf.LineAlignment = StringAlignment.Center;
+                        g.DrawString(_bannerText, fBan, bText, rc, sf);
+                    }
+                }
+            }
+
+            byte finalAlpha = (byte)Math.Round(_state.DragonOpacity * Math.Max(0f, Math.Min(1f, _offScreenVisibility)));
+            NativeMethods.PushLayeredBitmap(Handle, _canvas, winX, winY, finalAlpha);
+        }
+
+        private static float LerpAngleDeg(float a, float b, float t)
+        {
+            float diff = (b - a) % 360f;
+            if (diff > 180f) diff -= 360f;
+            if (diff < -180f) diff += 360f;
+            return a + diff * t;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _renderer.Dispose();
+                if (_canvas != null) _canvas.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    // =========================================================================
+    // COORDINATOR: FLOATING EDGE MENU MEDALLION + CLOUD NEST + SHOP + DRAGON
+    // =========================================================================
+    internal sealed class Dragon3DApplicationContext : ApplicationContext
+    {
+        private readonly DragonStateData _state;
+        private readonly DragonAssetBundle _assets;
+        private readonly CloudNestForm _nestForm;
+        private readonly EdgeMenuOrbForm _edgeOrbForm;
+        private readonly QuickMenuPopupForm _quickMenuForm;
+        private readonly Dragon3DOverlayForm _dragonForm;
+        private DragonShopForm _shopForm;
+
+        private readonly NotifyIcon _trayIcon;
+        private readonly Icon _appIcon;
+        private readonly System.Windows.Forms.Timer _frameTimer;
+
+        private DateTime _lastTickUtc;
+        private double _autoSaveAccum = 0.0;
+        private double _uiStatsRefreshAccum = 0.0;
+        private int _topmostCounter = 0;
+
+        public Dragon3DApplicationContext()
+        {
+            _state = new DragonStateData();
+            _state.Load();
+
+            _assets = new DragonAssetBundle();
+            _assets.LoadAll();
+
+            _appIcon = CreateIconFromBitmap(_assets.Palettes[1].HeadAwake);
+
+            _nestForm = new CloudNestForm(_state, _assets.CloudNest);
+            _edgeOrbForm = new EdgeMenuOrbForm(_state, _assets.Palettes[1].HeadAwake);
+            _quickMenuForm = new QuickMenuPopupForm(_state);
+            _dragonForm = new Dragon3DOverlayForm(_state, _nestForm, _assets);
+
+            _nestForm.StateChanged += OnAnyStateChanged;
+            _nestForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
+            _nestForm.ToggleQuickMenuRequested += ToggleFloatingQuickMenu;
+            _nestForm.GlobalInputDetected += delegate(bool isClick, Point pt)
+            {
+                _dragonForm.OnUserInputEnergy(isClick, pt);
+            };
+
+            _edgeOrbForm.OrbClicked += ToggleFloatingQuickMenu;
+
+            _quickMenuForm.SettingsChanged += OnAnyStateChanged;
+            _quickMenuForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
+            _quickMenuForm.ResetPositionsRequested += delegate
+            {
+                _nestForm.ResetToDefaultCorner();
+                _edgeOrbForm.ResetToCorner();
+                OnAnyStateChanged();
+            };
+            _quickMenuForm.ExitRequested += ExitCleanly;
+
+            _trayIcon = new NotifyIcon();
+            _trayIcon.Icon = _appIcon;
+            _trayIcon.Text = "Thần Long 3D (Click mở Cửa Hàng / Menu)";
+            _trayIcon.Visible = true;
+            _trayIcon.MouseClick += delegate(object s, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left) OpenShopWindow(_state.ShopCompactMode);
+                else ToggleFloatingQuickMenu();
+            };
+
+            _nestForm.Show();
+            _edgeOrbForm.Show();
+            _dragonForm.Show();
+
+            _lastTickUtc = DateTime.UtcNow;
+            _frameTimer = new System.Windows.Forms.Timer();
+            _frameTimer.Interval = 16;
+            _frameTimer.Tick += OnMainFrameTick;
+            _frameTimer.Start();
+        }
+
+        private void ToggleFloatingQuickMenu()
+        {
+            if (_quickMenuForm.Visible) _quickMenuForm.Hide();
+            else _quickMenuForm.ShowNearOrb(_edgeOrbForm.Bounds);
+        }
+
+        private void OnAnyStateChanged()
+        {
+            if (_quickMenuForm.Visible) _quickMenuForm.RefreshMenuState();
+            if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.SyncSlidersAndToggles();
+        }
+
+        public void OpenShopWindow(bool compactMode)
+        {
+            if (_shopForm == null || _shopForm.IsDisposed)
+            {
+                _shopForm = new DragonShopForm(_state, _assets, _appIcon, compactMode);
+                _shopForm.SettingsOrEquipChanged += delegate
+                {
+                    if (_quickMenuForm.Visible) _quickMenuForm.RefreshMenuState();
+                };
+                _shopForm.RealItemEquipped += delegate(ShopItemDef item)
+                {
+                    _dragonForm.ShowcaseNewlyEquipped(item);
+                };
+                _shopForm.Show();
+            }
+            else
+            {
+                bool modeChanged = (_state.ShopCompactMode != compactMode);
+                if (modeChanged) _shopForm.SetCompactMode(compactMode, true);
+                _shopForm.SyncSlidersAndToggles();
+                _shopForm.RefreshHeaderStats();
+                _shopForm.PopulateCategoryCards();
+                if (!_shopForm.Visible) _shopForm.Show();
+                _shopForm.BringToFront();
+                _shopForm.Activate();
+            }
+        }
+
+        private void OnMainFrameTick(object sender, EventArgs e)
+        {
+            DateTime now = DateTime.UtcNow;
+            float dt = (float)(now - _lastTickUtc).TotalSeconds;
+            _lastTickUtc = now;
+            if (dt <= 0f || dt > 0.1f) dt = 0.016f;
+
+            _nestForm.PollFallbackMouseButtons();
+            _dragonForm.StepSimulationAndRender(dt);
+            _nestForm.UpdateAndRender(dt, _dragonForm.IsSleepingAtNest);
+            _edgeOrbForm.UpdateAndRender(dt, _quickMenuForm.Visible);
+
+            if (_shopForm != null && !_shopForm.IsDisposed && _shopForm.Visible)
+            {
+                _shopForm.StepShopAnimation(dt);
+            }
+
+            _uiStatsRefreshAccum += dt;
+            if (_uiStatsRefreshAccum >= 0.4)
+            {
+                _uiStatsRefreshAccum = 0.0;
+                if (_shopForm != null && !_shopForm.IsDisposed && _shopForm.Visible)
+                    _shopForm.RefreshHeaderStats();
+                if (_quickMenuForm.Visible)
+                    _quickMenuForm.RefreshMenuState();
+            }
+
+            _autoSaveAccum += dt;
+            if (_autoSaveAccum >= 6.0)
+            {
+                _autoSaveAccum = 0.0;
+                _state.Save();
+            }
+
+            _topmostCounter++;
+            if (_topmostCounter >= 150)
+            {
+                _topmostCounter = 0;
+                NativeMethods.SetWindowPos(_nestForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                NativeMethods.SetWindowPos(_edgeOrbForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                NativeMethods.SetWindowPos(_dragonForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+            }
+        }
+
+        private static Icon CreateIconFromBitmap(Bitmap src)
+        {
+            using (Bitmap bmp = new Bitmap(32, 32, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.Clear(Color.Transparent);
+                    float sc = Math.Min(30f / src.Width, 30f / src.Height);
+                    float w = src.Width * sc;
+                    float h = src.Height * sc;
+                    g.DrawImage(src, (32f - w) * 0.5f, (32f - h) * 0.5f, w, h);
+                }
+                IntPtr hIcon = bmp.GetHicon();
+                try
+                {
+                    using (Icon tmp = Icon.FromHandle(hIcon))
+                        return (Icon)tmp.Clone();
+                }
+                finally
+                {
+                    NativeMethods.DestroyIcon(hIcon);
+                }
+            }
+        }
+
+        private void ExitCleanly()
+        {
+            _frameTimer.Stop();
+            _state.Save();
+            _trayIcon.Visible = false;
+            if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.Close();
+            if (_quickMenuForm != null && !_quickMenuForm.IsDisposed) _quickMenuForm.Close();
+            _edgeOrbForm.Close();
+            _dragonForm.Close();
+            _nestForm.Close();
+            _assets.Dispose();
+            _trayIcon.Dispose();
+            _appIcon.Dispose();
+            ExitThread();
+            Application.Exit();
+        }
+    }
+
+    internal static class Program
+    {
+        // Self-test renderer snapshot mode (--qa-snapshot <path>) to verify exact runtime output pixel-for-pixel!
+        private static void RenderQaSnapshot(string outPath)
+        {
+            using (DragonAssetBundle assets = new DragonAssetBundle())
+            {
+                assets.LoadAll();
+                using (Bitmap qa = new Bitmap(1320, 740, PixelFormat.Format32bppArgb))
+                using (Graphics g = Graphics.FromImage(qa))
+                {
+                    g.Clear(Color.FromArgb(255, 22, 18, 30));
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+
+                    int[] showcaseSkins = new int[] { 0, 1, 6, 3, 4, 7 };
+                    for (int k = 0; k < 6; k++)
+                    {
+                        int col = k % 2;
+                        int row = k / 2;
+                        float cx = 195f + col * 645f;
+                        float cy = 125f + row * 238f;
+
+                        using (Dragon3DRenderer r = new Dragon3DRenderer(assets))
+                        {
+                            DragonVisualLoadout gear = new DragonVisualLoadout();
+                            gear.PaletteIdx = showcaseSkins[k];
+                            gear.BreathCode = k; // Showcase ALL 6 3D Volumetric Breath Weapons (0..5)!
+                            gear.HatCode = (k == 1) ? 3 : ((k == 5) ? 4 : 0);
+                            gear.ArmorCode = (k == 5) ? 2 : 0;
+                            gear.ClawCode = (k == 3) ? 4 : 0;
+
+                            r.ResetPose(cx + 120f, cy);
+                            PointF target = new PointF(cx + 395f, cy + 12f);
+                            for (int step = 0; step < 26; step++)
+                            {
+                                float hx = cx + 135f;
+                                float hy = cy + (float)Math.Sin(step * 0.25) * 14f;
+                                r.StepPreviewPose(0.022f, hx, hy, 3f, 0.74f, 32, 0, false, new PointF(cx, cy));
+                                if (step >= 8)
+                                {
+                                    r.StreamContinuous3DBreath(0.022f, k, 0.74f, 0f, 0f, target);
+                                }
+                            }
+                            r.RenderDragon(g, 0, 0, qa.Width, qa.Height, DragonStateData.Realms[2], gear, 0.74f, 32, 220f, false, 1.0f);
+                        }
+                    }
+                    qa.Save(outPath, ImageFormat.Png);
+                }
+            }
+        }
+
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            if (args != null && args.Length >= 2 && args[0] == "--qa-snapshot")
+            {
+                NativeMethods.SetProcessDPIAware();
+                RenderQaSnapshot(args[1]);
+                return;
+            }
+
+            bool createdNew;
+            using (Mutex mutex = new Mutex(true, "Local\\DesktopDragon3D_RPG_Sanctuary_v5", out createdNew))
+            {
+                if (!createdNew) return;
+
+                NativeMethods.SetProcessDPIAware();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new Dragon3DApplicationContext());
+            }
+        }
+    }
+}

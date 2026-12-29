@@ -1,0 +1,47 @@
+$ErrorActionPreference = "Stop"
+$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $dir
+
+$csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path $csc)) {
+    $csc = "C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+}
+
+$resArgs = @(
+    "/nologo",
+    "/optimize+",
+    "/target:winexe",
+    "/out:$dir\DesktopDragon.exe",
+    "/win32icon:$dir\dragon.ico",
+    "/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll",
+    "/resource:$dir\assets\body_meta.cfg,body_meta.cfg",
+    "/resource:$dir\assets\cloud_nest.png,cloud_nest.png",
+    "/resource:$dir\assets\shop_icons_atlas.png,shop_icons_atlas.png",
+    "/resource:$dir\assets\breath_vfx_atlas.png,breath_vfx_atlas.png"
+)
+
+for ($p = 0; $p -lt 9; $p++) {
+    $resArgs += "/resource:$dir\assets\head_tier$p.png,head_tier$p.png"
+    $resArgs += "/resource:$dir\assets\head_sleep_tier$p.png,head_sleep_tier$p.png"
+    $resArgs += "/resource:$dir\assets\body_tier$p.png,body_tier$p.png"
+    $resArgs += "/resource:$dir\assets\leg_tier$p.png,leg_tier$p.png"
+}
+
+for ($i = 1; $i -le 4; $i++) {
+    $resArgs += "/resource:$dir\assets\hat_$i.png,hat_$i.png"
+    $resArgs += "/resource:$dir\assets\armor_$i.png,armor_$i.png"
+}
+
+$resArgs += "$dir\DragonModels.cs"
+$resArgs += "$dir\CloudAndHubForms.cs"
+$resArgs += "$dir\ShopFittingRoomForm.cs"
+$resArgs += "$dir\DesktopDragon.cs"
+
+Write-Host "Compiling v5 Pro HD Spine-Mesh DesktopDragon.exe..."
+& $csc @resArgs
+
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "Build succeeded: $dir\DesktopDragon.exe"
+} else {
+    throw "Build failed with exit code $LASTEXITCODE"
+}

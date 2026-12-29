@@ -1,0 +1,1141 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace DesktopDragon3D
+{
+    internal static class NativeMethods
+    {
+        public const int GWL_EXSTYLE = -20;
+        public const int WS_EX_LAYERED = 0x00080000;
+        public const int WS_EX_TRANSPARENT = 0x00000020;
+        public const int WS_EX_TOPMOST = 0x00000008;
+        public const int WS_EX_TOOLWINDOW = 0x00000080;
+        public const int WS_EX_NOACTIVATE = 0x08000000;
+
+        public const int WM_INPUT = 0x00FF;
+        public const int WM_MOUSEACTIVATE = 0x0021;
+        public const int MA_NOACTIVATE = 3;
+
+        public const uint RIDEV_INPUTSINK = 0x00000100;
+        public const uint RID_INPUT = 0x10000003;
+        public const uint RIM_TYPEMOUSE = 0;
+        public const uint RIM_TYPEKEYBOARD = 1;
+
+        public const ushort RI_MOUSE_LEFT_BUTTON_DOWN = 0x0001;
+        public const ushort RI_MOUSE_RIGHT_BUTTON_DOWN = 0x0004;
+        public const ushort RI_MOUSE_MIDDLE_BUTTON_DOWN = 0x0010;
+        public const ushort RI_KEY_BREAK = 0x0001;
+
+        public const int ULW_ALPHA = 0x00000002;
+        public const byte AC_SRC_OVER = 0x00;
+        public const byte AC_SRC_ALPHA = 0x01;
+
+        public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        public const uint SWP_NOSIZE = 0x0001;
+        public const uint SWP_NOMOVE = 0x0002;
+        public const uint SWP_NOACTIVATE = 0x0010;
+        public const uint SWP_SHOWWINDOW = 0x0040;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct POINT
+        {
+            public int X;
+            public int Y;
+            public POINT(int x, int y) { X = x; Y = y; }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct SIZE
+        {
+            public int cx;
+            public int cy;
+            public SIZE(int cx, int cy) { this.cx = cx; this.cy = cy; }
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        public struct BLENDFUNCTION
+        {
+            public byte BlendOp;
+            public byte BlendFlags;
+            public byte SourceConstantAlpha;
+            public byte AlphaFormat;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RAWINPUTDEVICE
+        {
+            public ushort usUsagePage;
+            public ushort usUsage;
+            public uint dwFlags;
+            public IntPtr hwndTarget;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RAWINPUTHEADER
+        {
+            public uint dwType;
+            public uint dwSize;
+            public IntPtr hDevice;
+            public IntPtr wParam;
+        }
+
+        [DllImport("user32.dll")]
+        public static extern bool SetProcessDPIAware();
+
+        [DllImport("user32.dll")]
+        public static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        public static extern short GetAsyncKeyState(int vKey);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool RegisterRawInputDevices(
+            [In] RAWINPUTDEVICE[] pRawInputDevices,
+            uint uiNumDevices,
+            uint cbSize);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern uint GetRawInputData(
+            IntPtr hRawInput,
+            uint uiCommand,
+            IntPtr pData,
+            ref uint pcbSize,
+            uint cbSizeHeader);
+
+        [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
+        public static extern bool UpdateLayeredWindow(
+            IntPtr hwnd,
+            IntPtr hdcDst,
+            ref POINT pptDst,
+            ref SIZE psize,
+            IntPtr hdcSrc,
+            ref POINT pptSrc,
+            uint crKey,
+            ref BLENDFUNCTION pblend,
+            uint dwFlags);
+
+        [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
+        public static extern IntPtr GetDC(IntPtr hWnd);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+        [DllImport("gdi32.dll", ExactSpelling = true, SetLastError = true)]
+        public static extern IntPtr CreateCompatibleDC(IntPtr hDC);
+
+        [DllImport("gdi32.dll", ExactSpelling = true, SetLastError = true)]
+        public static extern bool DeleteDC(IntPtr hdc);
+
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        public static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObject);
+
+        [DllImport("gdi32.dll", ExactSpelling = true, SetLastError = true)]
+        public static extern bool DeleteObject(IntPtr hObject);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool SetWindowPos(
+            IntPtr hWnd,
+            IntPtr hWndInsertAfter,
+            int X,
+            int Y,
+            int cx,
+            int cy,
+            uint uFlags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        public static extern bool DestroyIcon(IntPtr handle);
+
+        public static void SetClickThrough(IntPtr hwnd, bool clickThrough)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+            int next = clickThrough ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT);
+            if (next != ex) SetWindowLong(hwnd, GWL_EXSTYLE, next);
+        }
+
+        public static void PushLayeredBitmap(IntPtr hwnd, Bitmap canvas, int x, int y, byte opacity)
+        {
+            if (hwnd == IntPtr.Zero || canvas == null) return;
+
+            IntPtr screenDc = GetDC(IntPtr.Zero);
+            IntPtr memDc = CreateCompatibleDC(screenDc);
+            IntPtr hBitmap = IntPtr.Zero;
+            IntPtr oldBitmap = IntPtr.Zero;
+
+            try
+            {
+                hBitmap = canvas.GetHbitmap(Color.FromArgb(0));
+                oldBitmap = SelectObject(memDc, hBitmap);
+
+                SIZE size = new SIZE(canvas.Width, canvas.Height);
+                POINT pointSource = new POINT(0, 0);
+                POINT topPos = new POINT(x, y);
+
+                BLENDFUNCTION blend = new BLENDFUNCTION();
+                blend.BlendOp = AC_SRC_OVER;
+                blend.BlendFlags = 0;
+                blend.SourceConstantAlpha = opacity;
+                blend.AlphaFormat = AC_SRC_ALPHA;
+
+                UpdateLayeredWindow(hwnd, screenDc, ref topPos, ref size, memDc, ref pointSource, 0, ref blend, ULW_ALPHA);
+            }
+            finally
+            {
+                if (hBitmap != IntPtr.Zero)
+                {
+                    SelectObject(memDc, oldBitmap);
+                    DeleteObject(hBitmap);
+                }
+                DeleteDC(memDc);
+                ReleaseDC(IntPtr.Zero, screenDc);
+            }
+        }
+    }
+
+    // =========================================================================
+    // CRISP VECTOR ICONS & ROUNDED GEOMETRY (ZERO MISSING EMOJI GLYPHS!)
+    // =========================================================================
+    internal static class UiDraw
+    {
+        public static GraphicsPath RoundRect(float x, float y, float w, float h, float r)
+        {
+            GraphicsPath path = new GraphicsPath();
+            float d = Math.Min(Math.Min(w, h), r * 2f);
+            if (d <= 0.5f)
+            {
+                path.AddRectangle(new RectangleF(x, y, w, h));
+                return path;
+            }
+            path.AddArc(x, y, d, d, 180, 90);
+            path.AddArc(x + w - d, y, d, d, 270, 90);
+            path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+            path.AddArc(x, y + h - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        public static void DrawGemIcon(Graphics g, float cx, float cy, float r, Color mainCol)
+        {
+            PointF[] outer = new PointF[]
+            {
+                new PointF(cx, cy - r),
+                new PointF(cx + r * 0.88f, cy - r * 0.15f),
+                new PointF(cx, cy + r),
+                new PointF(cx - r * 0.88f, cy - r * 0.15f)
+            };
+            PointF[] topFacet = new PointF[]
+            {
+                new PointF(cx, cy - r),
+                new PointF(cx + r * 0.88f, cy - r * 0.15f),
+                new PointF(cx, cy - r * 0.05f),
+                new PointF(cx - r * 0.88f, cy - r * 0.15f)
+            };
+            using (SolidBrush bMain = new SolidBrush(mainCol))
+            using (SolidBrush bHi = new SolidBrush(Color.FromArgb(180, 255, 255, 255)))
+            using (Pen pRim = new Pen(Color.FromArgb(220, 255, 248, 210), 1f))
+            {
+                g.FillPolygon(bMain, outer);
+                g.FillPolygon(bHi, topFacet);
+                g.DrawPolygon(pRim, outer);
+            }
+        }
+
+        public static void DrawEyeToggleIcon(Graphics g, float cx, float cy, float r, Color col, bool open)
+        {
+            using (Pen p = new Pen(col, 1.5f))
+            using (SolidBrush b = new SolidBrush(col))
+            {
+                g.DrawArc(p, cx - r, cy - r * 0.7f, r * 2f, r * 1.4f, 195, 150);
+                g.DrawArc(p, cx - r, cy - r * 0.7f, r * 2f, r * 1.4f, 15, 150);
+                if (open)
+                {
+                    g.FillEllipse(b, cx - r * 0.34f, cy - r * 0.34f, r * 0.68f, r * 0.68f);
+                }
+                else
+                {
+                    g.DrawLine(p, cx - r * 0.85f, cy + r * 0.6f, cx + r * 0.85f, cy - r * 0.6f);
+                }
+            }
+        }
+
+        public static void DrawShopBagIcon(Graphics g, float cx, float cy, float r, Color col)
+        {
+            using (Pen p = new Pen(col, 1.5f))
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(90, col)))
+            {
+                RectangleF body = new RectangleF(cx - r * 0.75f, cy - r * 0.3f, r * 1.5f, r * 1.25f);
+                g.FillRectangle(b, body);
+                g.DrawRectangle(p, body.X, body.Y, body.Width, body.Height);
+                g.DrawArc(p, cx - r * 0.42f, cy - r * 0.85f, r * 0.84f, r * 0.9f, 180, 180);
+            }
+        }
+
+        public static void DrawBoltIcon(Graphics g, float cx, float cy, float r, Color col)
+        {
+            PointF[] pts = new PointF[]
+            {
+                new PointF(cx + r * 0.15f, cy - r),
+                new PointF(cx - r * 0.65f, cy + r * 0.1f),
+                new PointF(cx - r * 0.05f, cy + r * 0.1f),
+                new PointF(cx - r * 0.25f, cy + r),
+                new PointF(cx + r * 0.65f, cy - r * 0.1f),
+                new PointF(cx + r * 0.05f, cy - r * 0.1f)
+            };
+            using (SolidBrush b = new SolidBrush(col))
+            {
+                g.FillPolygon(b, pts);
+            }
+        }
+    }
+
+    // =========================================================================
+    // CUSTOM OWNER-DRAWN DARK-GOLD RPG SLIDER (NO UGLY WINFORMS TRACKBAR!)
+    // =========================================================================
+    internal sealed class GoldenSliderControl : Control
+    {
+        private int _min = 35;
+        private int _max = 200;
+        private int _val = 100;
+        private bool _dragging = false;
+        private bool _hovered = false;
+
+        public event EventHandler ValueChanged;
+
+        public int Minimum
+        {
+            get { return _min; }
+            set { _min = value; Invalidate(); }
+        }
+
+        public int Maximum
+        {
+            get { return _max; }
+            set { _max = value; Invalidate(); }
+        }
+
+        public int Value
+        {
+            get { return _val; }
+            set
+            {
+                int clamped = Math.Max(_min, Math.Min(_max, value));
+                if (_val != clamped)
+                {
+                    _val = clamped;
+                    Invalidate();
+                    if (ValueChanged != null) ValueChanged(this, EventArgs.Empty);
+                }
+            }
+        }
+
+        public GoldenSliderControl()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+            Size = new Size(160, 24);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _dragging = true;
+                UpdateFromMouse(e.X);
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (_dragging) UpdateFromMouse(e.X);
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            _dragging = false;
+            base.OnMouseUp(e);
+        }
+
+        private void UpdateFromMouse(int mouseX)
+        {
+            float pad = 9f;
+            float trackW = Math.Max(10f, Width - pad * 2f);
+            float t = Math.Max(0f, Math.Min(1f, (mouseX - pad) / trackW));
+            Value = (int)Math.Round(_min + t * (_max - _min));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            float pad = 9f;
+            float trackW = Math.Max(10f, Width - pad * 2f);
+            float cy = Height * 0.5f;
+            float trackH = 6f;
+
+            float frac = (_max > _min) ? (float)(_val - _min) / (float)(_max - _min) : 0f;
+            float fillW = Math.Max(4f, trackW * frac);
+            float knobX = pad + trackW * frac;
+
+            using (GraphicsPath bgPath = UiDraw.RoundRect(pad, cy - trackH * 0.5f, trackW, trackH, 3f))
+            using (SolidBrush bgBr = new SolidBrush(Color.FromArgb(52, 45, 68)))
+            using (Pen bgPen = new Pen(Color.FromArgb(85, 75, 110), 1f))
+            {
+                g.FillPath(bgBr, bgPath);
+                g.DrawPath(bgPen, bgPath);
+            }
+
+            using (GraphicsPath fillPath = UiDraw.RoundRect(pad, cy - trackH * 0.5f, fillW, trackH, 3f))
+            using (LinearGradientBrush fillBr = new LinearGradientBrush(
+                new RectangleF(pad, cy - 4f, fillW + 2f, 8f),
+                Color.FromArgb(235, 155, 35),
+                Color.FromArgb(255, 228, 105),
+                LinearGradientMode.Horizontal))
+            {
+                g.FillPath(fillBr, fillPath);
+            }
+
+            float kr = (_hovered || _dragging) ? 7.5f : 6.5f;
+            using (SolidBrush glowBr = new SolidBrush(Color.FromArgb(_hovered || _dragging ? 90 : 45, 255, 215, 85)))
+            using (SolidBrush knobBr = new SolidBrush(Color.FromArgb(255, 238, 155)))
+            using (Pen knobPen = new Pen(Color.FromArgb(180, 115, 25), 1.4f))
+            {
+                g.FillEllipse(glowBr, knobX - kr * 1.6f, cy - kr * 1.6f, kr * 3.2f, kr * 3.2f);
+                g.FillEllipse(knobBr, knobX - kr, cy - kr, kr * 2f, kr * 2f);
+                g.DrawEllipse(knobPen, knobX - kr, cy - kr, kr * 2f, kr * 2f);
+            }
+        }
+    }
+
+    internal enum EquipCategory
+    {
+        Skin = 0,
+        Breath = 1,
+        Armor = 2,
+        Robe = 3,
+        Hat = 4,
+        Eyes = 5,
+        Whiskers = 6,
+        Claws = 7
+    }
+
+    internal sealed class ShopItemDef
+    {
+        public int AtlasIndex;
+        public string Id;
+        public EquipCategory Category;
+        public string Name;
+        public string Description;
+        public long Cost;
+        public int VisualCode;
+        public Color AccentColor;
+
+        public ShopItemDef(int atlasIdx, string id, EquipCategory cat, string name, string desc, long cost, int visualCode, Color accent)
+        {
+            AtlasIndex = atlasIdx;
+            Id = id;
+            Category = cat;
+            Name = name;
+            Description = desc;
+            Cost = cost;
+            VisualCode = visualCode;
+            AccentColor = accent;
+        }
+    }
+
+    internal static class ShopCatalog
+    {
+        public static readonly List<ShopItemDef> Items = new List<ShopItemDef>();
+
+        static ShopCatalog()
+        {
+            int idx = 0;
+            // 1. SKIN THÂN RỒNG (8 items: 0..7)
+            Items.Add(new ShopItemDef(idx++, "skin_auto",     EquipCategory.Skin, "Long Giáp Theo Cấp",    "Tự biến đổi vảy 3D theo cảnh giới tu luyện.", 0, -1, Color.FromArgb(255, 190, 95)));
+            Items.Add(new ShopItemDef(idx++, "skin_crimson",  EquipCategory.Skin, "Xích Diễm Hỏa Long",    "Vảy hồng ngọc rực lửa phương Đông cổ điển.", 400, 1, Color.FromArgb(245, 70, 50)));
+            Items.Add(new ShopItemDef(idx++, "skin_gold",     EquipCategory.Skin, "Hoàng Kim Đế Long",     "Kim giáp vàng ròng 24K lấp lánh hoàng gia.", 2500, 2, Color.FromArgb(255, 215, 70)));
+            Items.Add(new ShopItemDef(idx++, "skin_jade",     EquipCategory.Skin, "Ngọc Bích Thanh Long",  "Vảy ngọc bích cẩm thạch linh khí cửu thiên.", 6500, 3, Color.FromArgb(60, 230, 180)));
+            Items.Add(new ShopItemDef(idx++, "skin_ice",      EquipCategory.Skin, "Hàn Băng Tinh Long",    "Băng tinh lam ngọc cực hàn tỏa sương tuyết.", 15000, 6, Color.FromArgb(95, 220, 255)));
+            Items.Add(new ShopItemDef(idx++, "skin_cosmic",   EquipCategory.Skin, "Tử Kim Tinh Hà Long",   "Vảy tím ngân hà kết hợp sừng vàng tinh tú.", 35000, 4, Color.FromArgb(190, 105, 255)));
+            Items.Add(new ShopItemDef(idx++, "skin_obsidian", EquipCategory.Skin, "Hắc Kim Ma Thần Long",  "Hắc diệu thạch viền vàng nóng chảy bá đạo.", 75000, 7, Color.FromArgb(255, 195, 75)));
+            Items.Add(new ShopItemDef(idx++, "skin_rainbow",  EquipCategory.Skin, "Thất Sắc Hồng Hoang",   "Thần giáp cầu vồng lưu chuyển 7 sắc thần thoại.", 160000, 8, Color.FromArgb(255, 130, 220)));
+
+            // 2. PHUN LỬA (6 items: 8..13)
+            Items.Add(new ShopItemDef(idx++, "breath_ember",     EquipCategory.Breath, "Đốm Lửa Sơ Khai",       "Hơi thở tàn lửa ấm áp khi gõ/click nhanh.", 0, 0, Color.FromArgb(255, 150, 80)));
+            Items.Add(new ShopItemDef(idx++, "breath_crimson",   EquipCategory.Breath, "Tam Muội Chân Hỏa",     "Phun cầu lửa đỏ vàng cuồn cuộn cực mạnh!", 300, 1, Color.FromArgb(255, 90, 35)));
+            Items.Add(new ShopItemDef(idx++, "breath_frost",     EquipCategory.Breath, "Hàn Băng Tuyệt Đỉnh",   "Phun bão tuyết hàn băng & pha lê băng giá.", 2000, 2, Color.FromArgb(100, 230, 255)));
+            Items.Add(new ShopItemDef(idx++, "breath_jade",      EquipCategory.Breath, "Thanh Liên Địa Tâm Hỏa","Ngọn lửa sen xanh ngọc bích thần bí.", 6000, 3, Color.FromArgb(65, 250, 185)));
+            Items.Add(new ShopItemDef(idx++, "breath_lightning", EquipCategory.Breath, "Tử Lôi Thần Điện",      "Phun tia sét hồ quang tím-lam xé không gian!", 18000, 4, Color.FromArgb(195, 115, 255)));
+            Items.Add(new ShopItemDef(idx++, "breath_cosmic",    EquipCategory.Breath, "Tinh Hà Hủy Diệt",      "Phun luồng quang phổ thất sắc & vòng xung kích!", 60000, 5, Color.FromArgb(255, 225, 95)));
+
+            // 3. ÁO GIÁP TAY CHÂN (5 items: 14..18)
+            Items.Add(new ShopItemDef(idx++, "armor_none",    EquipCategory.Armor, "Không Mặc Giáp",        "Thân rồng tự nhiên thanh thoát.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(idx++, "armor_steel",   EquipCategory.Armor, "Thiết Giáp Chiến Long", "Giáp vai, chân & hộ tâm phiến thép bạc 3D.", 500, 1, Color.FromArgb(200, 218, 240)));
+            Items.Add(new ShopItemDef(idx++, "armor_gold",    EquipCategory.Armor, "Hoàng Kim Chiến Giáp",  "Giáp tứ chi vàng ròng nạm hồng ngọc.", 3500, 2, Color.FromArgb(255, 205, 65)));
+            Items.Add(new ShopItemDef(idx++, "armor_thunder", EquipCategory.Armor, "Lôi Thần Tinh Giáp",    "Giáp kim cương lam phóng tia điện quanh thân.", 14000, 3, Color.FromArgb(95, 235, 255)));
+            Items.Add(new ShopItemDef(idx++, "armor_supreme", EquipCategory.Armor, "Thái Cổ Thần Giáp",     "Thần giáp đỏ-vàng chí tôn hộ thể hoàng kim!", 50000, 4, Color.FromArgb(255, 95, 75)));
+
+            // 4. LONG BÀO (5 items: 19..23)
+            Items.Add(new ShopItemDef(idx++, "robe_none",    EquipCategory.Robe, "Không Khoác Bào",      "Để lộ toàn bộ vảy rồng 3D.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(idx++, "robe_red",     EquipCategory.Robe, "Hồng Vân Phi Phong",   "Lụa đỏ Hỗn Thiên Lăng thêu vàng bay quanh vai.", 600, 1, Color.FromArgb(245, 65, 65)));
+            Items.Add(new ShopItemDef(idx++, "robe_emperor", EquipCategory.Robe, "Hoàng Bào Cửu Long",   "Long bào hoàng đế lụa vàng kim uy nghiêm!", 4500, 2, Color.FromArgb(255, 215, 60)));
+            Items.Add(new ShopItemDef(idx++, "robe_jade",    EquipCategory.Robe, "Bích Ngọc Tiên Y",     "Tiên bào lụa ngọc bích tỏa sương tiên giới.", 16000, 3, Color.FromArgb(75, 240, 190)));
+            Items.Add(new ShopItemDef(idx++, "robe_astral",  EquipCategory.Robe, "Tinh Không Thần Bào",  "Thần bào tím ngân hà viền kim tuyến sao băng!", 55000, 4, Color.FromArgb(195, 110, 255)));
+
+            // 5. MŨ / VƯƠNG MIỆN (5 items: 24..28)
+            Items.Add(new ShopItemDef(idx++, "hat_none",    EquipCategory.Hat, "Không Đội Mũ",          "Sừng rồng vàng tự nhiên.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(idx++, "hat_circlet", EquipCategory.Hat, "Kim Cô Linh Hoàn",      "Vòng kim cô vàng nạm hồng ngọc trên trán.", 350, 1, Color.FromArgb(255, 200, 70)));
+            Items.Add(new ShopItemDef(idx++, "hat_warlord", EquipCategory.Hat, "Mũ Chiến Thần Long",    "Mũ chiến tướng cánh vàng nạm ngọc lam.", 2800, 2, Color.FromArgb(95, 225, 255)));
+            Items.Add(new ShopItemDef(idx++, "hat_emperor", EquipCategory.Hat, "Mũ Bình Thiên Đế Vương","Miện hoàng đế rủ chuỗi ngọc châu đẳng cấp!", 12000, 3, Color.FromArgb(255, 220, 80)));
+            Items.Add(new ShopItemDef(idx++, "hat_sungod",  EquipCategory.Hat, "Thần Miện Thái Dương",  "Vương miện 5 đỉnh thái dương tỏa hào quang!", 45000, 4, Color.FromArgb(230, 110, 255)));
+
+            // 6. MẮT RỒNG (5 items: 29..33)
+            Items.Add(new ShopItemDef(idx++, "eye_default", EquipCategory.Eyes, "Mắt Hổ Phách",          "Ánh mắt hổ phách (nhắm mắt khi ngủ ở tổ).", 0, 0, Color.FromArgb(240, 190, 75)));
+            Items.Add(new ShopItemDef(idx++, "eye_fire",    EquipCategory.Eyes, "Hỏa Nhãn Kim Tinh",     "Mắt rực lửa đỏ-vàng kéo vệt sáng khi bay!", 250, 1, Color.FromArgb(255, 90, 40)));
+            Items.Add(new ShopItemDef(idx++, "eye_ice",     EquipCategory.Eyes, "Băng Lam Linh Nhãn",    "Mắt lam băng cực quang sắc lạnh.", 1800, 2, Color.FromArgb(90, 230, 255)));
+            Items.Add(new ShopItemDef(idx++, "eye_thunder", EquipCategory.Eyes, "Tử Điện Thần Nhãn",     "Mắt tím lôi điện lóe hồ quang thần bí.", 8500, 3, Color.FromArgb(205, 100, 255)));
+            Items.Add(new ShopItemDef(idx++, "eye_divine",  EquipCategory.Eyes, "Thiên Nhãn Thất Sắc",   "Thần nhãn đổi màu cầu vồng rực rỡ!", 32000, 4, Color.FromArgb(255, 230, 120)));
+
+            // 7. RÂU RỒNG (5 items: 34..38)
+            Items.Add(new ShopItemDef(idx++, "whisker_default",   EquipCategory.Whiskers, "Râu Tơ Vàng",         "Đôi râu rồng ánh kim mềm mại.", 0, 0, Color.FromArgb(245, 205, 105)));
+            Items.Add(new ShopItemDef(idx++, "whisker_flame",     EquipCategory.Whiskers, "Râu Lửa Phượng Hoàng","Râu lửa đỏ cam rực cháy dài thướt tha.", 300, 1, Color.FromArgb(255, 95, 40)));
+            Items.Add(new ShopItemDef(idx++, "whisker_jade",      EquipCategory.Whiskers, "Râu Ngọc Bích Tiên",  "Râu linh khí lục bảo phát sáng dịu mắt.", 2200, 2, Color.FromArgb(70, 245, 185)));
+            Items.Add(new ShopItemDef(idx++, "whisker_lightning", EquipCategory.Whiskers, "Râu Lôi Điện",        "Râu biến thành 2 chuỗi sét giật sống động!", 10000, 3, Color.FromArgb(115, 230, 255)));
+            Items.Add(new ShopItemDef(idx++, "whisker_galaxy",    EquipCategory.Whiskers, "Râu Dải Ngân Hà",     "Râu siêu dài lưu chuyển ánh sao thất sắc!", 38000, 4, Color.FromArgb(215, 130, 255)));
+
+            // 8. MÓNG VUỐT (5 items: 39..43)
+            Items.Add(new ShopItemDef(idx++, "claw_default",   EquipCategory.Claws, "Vuốt Vàng Tự Nhiên",   "Móng vuốt vàng sắc bén tự nhiên.", 0, 0, Color.FromArgb(235, 195, 95)));
+            Items.Add(new ShopItemDef(idx++, "claw_flame",     EquipCategory.Claws, "Vuốt Lửa Xích Viêm",   "4 chân bọc hỏa diễm đỏ rực quanh móng vuốt!", 400, 1, Color.FromArgb(255, 85, 35)));
+            Items.Add(new ShopItemDef(idx++, "claw_frost",     EquipCategory.Claws, "Vuốt Hàn Băng",        "Móng vuốt bọc tinh thể băng giá phát sáng.", 2600, 2, Color.FromArgb(95, 230, 255)));
+            Items.Add(new ShopItemDef(idx++, "claw_thunder",   EquipCategory.Claws, "Vuốt Lôi Châu",        "4 chân quắp Lôi Châu phát tia sét uy mãnh!", 11000, 3, Color.FromArgb(200, 120, 255)));
+            Items.Add(new ShopItemDef(idx++, "claw_sovereign", EquipCategory.Claws, "Vuốt Long Châu Đế Tôn","Tứ chi quắp Long Châu Hoàng Kim thần quang!", 42000, 4, Color.FromArgb(255, 225, 85)));
+        }
+
+        public static ShopItemDef Find(string id)
+        {
+            for (int i = 0; i < Items.Count; i++)
+            {
+                if (Items[i].Id == id) return Items[i];
+            }
+            return null;
+        }
+
+        public static List<ShopItemDef> GetByCategory(EquipCategory cat)
+        {
+            List<ShopItemDef> res = new List<ShopItemDef>();
+            for (int i = 0; i < Items.Count; i++)
+            {
+                if (Items[i].Category == cat) res.Add(Items[i]);
+            }
+            return res;
+        }
+
+        public static int GetCategoryRepresentativeAtlasIndex(EquipCategory cat)
+        {
+            switch (cat)
+            {
+                case EquipCategory.Skin:     return 2;  // Golden Dragon skin icon
+                case EquipCategory.Breath:   return 9;  // Blazing fire breath icon
+                case EquipCategory.Armor:    return 16; // Golden armor pauldron icon
+                case EquipCategory.Robe:     return 21; // Imperial robe icon
+                case EquipCategory.Hat:      return 27; // Emperor crown icon
+                case EquipCategory.Eyes:     return 30; // Fire eyes icon
+                case EquipCategory.Whiskers: return 35; // Flame whiskers icon
+                case EquipCategory.Claws:    return 43; // Sovereign claw orb icon
+                default: return 0;
+            }
+        }
+
+        public static string GetCategoryTitle(EquipCategory cat)
+        {
+            switch (cat)
+            {
+                case EquipCategory.Skin:     return "Skin Rồng";
+                case EquipCategory.Breath:   return "Phun Lửa";
+                case EquipCategory.Armor:    return "Áo Giáp";
+                case EquipCategory.Robe:     return "Long Bào";
+                case EquipCategory.Hat:      return "Mũ Miện";
+                case EquipCategory.Eyes:     return "Mắt Rồng";
+                case EquipCategory.Whiskers: return "Râu Rồng";
+                case EquipCategory.Claws:    return "Móng Vuốt";
+                default: return cat.ToString();
+            }
+        }
+    }
+
+    internal struct DragonVisualLoadout
+    {
+        public int PaletteIdx;
+        public int BreathCode;
+        public int ArmorCode;
+        public int RobeCode;
+        public int HatCode;
+        public int EyeCode;
+        public int WhiskerCode;
+        public int ClawCode;
+
+        public static DragonVisualLoadout FromDictionary(Dictionary<EquipCategory, string> map, RealmInfo realm)
+        {
+            DragonVisualLoadout l = new DragonVisualLoadout();
+            l.PaletteIdx = realm.DefaultPaletteIndex;
+
+            ShopItemDef sSkin = GetFromMap(map, EquipCategory.Skin);
+            if (sSkin != null && sSkin.VisualCode >= 0 && sSkin.VisualCode <= 8) l.PaletteIdx = sSkin.VisualCode;
+
+            ShopItemDef sBreath = GetFromMap(map, EquipCategory.Breath);
+            l.BreathCode = (sBreath != null) ? sBreath.VisualCode : 0;
+
+            ShopItemDef sArmor = GetFromMap(map, EquipCategory.Armor);
+            l.ArmorCode = (sArmor != null) ? sArmor.VisualCode : 0;
+
+            ShopItemDef sRobe = GetFromMap(map, EquipCategory.Robe);
+            l.RobeCode = (sRobe != null) ? sRobe.VisualCode : 0;
+
+            ShopItemDef sHat = GetFromMap(map, EquipCategory.Hat);
+            l.HatCode = (sHat != null) ? sHat.VisualCode : 0;
+
+            ShopItemDef sEye = GetFromMap(map, EquipCategory.Eyes);
+            l.EyeCode = (sEye != null) ? sEye.VisualCode : 0;
+
+            ShopItemDef sWhisk = GetFromMap(map, EquipCategory.Whiskers);
+            l.WhiskerCode = (sWhisk != null) ? sWhisk.VisualCode : 0;
+
+            ShopItemDef sClaw = GetFromMap(map, EquipCategory.Claws);
+            l.ClawCode = (sClaw != null) ? sClaw.VisualCode : 0;
+
+            return l;
+        }
+
+        private static ShopItemDef GetFromMap(Dictionary<EquipCategory, string> map, EquipCategory cat)
+        {
+            string id;
+            if (map != null && map.TryGetValue(cat, out id))
+            {
+                return ShopCatalog.Find(id);
+            }
+            return null;
+        }
+    }
+
+    internal sealed class RealmInfo
+    {
+        public int RealmIndex;
+        public int MinLevel;
+        public string Name;
+        public int DefaultPaletteIndex;
+        public Color PrimaryColor;
+        public Color GlowColor;
+        public int SpineCount;
+
+        public RealmInfo(int idx, int minLv, string name, int paletteIdx, Color primary, Color glow, int spineCount)
+        {
+            RealmIndex = idx;
+            MinLevel = minLv;
+            Name = name;
+            DefaultPaletteIndex = paletteIdx;
+            PrimaryColor = primary;
+            GlowColor = glow;
+            SpineCount = spineCount;
+        }
+    }
+
+    internal sealed class DragonStateData
+    {
+        public long TotalClicks = 0;
+        public long TotalKeys = 0;
+        public long TodayClicks = 0;
+        public long TodayKeys = 0;
+        public string TodayDateStr = "";
+        public long SpentPoints = 0;
+
+        public bool FollowMouseMode = true;
+        public bool MiddleDragFireEnabled = true;
+        public bool NestHidden = false;
+        public bool ShowHudAlways = true;       // false => "Chỉ có tổ" (hides score plaque below Cloud Nest!)
+        public bool ShopCompactMode = false;    // true => Ô nhỏ bên cạnh, false => Mở to toàn cửa sổ
+        public float IdleReturnSeconds = 4.0f;
+        public float SpeedMultiplier = 1.0f;
+        public float UserDragonScale = 1.0f;
+        public float NestScale = 1.0f;
+        public byte DragonOpacity = 255;
+
+        public int NestX = int.MinValue;
+        public int NestY = int.MinValue;
+        public int OrbX = int.MinValue;
+        public int OrbY = int.MinValue;
+
+        public readonly HashSet<string> OwnedItems = new HashSet<string>();
+        public readonly Dictionary<EquipCategory, string> Equipped = new Dictionary<EquipCategory, string>();
+
+        public static readonly RealmInfo[] Realms = new RealmInfo[]
+        {
+            new RealmInfo(0, 1,  "Ấu Long Sơ Khai",         0, Color.FromArgb(255, 115, 85),  Color.FromArgb(255, 175, 95),  24),
+            new RealmInfo(1, 5,  "Xích Hỏa Linh Long",      1, Color.FromArgb(255, 75,  45),  Color.FromArgb(255, 155, 40),  29),
+            new RealmInfo(2, 12, "Hoàng Kim Giao Long",     2, Color.FromArgb(255, 215, 70),  Color.FromArgb(255, 240, 140), 34),
+            new RealmInfo(3, 22, "Ngọc Bích Thiên Long",    3, Color.FromArgb(65,  235, 185), Color.FromArgb(145, 255, 225), 38),
+            new RealmInfo(4, 35, "Hàn Băng Tuyệt Thế Long", 6, Color.FromArgb(95,  225, 255), Color.FromArgb(185, 245, 255), 42),
+            new RealmInfo(5, 50, "Tử Kim Tinh Hà Long",     4, Color.FromArgb(195, 110, 255), Color.FromArgb(120, 235, 255), 45),
+            new RealmInfo(6, 70, "Hắc Kim Ma Thần Long",    7, Color.FromArgb(255, 195, 70),  Color.FromArgb(255, 120, 45),  47),
+            new RealmInfo(7, 90, "Thái Cổ Chí Tôn Long",    5, Color.FromArgb(255, 225, 85),  Color.FromArgb(255, 95,  65),  50)
+        };
+
+        public DragonStateData()
+        {
+            TodayDateStr = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            foreach (ShopItemDef item in ShopCatalog.Items)
+            {
+                if (item.Cost == 0)
+                {
+                    OwnedItems.Add(item.Id);
+                    if (!Equipped.ContainsKey(item.Category))
+                        Equipped[item.Category] = item.Id;
+                }
+            }
+        }
+
+        public void EnsureTodayDate()
+        {
+            string nowStr = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (TodayDateStr != nowStr)
+            {
+                TodayDateStr = nowStr;
+                TodayClicks = 0;
+                TodayKeys = 0;
+            }
+        }
+
+        // Unified Total Interaction Score (Clicks + Keystrokes merged into 1 single total!)
+        public long TotalExp
+        {
+            get { return Math.Max(0L, TotalClicks + TotalKeys); }
+        }
+
+        public long TodayTotal
+        {
+            get { return Math.Max(0L, TodayClicks + TodayKeys); }
+        }
+
+        public long AvailablePoints
+        {
+            get { return Math.Max(0L, TotalExp - SpentPoints); }
+        }
+
+        public static long GetRequiredExpForLevel(int level)
+        {
+            if (level <= 1) return 0L;
+            return (long)Math.Round(300.0 * Math.Pow(level - 1, 1.85));
+        }
+
+        public int GetCurrentLevel()
+        {
+            long exp = TotalExp;
+            int lv = 1;
+            while (lv < 200 && exp >= GetRequiredExpForLevel(lv + 1)) lv++;
+            return lv;
+        }
+
+        public float GetLevelProgress01()
+        {
+            int lv = GetCurrentLevel();
+            long curReq = GetRequiredExpForLevel(lv);
+            long nextReq = GetRequiredExpForLevel(lv + 1);
+            long span = Math.Max(1L, nextReq - curReq);
+            return Math.Max(0f, Math.Min(1f, (float)(TotalExp - curReq) / (float)span));
+        }
+
+        public RealmInfo GetCurrentRealm()
+        {
+            int lv = GetCurrentLevel();
+            for (int i = Realms.Length - 1; i >= 0; i--)
+            {
+                if (lv >= Realms[i].MinLevel) return Realms[i];
+            }
+            return Realms[0];
+        }
+
+        public float GetNaturalLevelScale()
+        {
+            int lv = GetCurrentLevel();
+            float lvFrac = Math.Min(1.0f, (lv - 1 + GetLevelProgress01()) / 95.0f);
+            return 0.52f + 0.78f * (float)Math.Pow(lvFrac, 0.65);
+        }
+
+        public float GetEffectiveDragonScale()
+        {
+            return Math.Max(0.22f, Math.Min(2.40f, GetNaturalLevelScale() * UserDragonScale));
+        }
+
+        public ShopItemDef GetEquippedItem(EquipCategory cat)
+        {
+            string id;
+            if (Equipped.TryGetValue(cat, out id))
+            {
+                ShopItemDef found = ShopCatalog.Find(id);
+                if (found != null) return found;
+            }
+            List<ShopItemDef> list = ShopCatalog.GetByCategory(cat);
+            return list.Count > 0 ? list[0] : null;
+        }
+
+        public DragonVisualLoadout GetActiveLoadout()
+        {
+            return DragonVisualLoadout.FromDictionary(Equipped, GetCurrentRealm());
+        }
+
+        private static string SaveFilePath
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dragon_3d_save.cfg"); }
+        }
+
+        public void Load()
+        {
+            try
+            {
+                if (!File.Exists(SaveFilePath)) return;
+                string[] lines = File.ReadAllLines(SaveFilePath);
+                foreach (string raw in lines)
+                {
+                    string line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("#")) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = line.Substring(0, eq).Trim();
+                    string v = line.Substring(eq + 1).Trim();
+                    long lv; int iv; float fv; bool bv;
+                    if (k == "TotalClicks" && long.TryParse(v, out lv)) TotalClicks = Math.Max(0L, lv);
+                    else if (k == "MiddleDragFireEnabled" && bool.TryParse(v, out bv)) MiddleDragFireEnabled = bv;
+                    else if (k == "TotalKeys" && long.TryParse(v, out lv)) TotalKeys = Math.Max(0L, lv);
+                    else if (k == "TodayClicks" && long.TryParse(v, out lv)) TodayClicks = Math.Max(0L, lv);
+                    else if (k == "TodayKeys" && long.TryParse(v, out lv)) TodayKeys = Math.Max(0L, lv);
+                    else if (k == "TodayDateStr") TodayDateStr = v;
+                    else if (k == "SpentPoints" && long.TryParse(v, out lv)) SpentPoints = Math.Max(0L, lv);
+                    else if (k == "FollowMouseMode" && bool.TryParse(v, out bv)) FollowMouseMode = bv;
+                    else if (k == "NestHidden" && bool.TryParse(v, out bv)) NestHidden = bv;
+                    else if (k == "ShowHudAlways" && bool.TryParse(v, out bv)) ShowHudAlways = bv;
+                    else if (k == "ShopCompactMode" && bool.TryParse(v, out bv)) ShopCompactMode = bv;
+                    else if (k == "IdleReturnSeconds" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) IdleReturnSeconds = Math.Max(0f, Math.Min(120f, fv));
+                    else if (k == "SpeedMultiplier" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) SpeedMultiplier = Math.Max(0.4f, Math.Min(3.0f, fv));
+                    else if (k == "UserDragonScale" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) UserDragonScale = Math.Max(0.35f, Math.Min(2.00f, fv));
+                    else if (k == "NestScale" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) NestScale = Math.Max(0.40f, Math.Min(1.65f, fv));
+                    else if (k == "DragonOpacity" && int.TryParse(v, out iv)) DragonOpacity = (byte)Math.Max(80, Math.Min(255, iv));
+                    else if (k == "NestX" && int.TryParse(v, out iv)) NestX = iv;
+                    else if (k == "NestY" && int.TryParse(v, out iv)) NestY = iv;
+                    else if (k == "OrbX" && int.TryParse(v, out iv)) OrbX = iv;
+                    else if (k == "OrbY" && int.TryParse(v, out iv)) OrbY = iv;
+                    else if (k == "OwnedItems")
+                    {
+                        string[] parts = v.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                        foreach (string p in parts) OwnedItems.Add(p.Trim());
+                    }
+                    else if (k.StartsWith("Equip_"))
+                    {
+                        string catName = k.Substring(6);
+                        EquipCategory cat;
+                        if (Enum.TryParse<EquipCategory>(catName, out cat) && ShopCatalog.Find(v) != null)
+                            Equipped[cat] = v;
+                    }
+                }
+                EnsureTodayDate();
+            }
+            catch { }
+        }
+
+        public void Save()
+        {
+            try
+            {
+                EnsureTodayDate();
+                List<string> ownedList = new List<string>(OwnedItems);
+                string ownedJoined = string.Join(",", ownedList.ToArray());
+
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                sb.AppendFormat(CultureInfo.InvariantCulture, "TotalClicks={0}\r\n", TotalClicks);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "TotalKeys={0}\r\n", TotalKeys);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "TodayClicks={0}\r\n", TodayClicks);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "TodayKeys={0}\r\n", TodayKeys);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "TodayDateStr={0}\r\n", TodayDateStr);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "SpentPoints={0}\r\n", SpentPoints);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "FollowMouseMode={0}\r\n", FollowMouseMode);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "MiddleDragFireEnabled={0}\r\n", MiddleDragFireEnabled);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "NestHidden={0}\r\n", NestHidden);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "ShowHudAlways={0}\r\n", ShowHudAlways);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "ShopCompactMode={0}\r\n", ShopCompactMode);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "IdleReturnSeconds={0}\r\n", IdleReturnSeconds);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "SpeedMultiplier={0}\r\n", SpeedMultiplier);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "UserDragonScale={0}\r\n", UserDragonScale);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "NestScale={0}\r\n", NestScale);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "DragonOpacity={0}\r\n", (int)DragonOpacity);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "NestX={0}\r\n", NestX);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "NestY={0}\r\n", NestY);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "OrbX={0}\r\n", OrbX);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "OrbY={0}\r\n", OrbY);
+                sb.AppendFormat(CultureInfo.InvariantCulture, "OwnedItems={0}\r\n", ownedJoined);
+
+                foreach (KeyValuePair<EquipCategory, string> kv in Equipped)
+                {
+                    sb.AppendFormat(CultureInfo.InvariantCulture, "Equip_{0}={1}\r\n", kv.Key, kv.Value);
+                }
+                File.WriteAllText(SaveFilePath, sb.ToString());
+            }
+            catch { }
+        }
+    }
+
+    internal sealed class DragonPaletteSprites : IDisposable
+    {
+        public Bitmap HeadAwake;
+        public Bitmap HeadSleep;
+        public Bitmap Leg;
+        public Bitmap LegFar;
+        public Bitmap BodyStrip;   // continuous texture: tail plume (left) -> body -> neck (right)
+
+        public void Dispose()
+        {
+            if (HeadAwake != null) HeadAwake.Dispose();
+            if (HeadSleep != null) HeadSleep.Dispose();
+            if (Leg != null) Leg.Dispose();
+            if (LegFar != null) LegFar.Dispose();
+            if (BodyStrip != null) BodyStrip.Dispose();
+        }
+    }
+
+    // Geometry of body_tier*.png (written by the asset build script into body_meta.cfg)
+    internal static class BodyMeta
+    {
+        public static float TexW = 1600f;
+        public static float TexH = 200f;
+        public static float CenterY = 100f;     // body center line (tex px)
+        public static float Thick = 70f;        // body thickness without fins (tex px)
+        public static float PlumeLen = 400f;    // tail plume length from left edge (tex px)
+        public static float JoinThick = 0.6f;   // plume thickness at join / body thickness
+
+        public static void Load()
+        {
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                using (Stream s = asm.GetManifestResourceStream("body_meta.cfg"))
+                {
+                    if (s == null) return;
+                    using (StreamReader r = new StreamReader(s))
+                    {
+                        string line;
+                        while ((line = r.ReadLine()) != null)
+                        {
+                            int eq = line.IndexOf('=');
+                            if (eq <= 0) continue;
+                            string k = line.Substring(0, eq).Trim();
+                            float v;
+                            if (!float.TryParse(line.Substring(eq + 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) continue;
+                            if (k == "TexW") TexW = v;
+                            else if (k == "TexH") TexH = v;
+                            else if (k == "CenterY") CenterY = v;
+                            else if (k == "Thick") Thick = v;
+                            else if (k == "PlumeLen") PlumeLen = v;
+                            else if (k == "JoinThick") JoinThick = v;
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+    }
+
+    // High-quality pre-scaled sprite cache: sprites are resized once with bicubic filtering,
+    // then drawn 1:1 every frame, so they stay sharp at any dragon size.
+    internal sealed class ScaledSpriteCache : IDisposable
+    {
+        private readonly Dictionary<long, Bitmap> _map = new Dictionary<long, Bitmap>();
+        private readonly Dictionary<Bitmap, int> _ids = new Dictionary<Bitmap, int>();
+
+        public Bitmap Get(Bitmap src, int w, int h)
+        {
+            if (src == null) return null;
+            if (w < 2) w = 2;
+            if (h < 2) h = 2;
+            int id;
+            if (!_ids.TryGetValue(src, out id))
+            {
+                id = _ids.Count + 1;
+                _ids[src] = id;
+            }
+            long key = ((long)id << 40) | ((long)(uint)w << 20) | (long)(uint)h;
+            Bitmap b;
+            if (_map.TryGetValue(key, out b)) return b;
+            if (_map.Count > 360) Clear();
+            b = ResizeHq(src, w, h);
+            _map[key] = b;
+            return b;
+        }
+
+        public static Bitmap ResizeHq(Bitmap src, int w, int h)
+        {
+            Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+            using (Graphics g = Graphics.FromImage(b))
+            using (ImageAttributes ia = new ImageAttributes())
+            {
+                g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                ia.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);
+                g.DrawImage(src, new Rectangle(0, 0, w, h), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, ia);
+            }
+            return b;
+        }
+
+        public void Clear()
+        {
+            foreach (Bitmap b in _map.Values) b.Dispose();
+            _map.Clear();
+        }
+
+        public void Dispose()
+        {
+            Clear();
+        }
+    }
+
+    internal sealed class DragonAssetBundle : IDisposable
+    {
+        public Bitmap CloudNest;
+        public readonly DragonPaletteSprites[] Palettes = new DragonPaletteSprites[9];
+        public readonly Bitmap[] Hats = new Bitmap[5];
+        public readonly Bitmap[] Armors = new Bitmap[5];
+        public readonly Bitmap[] ItemThumbnails = new Bitmap[48];
+        public readonly Bitmap[] BreathSprites = new Bitmap[8];
+
+        public void LoadAll()
+        {
+            BodyMeta.Load();
+            CloudNest = AssetLoader.LoadPng("cloud_nest.png");
+            for (int p = 0; p < 9; p++)
+            {
+                DragonPaletteSprites ps = new DragonPaletteSprites();
+                ps.HeadAwake = AssetLoader.LoadPng("head_tier" + p + ".png");
+                ps.HeadSleep = AssetLoader.LoadPng("head_sleep_tier" + p + ".png");
+                ps.Leg = AssetLoader.LoadPng("leg_tier" + p + ".png");
+                ps.LegFar = AssetLoader.CreateTintedCopy(ps.Leg, 0.68f, 0.96f);
+                ps.BodyStrip = AssetLoader.LoadPng("body_tier" + p + ".png");
+                Palettes[p] = ps;
+            }
+            for (int i = 1; i <= 4; i++)
+            {
+                Hats[i] = AssetLoader.LoadPng("hat_" + i + ".png");
+                Armors[i] = AssetLoader.LoadPng("armor_" + i + ".png");
+            }
+
+            // Slice 44 visual 3D RPG Item Thumbnails from shop_icons_atlas.png (8x6 cells of 88x88)
+            using (Bitmap atlas = AssetLoader.LoadPng("shop_icons_atlas.png"))
+            {
+                int cell = 88;
+                int cols = 8;
+                for (int idx = 0; idx < 44; idx++)
+                {
+                    int r = idx / cols;
+                    int c = idx % cols;
+                    Bitmap sub = new Bitmap(cell, cell, PixelFormat.Format32bppArgb);
+                    using (Graphics g = Graphics.FromImage(sub))
+                    {
+                        g.DrawImage(atlas, new Rectangle(0, 0, cell, cell), new Rectangle(c * cell, r * cell, cell, cell), GraphicsUnit.Pixel);
+                    }
+                    ItemThumbnails[idx] = sub;
+                }
+            }
+            // Slice 8 HD 3D Volumetric Breath VFX Sprites from breath_vfx_atlas.png (8x1 cells of 128x128)
+            using (Bitmap vfxAtlas = AssetLoader.LoadPng("breath_vfx_atlas.png"))
+            {
+                int vsz = 128;
+                for (int i = 0; i < 8; i++)
+                {
+                    Bitmap vb = new Bitmap(vsz, vsz, PixelFormat.Format32bppPArgb);
+                    using (Graphics g = Graphics.FromImage(vb))
+                    {
+                        g.CompositingMode = CompositingMode.SourceCopy;
+                        g.DrawImage(vfxAtlas, new Rectangle(0, 0, vsz, vsz), new Rectangle(i * vsz, 0, vsz, vsz), GraphicsUnit.Pixel);
+                    }
+                    BreathSprites[i] = vb;
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            if (CloudNest != null) CloudNest.Dispose();
+            for (int i = 0; i < Palettes.Length; i++)
+                if (Palettes[i] != null) Palettes[i].Dispose();
+            for (int i = 1; i <= 4; i++)
+            {
+                if (Hats[i] != null) Hats[i].Dispose();
+                if (Armors[i] != null) Armors[i].Dispose();
+            }
+            for (int i = 0; i < ItemThumbnails.Length; i++)
+                if (ItemThumbnails[i] != null) ItemThumbnails[i].Dispose();
+            for (int i = 0; i < BreathSprites.Length; i++)
+                if (BreathSprites[i] != null) BreathSprites[i].Dispose();
+        }
+    }
+
+    internal static class AssetLoader
+    {
+        public static Bitmap LoadPng(string name)
+        {
+            Assembly asm = Assembly.GetExecutingAssembly();
+            Stream s = asm.GetManifestResourceStream(name);
+            if (s != null)
+            {
+                using (s)
+                using (Bitmap tmp = new Bitmap(s))
+                    return new Bitmap(tmp);
+            }
+            string disk = Path.Combine(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets"), name);
+            if (File.Exists(disk))
+            {
+                using (Bitmap tmp = new Bitmap(disk))
+                    return new Bitmap(tmp);
+            }
+            throw new FileNotFoundException("Missing 3D asset: " + name);
+        }
+
+        public static Bitmap CreateTintedCopy(Bitmap src, float brightness, float alphaMult)
+        {
+            Bitmap dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(dst))
+            using (ImageAttributes ia = new ImageAttributes())
+            {
+                ColorMatrix cm = new ColorMatrix(new float[][]
+                {
+                    new float[] { brightness, 0, 0, 0, 0 },
+                    new float[] { 0, brightness, 0, 0, 0 },
+                    new float[] { 0, 0, brightness, 0, 0 },
+                    new float[] { 0, 0, 0, alphaMult, 0 },
+                    new float[] { 0, 0, 0, 0, 1 }
+                });
+                ia.SetColorMatrix(cm);
+                g.DrawImage(src, new Rectangle(0, 0, src.Width, src.Height), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, ia);
+            }
+            return dst;
+        }
+    }
+}
