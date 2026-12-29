@@ -403,10 +403,32 @@ namespace DesktopDragon3D
                 g.DrawString(_item.Name, fName, bName, new RectangleF(textLeft, 10f, textW + 10f, 20f), sfNoWrap);
             }
 
-            using (Font fDesc = new Font("Segoe UI", 7.8f, FontStyle.Regular))
-            using (SolidBrush bDesc = new SolidBrush(Color.FromArgb(208, 204, 224)))
+            using (Font fDesc = new Font("Segoe UI", 7.6f, FontStyle.Regular))
+            using (SolidBrush bDesc = new SolidBrush(Color.FromArgb(204, 200, 222)))
             {
-                g.DrawString(_item.Description, fDesc, bDesc, new RectangleF(textLeft, 31f, textW + 2f, 60f));
+                g.DrawString(_item.Description, fDesc, bDesc, new RectangleF(textLeft, 29f, textW + 2f, 44f));
+            }
+
+            // RPG PvP Combat Stat Pill on every Shop Card (auto-fits font size so ZERO letters ever clip into buttons!)
+            string statBadge = CombatStatsCalculator.GetShopCardStatBadge(_item);
+            if (!string.IsNullOrEmpty(statBadge))
+            {
+                float sPt = 6.9f;
+                while (sPt > 5.7f)
+                {
+                    using (Font fProbe = new Font("Segoe UI", sPt, FontStyle.Bold))
+                    {
+                        if (g.MeasureString(statBadge, fProbe).Width <= textW + 4f) break;
+                    }
+                    sPt -= 0.25f;
+                }
+                using (Font fStat = new Font("Segoe UI", sPt, FontStyle.Bold))
+                using (SolidBrush bStat = new SolidBrush(Color.FromArgb(255, 225, 110)))
+                {
+                    StringFormat sfStat = new StringFormat(StringFormatFlags.NoWrap);
+                    sfStat.Trimming = StringTrimming.None;
+                    g.DrawString(statBadge, fStat, bStat, new RectangleF(textLeft, 75f, textW + 6f, 16f), sfStat);
+                }
             }
 
             // 3. Right Buttons: Top [Xem Thử] + Bottom [Đổi Điểm / Mặc Ngay / Đang Mặc]
@@ -493,6 +515,7 @@ namespace DesktopDragon3D
         // Custom Header & Top Stats
         private Panel _headerPanel;
         private Label _lblTitle;
+        private Button _btnOpenArena;
         private Button _btnSwitchCompact;
         private Button _btnClose;
 
@@ -531,6 +554,7 @@ namespace DesktopDragon3D
 
         public event Action SettingsOrEquipChanged;
         public event Action<ShopItemDef> RealItemEquipped;
+        public event Action OpenMultiplayerRequested;
 
         public DragonShopForm(DragonStateData state, DragonAssetBundle assets, Icon appIcon, bool startCompact)
         {
@@ -602,6 +626,7 @@ namespace DesktopDragon3D
             _headerPanel.MouseUp += OnHeaderMouseUp;
 
             _lblTitle = new Label();
+            _lblTitle.UseMnemonic = false;
             _lblTitle.Text = "★ THẦN LONG BẢO CÁC — ĐỔI ĐIỂM & MẶC THỬ 3D";
             _lblTitle.Font = new Font("Segoe UI", 9.8f, FontStyle.Bold);
             _lblTitle.ForeColor = Color.FromArgb(255, 218, 90);
@@ -611,6 +636,13 @@ namespace DesktopDragon3D
             _lblTitle.MouseMove += OnHeaderMouseMove;
             _lblTitle.MouseUp += OnHeaderMouseUp;
             _headerPanel.Controls.Add(_lblTitle);
+
+            _btnOpenArena = MakeFlatBtn("⚔ Đấu Trường & Chat", new Point(0, 5), new Size(148, 28), Color.FromArgb(142, 40, 46));
+            _btnOpenArena.Click += delegate
+            {
+                if (OpenMultiplayerRequested != null) OpenMultiplayerRequested();
+            };
+            _headerPanel.Controls.Add(_btnOpenArena);
 
             _btnSwitchCompact = MakeFlatBtn("", new Point(0, 5), new Size(146, 28), Color.FromArgb(62, 48, 92));
             _btnSwitchCompact.Click += delegate
@@ -840,8 +872,11 @@ namespace DesktopDragon3D
                 _btnSwitchCompact.Text = "» Mở Rộng Lớn";
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
                 _btnClose.Location = new Point(W - 42, 5);
-                _btnSwitchCompact.Size = new Size(122, 28);
-                _btnSwitchCompact.Location = new Point(W - 168, 5);
+                _btnSwitchCompact.Size = new Size(112, 28);
+                _btnSwitchCompact.Location = new Point(W - 158, 5);
+                _btnOpenArena.Text = "⚔ PK & Chat";
+                _btnOpenArena.Size = new Size(94, 28);
+                _btnOpenArena.Location = new Point(W - 256, 5);
 
                 _statsBar.Bounds = new Rectangle(2, 40, W - 4, 48);
                 _lblLevelRealm.Location = new Point(12, 5);
@@ -903,6 +938,9 @@ namespace DesktopDragon3D
                 _btnClose.Location = new Point(W - 42, 5);
                 _btnSwitchCompact.Size = new Size(144, 28);
                 _btnSwitchCompact.Location = new Point(W - 192, 5);
+                _btnOpenArena.Text = "⚔ Đấu Trường & Chat";
+                _btnOpenArena.Size = new Size(154, 28);
+                _btnOpenArena.Location = new Point(W - 352, 5);
 
                 _statsBar.Bounds = new Rectangle(2, 40, W - 4, 52);
                 _lblLevelRealm.Location = new Point(16, 6);
@@ -957,6 +995,7 @@ namespace DesktopDragon3D
         private static Button MakeFlatBtn(string text, Point loc, Size sz, Color bg)
         {
             Button b = new Button();
+            b.UseMnemonic = false;
             b.Text = text;
             b.Location = loc;
             b.Size = sz;

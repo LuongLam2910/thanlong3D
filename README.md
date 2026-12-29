@@ -1,6 +1,8 @@
-# 🐉 Thần Long 3D Bảo Các (Desktop Dragon 3D)
+# 🐉 Thần Long 3D Bảo Các & Đấu Trường Online (Desktop Dragon 3D)
 
-Ứng dụng thú cưng **Rồng Phương Đông 3D** sống động trên màn hình Windows Desktop — sử dụng công nghệ **dựng lưới xương sống Spine-3D liền khối (76 trạm Catmull-Rom)**, hòa trộn ánh sáng **Phun Lửa 3D HDR chân thực**, **Tổ Mây Vân Đài 3D** ở góc màn hình, hệ thống **Cày Chay Lên Cấp** từ lượt gõ phím & click chuột hằng ngày cùng **Cửa Hàng 44 Thần Trang & Phòng Mặc Thử 3D trực tiếp**.
+Ứng dụng thú cưng & đấu trường **Rồng Phương Đông 3D Online** sống động ngay trên màn hình Windows Desktop — sử dụng công nghệ **dựng lưới xương sống Spine-3D liền khối (76 trạm Catmull-Rom)**, **Phun Lửa 3D HDR ngẩng đầu há hàm**, **Phòng Bạn Bè Online 6 Số & Mạng LAN**, **Chiến Đấu PvP theo sức mạnh Skin/Giáp**, **Phòng Chat trực tiếp nổi lời thoại trên đầu Rồng**, cùng **Kho Lưu Trữ Mã Hóa Kép Chống Hack (DPAPI + AES-256 + HMAC-SHA256)**.
+
+![Đấu Trường PvP Online & Phòng Chat Trực Tiếp](docs/preview_pvp.png)
 
 ![Cửa Hàng 44 Thần Trang HD & Phòng Mặc Thử 3D](docs/preview_shop.png)
 
@@ -37,6 +39,15 @@
 - **Cày chay thực lực (`Lv.1 → Lv.100+`, 8 Đại Cảnh Giới)**: Mọi lượt gõ bàn phím và click chuột được gộp thành **Tổng Tích Lũy** để lên cấp và nhận **Điểm Đổi Quà**.
 - **44 Thần Trang có hình ảnh 3D qua 8 nhóm**: *Skin Rồng, Phun Lửa, Áo Giáp, Long Bào, Mũ Miện, Mắt Rồng, Râu Rồng, Móng Vuốt*.
 - **Phòng Mặc Thử Rồng 3D (60 FPS)**: Hỗ trợ cả chế độ **`◧ Ô Nhỏ Bên Cạnh`** và **`⛶ Mở Rộng Lớn`**, cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên chú Rồng 3D bên cạnh trước khi đổi điểm.
+
+### 5. ⚔ Phòng Bạn Bè Xuyên Internet (Mã 6 Số) & LAN + Chiến Đấu PvP & Phòng Chat
+- **Kết nối mọi nơi không cần mở Port**: Tạo **Mã Phòng 6 Số** gửi bạn bè qua Internet (kênh MQTT-TLS 1.2 mã hóa đầu-cuối `AES-256`), hoặc tự động tìm phòng trong cùng **mạng Wi-Fi / LAN (`< 2ms`)**.
+- **Hiển thị Rồng bạn bè trực tiếp trên Desktop**: Thấy toàn bộ Rồng của bạn bè bay lượn 60 FPS với đúng Skin, Giáp, Long Bào, Mũ Miện, Thanh Máu 3D và Lực Chiến.
+- **Chiến Đấu PvP Theo Sức Mạnh Skin & Giáp**: Toàn bộ 44 trang bị đều cộng **Máu (`HP`), Công (`ATK`), Giáp (`DEF`), Bạo Kích, Xuyên Giáp, Hút Máu, Làm Chậm**. Hỗ trợ cả **tự tay dí con lăn ngắm bắn né đòn** lẫn chế độ **Tự Động Đánh (`Auto-PK`)**.
+- **Phòng Chat Trực Tiếp**: Chat tiếng Việt thời gian thực trong phòng kèm **bong bóng lời thoại nổi trực tiếp trên đầu Rồng**.
+
+### 6. 🔒 Kho Lưu Trữ Mã Hóa Kép Chống Hack (`DPAPI + AES-256 + HMAC-SHA256`)
+- Không dùng file `.cfg` dạng chữ: Toàn bộ dữ liệu cày điểm được niêm phong nhị phân bằng **Windows OS DPAPI khóa theo phần cứng máy & tài khoản Windows** kết hợp **AES-256-CBC + chữ ký HMAC-SHA256** và **chốt chống tua ngược trong Registry**, cùng bộ lọc chống Auto-Clicker / gói tin sát thương giả mạo.
 
 ---
 

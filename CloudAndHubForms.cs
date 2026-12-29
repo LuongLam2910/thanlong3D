@@ -39,6 +39,7 @@ namespace DesktopDragon3D
         private float _plusOneTimer = 0.0f;
 
         private readonly bool[] _keyHeld = new bool[256];
+        private readonly InputAntiCheatGuard _antiCheat = new InputAntiCheatGuard();
         private bool _rawInputRegistered = false;
         private bool _prevLeftDown = false;
         private bool _prevRightDown = false;
@@ -163,12 +164,14 @@ namespace DesktopDragon3D
                         if (!_keyHeld[idx])
                         {
                             _keyHeld[idx] = true;
-                            RecordKeyPress();
+                            if (_antiCheat.AllowKeyDown(idx))
+                                RecordKeyPress();
                         }
                     }
                     else
                     {
                         _keyHeld[idx] = false;
+                        _antiCheat.NotifyKeyUp(idx);
                     }
                 }
             }
@@ -182,6 +185,7 @@ namespace DesktopDragon3D
         {
             DateTime now = DateTime.UtcNow;
             if ((now - _lastClickRecordUtc).TotalMilliseconds < 25) return;
+            if (!_antiCheat.AllowMouseClick()) return;
             _lastClickRecordUtc = now;
 
             _state.EnsureTodayDate();
@@ -819,6 +823,7 @@ namespace DesktopDragon3D
         private Button _btnNestVis;
         private Button _btnScoreVis;
         private Button _btnMidFire;
+        private Button _btnMultiplayer;
         private Button _btnShopCompact;
         private Button _btnShopFull;
         private Button _btnStartup;
@@ -827,6 +832,7 @@ namespace DesktopDragon3D
 
         public event Action SettingsChanged;
         public event Action<bool> OpenShopRequested;
+        public event Action OpenMultiplayerRequested;
         public event Action ResetPositionsRequested;
         public event Action ExitRequested;
 
@@ -837,7 +843,7 @@ namespace DesktopDragon3D
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
-            Size = new Size(304, 452);
+            Size = new Size(304, 496);
             BackColor = Color.FromArgb(20, 16, 28);
             ForeColor = Color.FromArgb(242, 238, 248);
             Font = new Font("Segoe UI", 8.8f, FontStyle.Regular);
@@ -985,16 +991,25 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnMidFire);
 
+            _btnMultiplayer = MakeMenuBtn("⚔ Phòng Bạn Bè • PK & Chat Online", new Point(14, 290), new Size(276, 36), Color.FromArgb(146, 42, 48));
+            _btnMultiplayer.FlatAppearance.BorderColor = Color.FromArgb(245, 255, 215, 85);
+            _btnMultiplayer.Click += delegate
+            {
+                Hide();
+                if (OpenMultiplayerRequested != null) OpenMultiplayerRequested();
+            };
+            Controls.Add(_btnMultiplayer);
+
             // Two Shop Open Modes: Compact Side Box vs Expanded Window!
             Label lShopHdr = new Label();
             lShopHdr.Text = "MỞ CỬA HÀNG ĐỔI ĐIỂM & XEM THỬ RỒNG 3D:";
             lShopHdr.Font = new Font("Segoe UI", 7.6f, FontStyle.Bold);
             lShopHdr.ForeColor = Color.FromArgb(190, 182, 212);
-            lShopHdr.Location = new Point(14, 294);
+            lShopHdr.Location = new Point(14, 336);
             lShopHdr.Size = new Size(276, 16);
             Controls.Add(lShopHdr);
 
-            _btnShopCompact = MakeMenuBtn("« Ô Nhỏ Bên Cạnh", new Point(14, 314), new Size(134, 38), Color.FromArgb(115, 76, 20));
+            _btnShopCompact = MakeMenuBtn("« Ô Nhỏ Bên Cạnh", new Point(14, 356), new Size(134, 38), Color.FromArgb(115, 76, 20));
             _btnShopCompact.Click += delegate
             {
                 Hide();
@@ -1002,7 +1017,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnShopCompact);
 
-            _btnShopFull = MakeMenuBtn("» Mở To Đầy Đủ", new Point(156, 314), new Size(134, 38), Color.FromArgb(135, 88, 22));
+            _btnShopFull = MakeMenuBtn("» Mở To Đầy Đủ", new Point(156, 356), new Size(134, 38), Color.FromArgb(135, 88, 22));
             _btnShopFull.Click += delegate
             {
                 Hide();
@@ -1011,7 +1026,7 @@ namespace DesktopDragon3D
             Controls.Add(_btnShopFull);
 
             // Bottom Utility Row
-            _btnStartup = MakeMenuBtn("", new Point(14, 364), new Size(276, 30), Color.FromArgb(34, 30, 48));
+            _btnStartup = MakeMenuBtn("", new Point(14, 406), new Size(276, 30), Color.FromArgb(34, 30, 48));
             _btnStartup.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             _btnStartup.Click += delegate
             {
@@ -1020,7 +1035,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnStartup);
 
-            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 402), new Size(156, 32), Color.FromArgb(40, 36, 56));
+            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 444), new Size(156, 32), Color.FromArgb(40, 36, 56));
             btnReset.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             btnReset.Click += delegate
             {
@@ -1028,7 +1043,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(btnReset);
 
-            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 402), new Size(114, 32), Color.FromArgb(92, 28, 36));
+            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 444), new Size(114, 32), Color.FromArgb(92, 28, 36));
             btnExit.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
             btnExit.Click += delegate
             {

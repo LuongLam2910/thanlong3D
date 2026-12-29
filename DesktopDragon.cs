@@ -584,6 +584,15 @@ namespace DesktopDragon3D
             SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, count, null, false);
         }
 
+        public float LastBreathAimRad { get { return _lastBreathAimRad; } }
+
+        public PointF GetMouthWorldPos(float scale)
+        {
+            float mx, my;
+            GetOpenJawsMouthWorldPos(scale, out mx, out my);
+            return new PointF(mx, my);
+        }
+
         private void GetOpenJawsMouthWorldPos(float scale, out float mx, out float my)
         {
             // Project from the lifted visual head angle so mouth cavity stays 100% centered between upper & lower roaring fangs!
@@ -2016,12 +2025,146 @@ namespace DesktopDragon3D
     }
 
     // =========================================================================
+    // REMOTE FRIEND'S 3D DRAGON CLICK-THROUGH OVERLAY WINDOW (60 FPS + HP BAR!)
+    // =========================================================================
+    internal sealed class RemoteDragonOverlayForm : Form
+    {
+        private readonly Dragon3DRenderer _renderer;
+        private Bitmap _canvas;
+        private int _canvasSize = 860;
+        private float _lastScale = -1f;
+
+        public RemoteDragonOverlayForm(DragonAssetBundle assets, RemoteDragonPeer initialPeer)
+        {
+            _renderer = new Dragon3DRenderer(assets);
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+
+            EnsureCanvas(initialPeer != null ? initialPeer.DragonScale : 0.8f);
+            Rectangle scr = Screen.PrimaryScreen.Bounds;
+            float sx = scr.Left + (initialPeer != null ? initialPeer.SmoothNormX : 0.5f) * scr.Width;
+            float sy = scr.Top + (initialPeer != null ? initialPeer.SmoothNormY : 0.5f) * scr.Height;
+            _renderer.ResetPose(sx, sy);
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= NativeMethods.WS_EX_LAYERED
+                            | NativeMethods.WS_EX_TRANSPARENT
+                            | NativeMethods.WS_EX_TOPMOST
+                            | NativeMethods.WS_EX_TOOLWINDOW
+                            | NativeMethods.WS_EX_NOACTIVATE;
+                return cp;
+            }
+        }
+
+        private void EnsureCanvas(float scale)
+        {
+            if (_canvas != null && Math.Abs(scale - _lastScale) < 0.1f) return;
+            _lastScale = scale;
+            int desired = Math.Max(760, Math.Min(1360, (int)Math.Round(900f * Math.Max(0.85f, scale))));
+            if (_canvas == null || _canvasSize != desired)
+            {
+                if (_canvas != null) _canvas.Dispose();
+                _canvasSize = desired;
+                _canvas = new Bitmap(_canvasSize, _canvasSize, PixelFormat.Format32bppArgb);
+                Size = new Size(_canvasSize, _canvasSize);
+            }
+        }
+
+        public void StepAndRenderPeer(float dt, RemoteDragonPeer peer, bool pvpEnabled)
+        {
+            if (peer == null) return;
+            float scale = Math.Max(0.30f, Math.Min(2.0f, peer.DragonScale));
+            EnsureCanvas(scale);
+
+            Rectangle scr = Screen.PrimaryScreen.Bounds;
+            float hx = scr.Left + peer.SmoothNormX * scr.Width;
+            float hy = scr.Top + peer.SmoothNormY * scr.Height;
+            float vx = peer.VelNormX * scr.Width;
+            float vy = peer.VelNormY * scr.Height;
+            float speed = (float)Math.Sqrt(vx * vx + vy * vy);
+
+            RealmInfo realm = CombatStatsCalculator.GetRealmForLevel(peer.Level);
+            int jointCount = realm.SpineCount;
+
+            _renderer.FacingSign = (peer.FacingSign >= 0f) ? 1f : -1f;
+            float targetSleep = peer.IsSleeping ? 1f : 0f;
+            _renderer.PerchBlend += (targetSleep - _renderer.PerchBlend) * Math.Min(1f, dt * 4f);
+            _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Math.Min(1f, dt * 4f);
+
+            _renderer.StepKinematics(dt, hx, hy, peer.HeadAngDeg, scale, jointCount, speed, peer.VisualLoadout.WhiskerCode, new PointF(hx, hy), realm);
+
+            if (peer.IsBreathingFire && peer.RespawnTimer <= 0f && peer.CurrentHp > 0)
+            {
+                PointF aimScreen = new PointF(scr.Left + peer.AimNormX * scr.Width, scr.Top + peer.AimNormY * scr.Height);
+                _renderer.StreamContinuous3DBreath(dt, peer.VisualLoadout.BreathCode, scale, vx, vy, aimScreen);
+            }
+
+            float minX = _renderer.Jx[0], maxX = _renderer.Jx[0], minY = _renderer.Jy[0], maxY = _renderer.Jy[0];
+            for (int i = 1; i < jointCount; i++)
+            {
+                if (_renderer.Jx[i] < minX) minX = _renderer.Jx[i];
+                if (_renderer.Jx[i] > maxX) maxX = _renderer.Jx[i];
+                if (_renderer.Jy[i] < minY) minY = _renderer.Jy[i];
+                if (_renderer.Jy[i] > maxY) maxY = _renderer.Jy[i];
+            }
+            for (int i = 0; i < _renderer.Particles.Count; i++)
+            {
+                Particle3D pt = _renderer.Particles[i];
+                if (!pt.IsBreath) continue;
+                if (pt.X < minX) minX = pt.X;
+                if (pt.X > maxX) maxX = pt.X;
+                if (pt.Y < minY) minY = pt.Y;
+                if (pt.Y > maxY) maxY = pt.Y;
+            }
+            int winX = (int)Math.Round((minX + maxX) * 0.5f - _canvasSize * 0.5f);
+            int winY = (int)Math.Round((minY + maxY) * 0.5f - _canvasSize * 0.5f);
+
+            using (Graphics g = Graphics.FromImage(_canvas))
+            {
+                g.Clear(Color.Transparent);
+                _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, peer.VisualLoadout, scale, jointCount, speed, peer.IsSleeping, peer.IsBreathingFire ? 1.0f : 0.2f);
+
+                DragonOverheadHudRenderer.DrawDragonOverheadHud(
+                    g,
+                    hx - winX, hy - winY, scale,
+                    peer.Nickname, peer.Level, peer.Stats.CombatPower,
+                    false, pvpEnabled,
+                    peer.CurrentHp, peer.MaxHp, peer.RespawnTimer, peer.HitFlashTimer, peer.InvulnTimer,
+                    peer.SpeechBubbleText, peer.SpeechBubbleTimer);
+            }
+
+            byte alpha = (peer.RespawnTimer > 0.05f || peer.CurrentHp <= 0) ? (byte)95 : (byte)250;
+            NativeMethods.PushLayeredBitmap(Handle, _canvas, winX, winY, alpha);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _renderer.Dispose();
+                if (_canvas != null) _canvas.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    // =========================================================================
     // DESKTOP CLICK-THROUGH 3D DRAGON OVERLAY WINDOW
     // =========================================================================
     internal sealed class Dragon3DOverlayForm : Form
     {
         private readonly DragonStateData _state;
         private readonly CloudNestForm _nestForm;
+        private readonly DragonRoomManager _room;
         private readonly Dragon3DRenderer _renderer;
 
         private Bitmap _canvas;
@@ -2057,10 +2200,11 @@ namespace DesktopDragon3D
             get { return _isPerchedOnNest && _renderer.SleepBlend > 0.45f && !_state.NestHidden; }
         }
 
-        public Dragon3DOverlayForm(DragonStateData state, CloudNestForm nestForm, DragonAssetBundle assets)
+        public Dragon3DOverlayForm(DragonStateData state, CloudNestForm nestForm, DragonAssetBundle assets, DragonRoomManager room)
         {
             _state = state;
             _nestForm = nestForm;
+            _room = room;
             _renderer = new Dragon3DRenderer(assets);
             _lastLevel = _state.GetCurrentLevel();
             _lastRealmIdx = _state.GetCurrentRealm().RealmIndex;
@@ -2289,13 +2433,25 @@ namespace DesktopDragon3D
 
             if (_manualFlameDragging) _mouseIdleSeconds = 0.0;
 
-            bool isIdleOrRest = !_manualFlameDragging && (!_state.FollowMouseMode
+            Rectangle priScr = Screen.PrimaryScreen.Bounds;
+            RemoteDragonPeer autoPkTarget = null;
+            bool autoPkActive = (!_manualFlameDragging && _room != null && _room.InRoom && _room.PvpEnabled
+                && _room.AutoPkEnabled && _room.LocalRespawnTimer <= 0f && _room.LocalHp > 0);
+            if (autoPkActive)
+            {
+                autoPkTarget = _room.FindNearestAliveEnemy(priScr, _headX, _headY);
+                if (autoPkTarget != null) _mouseIdleSeconds = 0.0;
+                else autoPkActive = false;
+            }
+
+            bool isIdleOrRest = !_manualFlameDragging && !autoPkActive && (!_state.FollowMouseMode
                 || (_state.IdleReturnSeconds > 0.1f && _mouseIdleSeconds >= _state.IdleReturnSeconds));
 
             PointF perch = _nestForm.GetPerchScreenPoint();
             float targetX, targetY;
+            PointF? activeBreathTarget = null;
 
-            if (_manualFlameDragging)
+            if (_manualFlameDragging && (_room == null || _room.LocalRespawnTimer <= 0f))
             {
                 // MANUAL 3D FLAMETHROWER MODE: Hover proudly to the side & slightly BELOW cursor so dragon ALWAYS lifts its head UPWARD to roar!
                 _hasOffScreenTarget = false;
@@ -2326,6 +2482,39 @@ namespace DesktopDragon3D
 
                 // Hover +34px lower than cursor Y so the dragon naturally rears its neck & head UPWARD toward your target!
                 targetY = Math.Min(wb.Bottom - 45f, cur.Y + 34f * vfxSc) + (float)Math.Sin(_animTime * 4.2) * 3f;
+                activeBreathTarget = new PointF(cur.X, cur.Y);
+            }
+            else if (autoPkActive && autoPkTarget != null)
+            {
+                // AUTONOMOUS AI PVP DOGFIGHT MODE: Weave & orbit tactically around enemy dragon and blast 3D Fire!
+                _hasOffScreenTarget = false;
+                _isPerchedOnNest = false;
+                _offScreenVisibility = 1.0f;
+                _renderer.SleepBlend = 0f;
+
+                float ex = priScr.Left + autoPkTarget.SmoothNormX * priScr.Width;
+                float ey = priScr.Top + autoPkTarget.SmoothNormY * priScr.Height;
+                float vfxSc = Math.Max(0.65f, scale);
+
+                // Flip flank side smoothly every ~3.4s for dynamic aerial kung-fu dogfights!
+                float flankSide = (Math.Sin(_animTime * 0.92) >= 0.0) ? -1.0f : 1.0f;
+                float standoff = (172f + (float)Math.Sin(_animTime * 2.7) * 34f) * vfxSc;
+                targetX = ex + flankSide * standoff;
+                targetY = ey + 28f * vfxSc + (float)Math.Cos(_animTime * 3.8) * 38f * vfxSc;
+
+                // Clamp inside working area
+                Rectangle wb = Screen.PrimaryScreen.WorkingArea;
+                targetX = Math.Max(wb.Left + 65f, Math.Min(wb.Right - 65f, targetX));
+                targetY = Math.Max(wb.Top + 75f, Math.Min(wb.Bottom - 65f, targetY));
+
+                float dxE = ex - _headX;
+                if (Math.Abs(dxE) > 18f) _renderer.FacingSign = (dxE >= 0f) ? 1.0f : -1.0f;
+
+                float distToEnemy = (float)Math.Sqrt(dxE * dxE + (ey - _headY) * (ey - _headY));
+                if (distToEnemy <= 285f * vfxSc * (_room != null ? _room.LocalStats.BreathReachBonus : 1f))
+                {
+                    activeBreathTarget = new PointF(ex, ey);
+                }
             }
             else if (isIdleOrRest && _state.NestHidden)
             {
@@ -2399,7 +2588,8 @@ namespace DesktopDragon3D
             float targetSleep = (_isPerchedOnNest && !_state.NestHidden && _renderer.PerchBlend > 0.65f) ? 1.0f : 0.0f;
             _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Math.Min(1.0f, dt * (targetSleep > 0.5f ? 1.8f : 7.5f));
 
-            float speedMult = _state.SpeedMultiplier;
+            float slowMult = (_room != null && _room.LocalSlowTimer > 0.01f) ? 0.72f : 1.0f;
+            float speedMult = _state.SpeedMultiplier * slowMult;
             float stiffness = (isIdleOrRest && !_isPerchedOnNest) ? (19f * speedMult) : (26f * speedMult);
             float damping = 8.8f * (float)Math.Sqrt(speedMult);
 
@@ -2428,11 +2618,11 @@ namespace DesktopDragon3D
             _headY += _velY * dt;
 
             float neutralAngle = (_renderer.FacingSign >= 0f) ? 0f : 180f;
-            if (_manualFlameDragging)
+            if (activeBreathTarget.HasValue)
             {
-                // Aim 3D Dragon Head proudly toward cursor while preventing any downward head-droop!
-                float fwdDx = Math.Max(28f, (cur.X - _headX) * _renderer.FacingSign);
-                float rawDy = cur.Y - _headY;
+                // Aim 3D Dragon Head proudly toward cursor or Auto-PK enemy while preventing any downward head-droop!
+                float fwdDx = Math.Max(28f, (activeBreathTarget.Value.X - _headX) * _renderer.FacingSign);
+                float rawDy = activeBreathTarget.Value.Y - _headY;
                 float localPitchDeg = (float)(Math.Atan2(rawDy, fwdDx) * 180.0 / Math.PI);
                 if (localPitchDeg < -62f) localPitchDeg = -62f;
                 if (localPitchDeg > 5f) localPitchDeg = 5f;
@@ -2462,10 +2652,22 @@ namespace DesktopDragon3D
 
             _renderer.StepKinematics(dt, _headX, _headY, _headAng, scale, jointCount, speed, gear.WhiskerCode, perch, realm);
 
-            if (_manualFlameDragging)
+            bool isActivelyFiring = activeBreathTarget.HasValue && (_room == null || _room.LocalRespawnTimer <= 0f);
+            if (isActivelyFiring)
             {
                 _comboHeat = 1.0f;
-                _renderer.StreamContinuous3DBreath(dt, gear.BreathCode, scale, _velX, _velY, new PointF(cur.X, cur.Y));
+                _renderer.StreamContinuous3DBreath(dt, gear.BreathCode, scale, _velX, _velY, activeBreathTarget.Value);
+            }
+
+            if (_room != null)
+            {
+                PointF mouthWorld = _renderer.GetMouthWorldPos(scale);
+                _room.StepRoomAndCombat(
+                    dt, priScr,
+                    _headX, _headY, _velX, _velY,
+                    _renderer.FacingSign, _headAng,
+                    IsSleepingAtNest, isActivelyFiring,
+                    mouthWorld, _renderer.LastBreathAimRad);
             }
 
             float minX = _renderer.Jx[0], maxX = _renderer.Jx[0], minY = _renderer.Jy[0], maxY = _renderer.Jy[0];
@@ -2494,6 +2696,19 @@ namespace DesktopDragon3D
                 g.Clear(Color.Transparent);
                 _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, gear, scale, jointCount, speed, false, _comboHeat);
 
+                if (_room != null && (_room.InRoom || _room.LocalSpeechTimer > 0.05f))
+                {
+                    DragonOverheadHudRenderer.DrawDragonOverheadHud(
+                        g,
+                        _headX - winX, _headY - winY, scale,
+                        _state.PlayerNickname, _state.GetCurrentLevel(), _room.LocalStats.CombatPower,
+                        true, _room.InRoom && _room.PvpEnabled,
+                        _room.LocalHp, _room.LocalMaxHp, _room.LocalRespawnTimer, _room.LocalHitFlashTimer, _room.LocalInvulnTimer,
+                        _room.LocalSpeechBubble, _room.LocalSpeechTimer);
+
+                    DragonOverheadHudRenderer.DrawFloatingDamageNumbers(g, _room.FloatingTexts, winX, winY, _canvasSize);
+                }
+
                 if (_bannerTimer > 0f && _bannerText.Length > 0)
                 {
                     float bt = Math.Min(1f, _bannerTimer * 0.9f);
@@ -2517,7 +2732,8 @@ namespace DesktopDragon3D
                 }
             }
 
-            byte finalAlpha = (byte)Math.Round(_state.DragonOpacity * Math.Max(0f, Math.Min(1f, _offScreenVisibility)));
+            float respawnDim = (_room != null && _room.InRoom && _room.PvpEnabled && _room.LocalRespawnTimer > 0.05f) ? 0.38f : 1.0f;
+            byte finalAlpha = (byte)Math.Round(_state.DragonOpacity * respawnDim * Math.Max(0f, Math.Min(1f, _offScreenVisibility)));
             NativeMethods.PushLayeredBitmap(Handle, _canvas, winX, winY, finalAlpha);
         }
 
@@ -2547,11 +2763,14 @@ namespace DesktopDragon3D
     {
         private readonly DragonStateData _state;
         private readonly DragonAssetBundle _assets;
+        private readonly DragonRoomManager _room;
         private readonly CloudNestForm _nestForm;
         private readonly EdgeMenuOrbForm _edgeOrbForm;
         private readonly QuickMenuPopupForm _quickMenuForm;
         private readonly Dragon3DOverlayForm _dragonForm;
+        private readonly Dictionary<string, RemoteDragonOverlayForm> _peerOverlays = new Dictionary<string, RemoteDragonOverlayForm>();
         private DragonShopForm _shopForm;
+        private MultiplayerLobbyForm _lobbyForm;
 
         private readonly NotifyIcon _trayIcon;
         private readonly Icon _appIcon;
@@ -2571,11 +2790,12 @@ namespace DesktopDragon3D
             _assets.LoadAll();
 
             _appIcon = CreateIconFromBitmap(_assets.Palettes[1].HeadAwake);
+            _room = new DragonRoomManager(_state);
 
             _nestForm = new CloudNestForm(_state, _assets.CloudNest);
             _edgeOrbForm = new EdgeMenuOrbForm(_state, _assets.Palettes[1].HeadAwake);
             _quickMenuForm = new QuickMenuPopupForm(_state);
-            _dragonForm = new Dragon3DOverlayForm(_state, _nestForm, _assets);
+            _dragonForm = new Dragon3DOverlayForm(_state, _nestForm, _assets, _room);
 
             _nestForm.StateChanged += OnAnyStateChanged;
             _nestForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
@@ -2589,6 +2809,7 @@ namespace DesktopDragon3D
 
             _quickMenuForm.SettingsChanged += OnAnyStateChanged;
             _quickMenuForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
+            _quickMenuForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
             _quickMenuForm.ResetPositionsRequested += delegate
             {
                 _nestForm.ResetToDefaultCorner();
@@ -2641,8 +2862,11 @@ namespace DesktopDragon3D
                 };
                 _shopForm.RealItemEquipped += delegate(ShopItemDef item)
                 {
+                    _room.RecalculateLocalCombatStats(false);
+                    if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.RefreshAllRoomUi();
                     _dragonForm.ShowcaseNewlyEquipped(item);
                 };
+                _shopForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
                 _shopForm.Show();
             }
             else
@@ -2658,6 +2882,70 @@ namespace DesktopDragon3D
             }
         }
 
+        public void OpenMultiplayerWindow()
+        {
+            if (_lobbyForm == null || _lobbyForm.IsDisposed)
+            {
+                _lobbyForm = new MultiplayerLobbyForm(_state, _room, _appIcon);
+                _lobbyForm.OpenShopRequested += delegate { OpenShopWindow(_state.ShopCompactMode); };
+                _lobbyForm.Show();
+            }
+            else
+            {
+                _lobbyForm.RefreshAllRoomUi();
+                if (!_lobbyForm.Visible) _lobbyForm.Show();
+                _lobbyForm.BringToFront();
+                _lobbyForm.Activate();
+            }
+        }
+
+        private void SyncAndStepRemotePeerWindows(float dt)
+        {
+            if (!_room.InRoom || _room.Peers.Count == 0)
+            {
+                if (_peerOverlays.Count > 0)
+                {
+                    foreach (RemoteDragonOverlayForm f in _peerOverlays.Values)
+                    {
+                        try { f.Close(); f.Dispose(); } catch { }
+                    }
+                    _peerOverlays.Clear();
+                }
+                return;
+            }
+
+            List<string> stale = null;
+            foreach (KeyValuePair<string, RemoteDragonOverlayForm> kv in _peerOverlays)
+            {
+                if (!_room.Peers.ContainsKey(kv.Key))
+                {
+                    if (stale == null) stale = new List<string>();
+                    stale.Add(kv.Key);
+                }
+            }
+            if (stale != null)
+            {
+                for (int i = 0; i < stale.Count; i++)
+                {
+                    RemoteDragonOverlayForm dead = _peerOverlays[stale[i]];
+                    _peerOverlays.Remove(stale[i]);
+                    try { dead.Close(); dead.Dispose(); } catch { }
+                }
+            }
+
+            foreach (KeyValuePair<string, RemoteDragonPeer> kv in _room.Peers)
+            {
+                RemoteDragonOverlayForm pf;
+                if (!_peerOverlays.TryGetValue(kv.Key, out pf))
+                {
+                    pf = new RemoteDragonOverlayForm(_assets, kv.Value);
+                    pf.Show();
+                    _peerOverlays[kv.Key] = pf;
+                }
+                pf.StepAndRenderPeer(dt, kv.Value, _room.PvpEnabled);
+            }
+        }
+
         private void OnMainFrameTick(object sender, EventArgs e)
         {
             DateTime now = DateTime.UtcNow;
@@ -2667,6 +2955,7 @@ namespace DesktopDragon3D
 
             _nestForm.PollFallbackMouseButtons();
             _dragonForm.StepSimulationAndRender(dt);
+            SyncAndStepRemotePeerWindows(dt);
             _nestForm.UpdateAndRender(dt, _dragonForm.IsSleepingAtNest);
             _edgeOrbForm.UpdateAndRender(dt, _quickMenuForm.Visible);
 
@@ -2681,6 +2970,8 @@ namespace DesktopDragon3D
                 _uiStatsRefreshAccum = 0.0;
                 if (_shopForm != null && !_shopForm.IsDisposed && _shopForm.Visible)
                     _shopForm.RefreshHeaderStats();
+                if (_lobbyForm != null && !_lobbyForm.IsDisposed && _lobbyForm.Visible)
+                    _lobbyForm.PeriodicRefreshTick();
                 if (_quickMenuForm.Visible)
                     _quickMenuForm.RefreshMenuState();
             }
@@ -2736,7 +3027,14 @@ namespace DesktopDragon3D
         {
             _frameTimer.Stop();
             _state.Save();
+            _room.Dispose();
+            foreach (RemoteDragonOverlayForm pf in _peerOverlays.Values)
+            {
+                try { pf.Close(); pf.Dispose(); } catch { }
+            }
+            _peerOverlays.Clear();
             _trayIcon.Visible = false;
+            if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.Close();
             if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.Close();
             if (_quickMenuForm != null && !_quickMenuForm.IsDisposed) _quickMenuForm.Close();
             _edgeOrbForm.Close();
@@ -3295,6 +3593,7 @@ namespace DesktopDragon3D
         private static void RenderQaShopUiSnapshot(string outPath)
         {
             DragonStateData st = new DragonStateData();
+            st.EphemeralQaMode = true;
             st.TotalClicks = 12650;
             st.TotalKeys = 24850;
             st.TodayClicks = 1420;
@@ -3334,9 +3633,144 @@ namespace DesktopDragon3D
             }
         }
 
+        private static void RenderQaPvpArenaSnapshot(string outPath)
+        {
+            DragonStateData st = new DragonStateData
+            {
+                EphemeralQaMode = true,
+                PlayerUid = "QA_HERO",
+                PlayerNickname = "Hoàng Kim Long",
+                TotalClicks = 42000,
+                TotalKeys = 68000
+            };
+            st.Equipped[EquipCategory.Skin] = "skin_gold";
+            st.Equipped[EquipCategory.Breath] = "breath_crimson";
+            st.Equipped[EquipCategory.Armor] = "armor_gold";
+            st.Equipped[EquipCategory.Hat] = "hat_emperor";
+            st.Equipped[EquipCategory.Claws] = "claw_sovereign";
+
+            using (DragonAssetBundle assets = new DragonAssetBundle())
+            using (DragonRoomManager room = new DragonRoomManager(st))
+            {
+                assets.LoadAll();
+                room.InRoom = true;
+                room.IsTransportConnected = true;
+                room.RoomCode = "868999";
+                room.ConnectionStatus = "Đã vào Phòng Internet TLS (AES-256)";
+                room.PvpEnabled = true;
+                room.AutoPkEnabled = true;
+                room.LocalHp = 3850;
+                room.LocalKills = 3;
+                room.LocalDeaths = 1;
+
+                RemoteDragonPeer rival = new RemoteDragonPeer
+                {
+                    Uid = "RIVAL_1",
+                    Nickname = "Hắc Ma Long",
+                    Level = 42,
+                    DragonScale = 0.78f,
+                    CurrentHp = 2140,
+                    Kills = 1,
+                    Deaths = 3,
+                    SpeechBubbleText = "Giáp Hoàng Kim trâu thế! Đỡ Tử Lôi này!",
+                    SpeechBubbleTimer = 4.0f
+                };
+                rival.EquippedMap[EquipCategory.Skin] = "skin_obsidian";
+                rival.EquippedMap[EquipCategory.Breath] = "breath_lightning";
+                rival.EquippedMap[EquipCategory.Armor] = "armor_thunder";
+                rival.EquippedMap[EquipCategory.Hat] = "hat_sungod";
+                rival.VisualLoadout = DragonVisualLoadout.FromDictionary(rival.EquippedMap, CombatStatsCalculator.GetRealmForLevel(42));
+                rival.Stats = CombatStatsCalculator.Compute(42, rival.EquippedMap);
+                rival.MaxHp = rival.Stats.MaxHp;
+                room.Peers[rival.Uid] = rival;
+
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ Thống", Text = "★ [Hắc Ma Long] (Cấp 42 • LC 3,920) đã bay vào phòng!", NameColor = Color.FromArgb(255, 215, 90), IsSystemOrKillFeed = true });
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hoàng Kim Long", Text = "Vào solo thử sức mạnh Giáp Hoàng Kim!", NameColor = Color.FromArgb(255, 215, 70), IsSystemOrKillFeed = false });
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hắc Ma Long", Text = "Giáp Hoàng Kim trâu thế! Đỡ Tử Lôi này!", NameColor = Color.FromArgb(195, 110, 255), IsSystemOrKillFeed = false });
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ Thống", Text = "★ TUYỆT ĐỈNH! [Hoàng Kim Long] vừa hạ gục [Hắc Ma Long]!", NameColor = Color.FromArgb(100, 250, 185), IsSystemOrKillFeed = true });
+
+                using (Bitmap qa = new Bitmap(1464, 640, PixelFormat.Format32bppArgb))
+                using (Graphics g = Graphics.FromImage(qa))
+                {
+                    g.SmoothingMode = SmoothingMode.HighQuality;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    using (LinearGradientBrush bg = new LinearGradientBrush(new Rectangle(0, 0, 1464, 640), Color.FromArgb(22, 17, 34), Color.FromArgb(12, 10, 20), LinearGradientMode.Vertical))
+                    {
+                        g.FillRectangle(bg, 0, 0, 1464, 640);
+                    }
+
+                    // Left 650px: Live Desktop PvP Duel between Golden Emperor Dragon & Black Obsidian Lightning Dragon!
+                    using (Dragon3DRenderer rHero = new Dragon3DRenderer(assets))
+                    using (Dragon3DRenderer rRival = new Dragon3DRenderer(assets))
+                    {
+                        rHero.ResetPose(125f, 340f);
+                        for (int s = 0; s < 22; s++)
+                        {
+                            rHero.StepPreviewPose(0.022f, 155f, 330f, -8f, 0.72f, 34, 0, false, new PointF(155f, 330f));
+                            if (s >= 4) rHero.StreamContinuous3DBreath(0.022f, 1, 0.72f, 0f, 0f, new PointF(475f, 295f));
+                        }
+                        rHero.RenderDragon(g, 0, 0, 700, 640, st.GetCurrentRealm(), st.GetActiveLoadout(), 0.72f, 34, 210f, false, 1.0f);
+                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 155f, 330f, 0.72f, st.PlayerNickname, st.GetCurrentLevel(), room.LocalStats.CombatPower, true, true, room.LocalHp, room.LocalMaxHp, 0f, 0f, 0f, "Đỡ Tam Muội Chân Hỏa nè!", 3.5f);
+
+                        rRival.ResetPose(545f, 315f);
+                        rRival.FacingSign = -1.0f;
+                        for (int s = 0; s < 22; s++)
+                        {
+                            rRival.FacingSign = -1.0f;
+                            rRival.StepKinematics(0.022f, 515f, 305f, 188f, 0.72f, 36, 210f, 0, new PointF(515f, 305f), CombatStatsCalculator.GetRealmForLevel(42));
+                            if (s >= 5) rRival.StreamContinuous3DBreath(0.022f, 4, 0.72f, 0f, 0f, new PointF(210f, 325f));
+                        }
+                        rRival.RenderDragon(g, 0, 0, 700, 640, CombatStatsCalculator.GetRealmForLevel(42), rival.VisualLoadout, 0.72f, 36, 210f, false, 1.0f);
+                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 515f, 305f, 0.72f, rival.Nickname, rival.Level, rival.Stats.CombatPower, false, true, rival.CurrentHp, rival.MaxHp, 0f, 0.1f, 0f, rival.SpeechBubbleText, 4.0f);
+
+                        room.SpawnFloatingText(482f, 368f, "★ BẠO -584!", Color.FromArgb(255, 230, 65), true);
+                        room.SpawnFloatingText(195f, 385f, "-192", Color.FromArgb(255, 115, 80), false);
+                        DragonOverheadHudRenderer.DrawFloatingDamageNumbers(g, room.FloatingTexts, 0, 0, 1464);
+                    }
+
+                    // Right 760px: Actual MultiplayerLobbyForm Arena & Live Room Chat Window!
+                    using (Bitmap iconSrc = new Bitmap(assets.Palettes[1].HeadAwake, new Size(32, 32)))
+                    {
+                        IntPtr hIco = iconSrc.GetHicon();
+                        try
+                        {
+                            using (Icon ico = Icon.FromHandle(hIco))
+                            using (MultiplayerLobbyForm lobby = new MultiplayerLobbyForm(st, room, ico))
+                            {
+                                lobby.Show();
+                                lobby.RefreshAllRoomUi();
+                                Application.DoEvents();
+                                using (Bitmap lShot = new Bitmap(lobby.Width, lobby.Height, PixelFormat.Format32bppArgb))
+                                {
+                                    lobby.DrawToBitmap(lShot, new Rectangle(0, 0, lobby.Width, lobby.Height));
+                                    g.DrawImageUnscaled(lShot, 666, 36);
+                                }
+                                lobby.Close();
+                            }
+                        }
+                        finally { NativeMethods.DestroyIcon(hIco); }
+                    }
+
+                    qa.Save(outPath, ImageFormat.Png);
+                }
+            }
+        }
+
         [STAThread]
         private static void Main(string[] args)
         {
+            bool allowMultiInstance = false;
+            if (args != null && args.Length >= 1)
+            {
+                if (args[0] == "--allow-multi") allowMultiInstance = true;
+                if (args[0] == "--self-test" && args.Length >= 2)
+                {
+                    string r1 = DragonSecurityVault.RunVaultSelfTest();
+                    string r2 = DragonRoomManager.RunMultiplayerSelfTest();
+                    System.IO.File.WriteAllText(args[1], r1 + "\r\n" + r2);
+                    return;
+                }
+            }
             if (args != null && args.Length >= 2)
             {
                 if (args[0] == "--qa-snapshot")
@@ -3363,10 +3797,22 @@ namespace DesktopDragon3D
                     RenderQaShopUiSnapshot(args[1]);
                     return;
                 }
+                if (args[0] == "--qa-pvp-snapshot")
+                {
+                    NativeMethods.SetProcessDPIAware();
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                    RenderQaPvpArenaSnapshot(args[1]);
+                    return;
+                }
             }
 
+            string mutexName = allowMultiInstance
+                ? ("Local\\DesktopDragon3D_Multi_" + Guid.NewGuid().ToString("N"))
+                : "Local\\DesktopDragon3D_RPG_Sanctuary_v6";
+
             bool createdNew;
-            using (Mutex mutex = new Mutex(true, "Local\\DesktopDragon3D_RPG_Sanctuary_v5", out createdNew))
+            using (Mutex mutex = new Mutex(true, mutexName, out createdNew))
             {
                 if (!createdNew) return;
 

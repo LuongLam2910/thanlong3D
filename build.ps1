@@ -13,7 +13,8 @@ $resArgs = @(
     "/target:winexe",
     "/out:$dir\DesktopDragon.exe",
     "/win32icon:$dir\dragon.ico",
-    "/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll",
+    "/debug-",
+    "/reference:System.dll,System.Core.dll,System.Security.dll,System.Drawing.dll,System.Windows.Forms.dll",
     "/resource:$dir\assets\body_meta.cfg,body_meta.cfg",
     "/resource:$dir\assets\cloud_nest.png,cloud_nest.png",
     "/resource:$dir\assets\shop_icons_atlas.png,shop_icons_atlas.png",
@@ -34,6 +35,9 @@ for ($i = 1; $i -le 4; $i++) {
 }
 
 $resArgs += "$dir\DragonModels.cs"
+$resArgs += "$dir\SecurityVault.cs"
+$resArgs += "$dir\CombatAndMultiplayer.cs"
+$resArgs += "$dir\MultiplayerLobbyForm.cs"
 $resArgs += "$dir\CloudAndHubForms.cs"
 $resArgs += "$dir\ShopFittingRoomForm.cs"
 $resArgs += "$dir\DesktopDragon.cs"

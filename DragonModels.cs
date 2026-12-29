@@ -662,6 +662,11 @@ namespace DesktopDragon3D
 
     internal sealed class DragonStateData
     {
+        public long VaultSequence = 0;
+        public string PlayerUid = "";
+        public string PlayerNickname = "";
+        public bool EphemeralQaMode = false;
+
         public long TotalClicks = 0;
         public long TotalKeys = 0;
         public long TodayClicks = 0;
@@ -803,102 +808,14 @@ namespace DesktopDragon3D
             return DragonVisualLoadout.FromDictionary(Equipped, GetCurrentRealm());
         }
 
-        private static string SaveFilePath
-        {
-            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dragon_3d_save.cfg"); }
-        }
-
         public void Load()
         {
-            try
-            {
-                if (!File.Exists(SaveFilePath)) return;
-                string[] lines = File.ReadAllLines(SaveFilePath);
-                foreach (string raw in lines)
-                {
-                    string line = raw.Trim();
-                    if (line.Length == 0 || line.StartsWith("#")) continue;
-                    int eq = line.IndexOf('=');
-                    if (eq <= 0) continue;
-                    string k = line.Substring(0, eq).Trim();
-                    string v = line.Substring(eq + 1).Trim();
-                    long lv; int iv; float fv; bool bv;
-                    if (k == "TotalClicks" && long.TryParse(v, out lv)) TotalClicks = Math.Max(0L, lv);
-                    else if (k == "MiddleDragFireEnabled" && bool.TryParse(v, out bv)) MiddleDragFireEnabled = bv;
-                    else if (k == "TotalKeys" && long.TryParse(v, out lv)) TotalKeys = Math.Max(0L, lv);
-                    else if (k == "TodayClicks" && long.TryParse(v, out lv)) TodayClicks = Math.Max(0L, lv);
-                    else if (k == "TodayKeys" && long.TryParse(v, out lv)) TodayKeys = Math.Max(0L, lv);
-                    else if (k == "TodayDateStr") TodayDateStr = v;
-                    else if (k == "SpentPoints" && long.TryParse(v, out lv)) SpentPoints = Math.Max(0L, lv);
-                    else if (k == "FollowMouseMode" && bool.TryParse(v, out bv)) FollowMouseMode = bv;
-                    else if (k == "NestHidden" && bool.TryParse(v, out bv)) NestHidden = bv;
-                    else if (k == "ShowHudAlways" && bool.TryParse(v, out bv)) ShowHudAlways = bv;
-                    else if (k == "ShopCompactMode" && bool.TryParse(v, out bv)) ShopCompactMode = bv;
-                    else if (k == "IdleReturnSeconds" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) IdleReturnSeconds = Math.Max(0f, Math.Min(120f, fv));
-                    else if (k == "SpeedMultiplier" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) SpeedMultiplier = Math.Max(0.4f, Math.Min(3.0f, fv));
-                    else if (k == "UserDragonScale" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) UserDragonScale = Math.Max(0.35f, Math.Min(2.00f, fv));
-                    else if (k == "NestScale" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) NestScale = Math.Max(0.40f, Math.Min(1.65f, fv));
-                    else if (k == "DragonOpacity" && int.TryParse(v, out iv)) DragonOpacity = (byte)Math.Max(80, Math.Min(255, iv));
-                    else if (k == "NestX" && int.TryParse(v, out iv)) NestX = iv;
-                    else if (k == "NestY" && int.TryParse(v, out iv)) NestY = iv;
-                    else if (k == "OrbX" && int.TryParse(v, out iv)) OrbX = iv;
-                    else if (k == "OrbY" && int.TryParse(v, out iv)) OrbY = iv;
-                    else if (k == "OwnedItems")
-                    {
-                        string[] parts = v.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                        foreach (string p in parts) OwnedItems.Add(p.Trim());
-                    }
-                    else if (k.StartsWith("Equip_"))
-                    {
-                        string catName = k.Substring(6);
-                        EquipCategory cat;
-                        if (Enum.TryParse<EquipCategory>(catName, out cat) && ShopCatalog.Find(v) != null)
-                            Equipped[cat] = v;
-                    }
-                }
-                EnsureTodayDate();
-            }
-            catch { }
+            DragonSecurityVault.LoadSecureOrMigrate(this);
         }
 
         public void Save()
         {
-            try
-            {
-                EnsureTodayDate();
-                List<string> ownedList = new List<string>(OwnedItems);
-                string ownedJoined = string.Join(",", ownedList.ToArray());
-
-                System.Text.StringBuilder sb = new System.Text.StringBuilder();
-                sb.AppendFormat(CultureInfo.InvariantCulture, "TotalClicks={0}\r\n", TotalClicks);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "TotalKeys={0}\r\n", TotalKeys);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "TodayClicks={0}\r\n", TodayClicks);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "TodayKeys={0}\r\n", TodayKeys);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "TodayDateStr={0}\r\n", TodayDateStr);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "SpentPoints={0}\r\n", SpentPoints);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "FollowMouseMode={0}\r\n", FollowMouseMode);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "MiddleDragFireEnabled={0}\r\n", MiddleDragFireEnabled);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "NestHidden={0}\r\n", NestHidden);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "ShowHudAlways={0}\r\n", ShowHudAlways);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "ShopCompactMode={0}\r\n", ShopCompactMode);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "IdleReturnSeconds={0}\r\n", IdleReturnSeconds);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "SpeedMultiplier={0}\r\n", SpeedMultiplier);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "UserDragonScale={0}\r\n", UserDragonScale);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "NestScale={0}\r\n", NestScale);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "DragonOpacity={0}\r\n", (int)DragonOpacity);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "NestX={0}\r\n", NestX);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "NestY={0}\r\n", NestY);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "OrbX={0}\r\n", OrbX);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "OrbY={0}\r\n", OrbY);
-                sb.AppendFormat(CultureInfo.InvariantCulture, "OwnedItems={0}\r\n", ownedJoined);
-
-                foreach (KeyValuePair<EquipCategory, string> kv in Equipped)
-                {
-                    sb.AppendFormat(CultureInfo.InvariantCulture, "Equip_{0}={1}\r\n", kv.Key, kv.Value);
-                }
-                File.WriteAllText(SaveFilePath, sb.ToString());
-            }
-            catch { }
+            DragonSecurityVault.SaveSecure(this);
         }
     }
 
