@@ -34,7 +34,7 @@ namespace DesktopDragon3D
             Cursor = Cursors.Cross;
 
             ResetToActualEquipped();
-            _previewRenderer.ResetPose(180f, 110f);
+            InitGracefulStagePose(200f, 145f, 0.70f);
 
             MouseDown += delegate(object s, MouseEventArgs e)
             {
@@ -70,8 +70,21 @@ namespace DesktopDragon3D
         public void ResetToActualEquipped()
         {
             _previewLoadout = _state.GetActiveLoadout();
-            _tryingLabel = "Kéo chuột trong khung hoặc dí con lăn trên màn hình để Phun Lửa!";
+            _tryingLabel = "Kéo chuột thử Lửa hoặc bấm thẻ để mặc thử!";
             _previewSleeping = false;
+        }
+
+        private void InitGracefulStagePose(float hx, float hy, float scale)
+        {
+            PointF[] stageCurve = new PointF[]
+            {
+                new PointF(hx, hy),
+                new PointF(hx - 48f * scale, hy + 18f * scale),
+                new PointF(hx - 108f * scale, hy - 14f * scale),
+                new PointF(hx - 168f * scale, hy + 16f * scale),
+                new PointF(hx - 222f * scale, hy - 8f * scale)
+            };
+            _previewRenderer.SetSculptedPortraitPose(stageCurve, 32, -3f, 1.0f, scale, _previewLoadout.WhiskerCode);
         }
 
         public void TriggerPreviewBreath()
@@ -129,6 +142,14 @@ namespace DesktopDragon3D
 
             _previewRenderer.PerchBlend += ((_previewSleeping ? 1f : 0f) - _previewRenderer.PerchBlend) * Math.Min(1f, dt * 5f);
             _previewRenderer.SleepBlend += ((_previewSleeping ? 1f : 0f) - _previewRenderer.SleepBlend) * Math.Min(1f, dt * 5f);
+            // Gentle aerial breeze keeps the hovering 3D mannequin dragon gracefully extended in an S-wave!
+            if (!_previewSleeping)
+            {
+                for (int i = 1; i < joints; i++)
+                {
+                    _previewRenderer.Jx[i] -= _previewRenderer.FacingSign * 42f * scale * dt;
+                }
+            }
             _previewRenderer.StepKinematics(dt, headX, headY, headAng, scale, joints, _previewSleeping ? 5f : 180f, _previewLoadout.WhiskerCode, new PointF(Width * 0.5f, cy + 16f * scale), _state.GetCurrentRealm());
 
             if (!_previewSleeping && (_mouseAiming || _previewFireTimer > 0f))
@@ -238,7 +259,7 @@ namespace DesktopDragon3D
             _thumb = thumb;
 
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
-            Size = new Size(286, 94);
+            Size = new Size(286, 100);
             Margin = new Padding(5);
             Cursor = Cursors.Hand;
         }
@@ -322,18 +343,32 @@ namespace DesktopDragon3D
                 }
             }
 
-            // 1. 74x74 3D Artwork Thumbnail on Left!
-            RectangleF thumbRc = new RectangleF(10f, 10f, 74f, 74f);
+            // 1. 80x80 Pre-Sharpened 1:1 Pixel-Exact 3D Artwork Thumbnail on Left!
+            if (_cardHovered || _isPreviewing || _isEquipped)
+            {
+                Color glowCol = _isEquipped ? Color.FromArgb(80, 245, 170) : _item.AccentColor;
+                using (GraphicsPath gp = UiDraw.RoundRect(8f, 8f, 84f, 84f, 11f))
+                using (Pen glowPen = new Pen(Color.FromArgb(_isEquipped || _isPreviewing ? 165 : 110, glowCol), 1.6f))
+                {
+                    g.DrawPath(glowPen, gp);
+                }
+            }
             if (_thumb != null)
             {
-                g.DrawImage(_thumb, thumbRc);
+                InterpolationMode prevInterp = g.InterpolationMode;
+                PixelOffsetMode prevOffset = g.PixelOffsetMode;
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.DrawImage(_thumb, new Rectangle(10, 10, 80, 80));
+                g.InterpolationMode = prevInterp;
+                g.PixelOffsetMode = prevOffset;
             }
 
             if (_isPreviewing)
             {
-                RectangleF badgeRc = new RectangleF(12f, 66f, 70f, 16f);
+                RectangleF badgeRc = new RectangleF(13f, 72f, 74f, 16f);
                 using (GraphicsPath bp = UiDraw.RoundRect(badgeRc.X, badgeRc.Y, badgeRc.Width, badgeRc.Height, 5f))
-                using (SolidBrush bb = new SolidBrush(Color.FromArgb(225, 130, 84, 16)))
+                using (SolidBrush bb = new SolidBrush(Color.FromArgb(228, 130, 84, 16)))
                 using (Font bf = new Font("Segoe UI", 6.5f, FontStyle.Bold))
                 using (SolidBrush bt = new SolidBrush(Color.FromArgb(255, 248, 195)))
                 {
@@ -345,33 +380,44 @@ namespace DesktopDragon3D
                 }
             }
 
-            // 2. Item Name & Description in Middle
-            float textLeft = 92f;
-            float btnW = 86f;
-            float btnLeft = Width - btnW - 9f;
-            float textW = Math.Max(80f, btnLeft - textLeft - 6f);
+            // 2. Item Name & Description in Middle (auto-fits font size so ZERO item names ever truncate!)
+            float textLeft = 96f;
+            float btnW = 79f;
+            float btnLeft = Width - btnW - 8f;
+            float textW = Math.Max(84f, btnLeft - textLeft - 4f);
 
-            using (Font fName = new Font("Segoe UI", 9.2f, FontStyle.Bold))
+            float namePt = 9.0f;
+            while (namePt > 7.4f)
+            {
+                using (Font fProbe = new Font("Segoe UI", namePt, FontStyle.Bold))
+                {
+                    if (g.MeasureString(_item.Name, fProbe).Width <= textW + 6f) break;
+                }
+                namePt -= 0.3f;
+            }
+            using (Font fName = new Font("Segoe UI", namePt, FontStyle.Bold))
             using (SolidBrush bName = new SolidBrush(_item.AccentColor))
             {
-                g.DrawString(_item.Name, fName, bName, new RectangleF(textLeft, 9f, textW + 4f, 20f));
+                StringFormat sfNoWrap = new StringFormat(StringFormatFlags.NoWrap);
+                sfNoWrap.Trimming = StringTrimming.None;
+                g.DrawString(_item.Name, fName, bName, new RectangleF(textLeft, 10f, textW + 10f, 20f), sfNoWrap);
             }
 
             using (Font fDesc = new Font("Segoe UI", 7.8f, FontStyle.Regular))
             using (SolidBrush bDesc = new SolidBrush(Color.FromArgb(208, 204, 224)))
             {
-                g.DrawString(_item.Description, fDesc, bDesc, new RectangleF(textLeft, 30f, textW, 56f));
+                g.DrawString(_item.Description, fDesc, bDesc, new RectangleF(textLeft, 31f, textW + 2f, 60f));
             }
 
             // 3. Right Buttons: Top [Xem Thử] + Bottom [Đổi Điểm / Mặc Ngay / Đang Mặc]
-            _rcTryBtn = new RectangleF(btnLeft, 11f, btnW, 26f);
+            _rcTryBtn = new RectangleF(btnLeft, 12f, btnW, 27f);
             Color tryBg = _isPreviewing
                 ? Color.FromArgb(88, 66, 125)
                 : (_tryHovered ? Color.FromArgb(62, 52, 92) : Color.FromArgb(42, 36, 64));
             Color tryBd = _isPreviewing ? Color.FromArgb(215, 185, 255) : Color.FromArgb(120, 110, 155);
             DrawButtonPill(g, _rcTryBtn, _isPreviewing ? "✓ Đang Thử" : "Xem Thử", tryBg, tryBd, Color.FromArgb(240, 235, 255), false, 0);
 
-            _rcBuyBtn = new RectangleF(btnLeft, 43f, btnW, 39f);
+            _rcBuyBtn = new RectangleF(btnLeft, 45f, btnW, 42f);
             if (_isEquipped)
             {
                 DrawButtonPill(g, _rcBuyBtn, "✓ Đang Mặc", Color.FromArgb(30, 112, 76), Color.FromArgb(95, 245, 175), Color.FromArgb(220, 255, 235), false, 0);
@@ -633,13 +679,14 @@ namespace DesktopDragon3D
                 tb.Tag = captured;
 
                 int thumbIdx = ShopCatalog.GetCategoryRepresentativeAtlasIndex(captured);
-                Bitmap srcThumb = _assets.ItemThumbnails[thumbIdx];
+                Bitmap srcThumb = _assets.ItemTabThumbs[thumbIdx] ?? _assets.ItemThumbnails[thumbIdx];
                 tb.Paint += delegate(object sender, PaintEventArgs pe)
                 {
                     if (srcThumb != null)
                     {
-                        pe.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        pe.Graphics.DrawImage(srcThumb, new Rectangle(5, (tb.Height - 20) / 2, 20, 20));
+                        pe.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+                        pe.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                        pe.Graphics.DrawImage(srcThumb, new Rectangle(5, (tb.Height - 22) / 2, 22, 22));
                     }
                 };
 
@@ -790,7 +837,7 @@ namespace DesktopDragon3D
                 }
 
                 _lblTitle.Text = "★ BẢO CÁC • MẶC THỬ 3D";
-                _btnSwitchCompact.Text = "⛶ Mở Rộng Lớn";
+                _btnSwitchCompact.Text = "» Mở Rộng Lớn";
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
                 _btnClose.Location = new Point(W - 42, 5);
                 _btnSwitchCompact.Size = new Size(122, 28);
@@ -838,10 +885,10 @@ namespace DesktopDragon3D
             else
             {
                 // =============================================================
-                // MODE A: MỞ TO ĐẦY ĐỦ (FULL STUDIO VIEW: 1016 x 676)
+                // MODE A: MỞ TO ĐẦY ĐỦ (FULL STUDIO VIEW: 1084 x 684)
                 // =============================================================
-                int W = 1016;
-                int H = 676;
+                int W = 1084;
+                int H = 684;
                 Size = new Size(W, H);
                 if (repositionWindow)
                 {
@@ -851,7 +898,7 @@ namespace DesktopDragon3D
                 }
 
                 _lblTitle.Text = "★ THẦN LONG BẢO CÁC — CỬA HÀNG ĐỔI ĐIỂM & PHÒNG MẶC THỬ RỒNG 3D";
-                _btnSwitchCompact.Text = "◧ Thu Nhỏ Ô Cạnh";
+                _btnSwitchCompact.Text = "« Thu Nhỏ Ô Cạnh";
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
                 _btnClose.Location = new Point(W - 42, 5);
                 _btnSwitchCompact.Size = new Size(144, 28);
@@ -872,12 +919,12 @@ namespace DesktopDragon3D
                     _tabBtns[i].Bounds = new Rectangle(4 + i * (tw + 2), 4, tw, 30);
                 }
 
-                // Left Side (614px): 2-Column Visual RPG Cards Gallery!
+                // Left Side (676px): 2-Column Wide Visual RPG Cards Gallery (318px per card — full titles)!
                 int contentTop = 138;
-                int leftW = 618;
+                int leftW = 678;
                 _cardsFlow.Bounds = new Rectangle(8, contentTop, leftW, H - contentTop - 10);
                 foreach (VisualShopCardControl card in _activeCards)
-                    card.Width = 288;
+                    card.Width = 318;
 
                 // Right Side (378px): Large Live 3D Dragon Fitting Room Stage + Sliders!
                 int rightX = leftW + 14;
@@ -986,11 +1033,11 @@ namespace DesktopDragon3D
             _activeCards.Clear();
 
             List<ShopItemDef> list = ShopCatalog.GetByCategory(_activeTab);
-            int cardWidth = _state.ShopCompactMode ? (Width - 44) : 288;
+            int cardWidth = _state.ShopCompactMode ? (Width - 44) : 318;
 
             foreach (ShopItemDef item in list)
             {
-                Bitmap thumb = _assets.ItemThumbnails[item.AtlasIndex];
+                Bitmap thumb = _assets.ItemCardThumbs[item.AtlasIndex] ?? _assets.ItemThumbnails[item.AtlasIndex];
                 VisualShopCardControl card = new VisualShopCardControl(item, thumb);
                 card.Width = cardWidth;
                 card.TryClicked += OnCardTryClicked;
@@ -1055,6 +1102,14 @@ namespace DesktopDragon3D
             RefreshCardStates();
             if (SettingsOrEquipChanged != null) SettingsOrEquipChanged();
             if (RealItemEquipped != null) RealItemEquipped(item);
+        }
+
+        public void SelectCategoryForQa(EquipCategory cat)
+        {
+            _activeTab = cat;
+            UpdateTabVisuals();
+            PopulateCategoryCards();
+            for (int k = 0; k < 12; k++) StepShopAnimation(0.025f);
         }
 
         private void OnHeaderMouseDown(object sender, MouseEventArgs e)

@@ -2,6 +2,8 @@
 
 Ứng dụng thú cưng **Rồng Phương Đông 3D** sống động trên màn hình Windows Desktop — sử dụng công nghệ **dựng lưới xương sống Spine-3D liền khối (76 trạm Catmull-Rom)**, hòa trộn ánh sáng **Phun Lửa 3D HDR chân thực**, **Tổ Mây Vân Đài 3D** ở góc màn hình, hệ thống **Cày Chay Lên Cấp** từ lượt gõ phím & click chuột hằng ngày cùng **Cửa Hàng 44 Thần Trang & Phòng Mặc Thử 3D trực tiếp**.
 
+![Cửa Hàng 44 Thần Trang HD & Phòng Mặc Thử 3D](docs/preview_shop.png)
+
 ![6 Hệ Phun Lửa 3D HDR](docs/preview_breath.png)
 
 ![Các Skin Rồng 3D & Ngủ Trên Tổ Mây](docs/preview_skins.png)

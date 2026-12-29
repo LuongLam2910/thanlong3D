@@ -195,6 +195,75 @@ namespace DesktopDragon3D
             StepKinematics(dt, headX, headY, headAng, scale, jointCount, sleeping ? 5f : 180f, whiskerCode, perch, DragonStateData.Realms[2]);
         }
 
+        // Sculpted deterministic Catmull-Rom 3D Medallion Pose for razor-sharp Shop Atlas Portraits!
+        public void SetSculptedPortraitPose(PointF[] ctrlPts, int jointCount, float headAngDeg, float facingSign, float scale, int whiskerCode)
+        {
+            FacingSign = facingSign;
+            PerchBlend = 0f;
+            SleepBlend = 0f;
+            _blinkActiveTimer = 0f;
+            _animTime = 1.35;
+
+            int nCtrl = ctrlPts.Length;
+            for (int i = 0; i < jointCount; i++)
+            {
+                float u = (i / (float)Math.Max(1, jointCount - 1)) * (nCtrl - 1);
+                int seg = Math.Min(nCtrl - 2, (int)Math.Floor(u));
+                float t = u - seg;
+                PointF p0 = ctrlPts[Math.Max(0, seg - 1)];
+                PointF p1 = ctrlPts[seg];
+                PointF p2 = ctrlPts[Math.Min(nCtrl - 1, seg + 1)];
+                PointF p3 = ctrlPts[Math.Min(nCtrl - 1, seg + 2)];
+                Jx[i] = CatmullRom(p0.X, p1.X, p2.X, p3.X, t);
+                Jy[i] = CatmullRom(p0.Y, p1.Y, p2.Y, p3.Y, t);
+                Jz[i] = (float)Math.Cos(u * 1.3) * 0.35f;
+            }
+            Jang[0] = headAngDeg;
+            for (int i = 1; i < jointCount; i++)
+            {
+                Jang[i] = (float)(Math.Atan2(Jy[i - 1] - Jy[i], Jx[i - 1] - Jx[i]) * 180.0 / Math.PI);
+            }
+
+            // Sculpt graceful S-flowing 3D whiskers from the snout!
+            float lenMult = (whiskerCode == 4) ? 1.42f : ((whiskerCode >= 1) ? 1.22f : 1.05f);
+            float rad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
+            float cos = (float)Math.Cos(rad);
+            float sin = (float)Math.Sin(rad);
+            float px = -sin * FacingSign;
+            float py = cos * FacingSign;
+            float snoutDist = 52f * scale;
+            _w1x[0] = Jx[0] + cos * snoutDist + px * (-6f * scale);
+            _w1y[0] = Jy[0] + sin * snoutDist + py * (-6f * scale);
+            _w2x[0] = Jx[0] + cos * snoutDist + px * (10f * scale);
+            _w2y[0] = Jy[0] + sin * snoutDist + py * (10f * scale);
+
+            float segLen = 9.5f * scale * lenMult;
+            for (int i = 1; i < WhiskerNodes; i++)
+            {
+                float wf = i / (float)(WhiskerNodes - 1);
+                float ang1 = (-150f + (float)Math.Sin(wf * Math.PI * 1.65) * 44f) * (float)(Math.PI / 180.0);
+                float ang2 = (-132f - (float)Math.Cos(wf * Math.PI * 1.55) * 42f) * (float)(Math.PI / 180.0);
+                _w1x[i] = _w1x[i - 1] + (float)Math.Cos(ang1) * segLen * FacingSign;
+                _w1y[i] = _w1y[i - 1] - (float)Math.Sin(ang1) * segLen * 0.68f;
+                _w2x[i] = _w2x[i - 1] + (float)Math.Cos(ang2) * segLen * FacingSign;
+                _w2y[i] = _w2y[i - 1] - (float)Math.Sin(ang2) * segLen * 0.72f;
+            }
+
+            // Sculpt sweeping comet eye light-trail!
+            float perpUpX = (float)Math.Sin(rad) * FacingSign;
+            float perpUpY = -(float)Math.Cos(rad) * FacingSign;
+            float ex = Jx[0] + cos * (27f * scale) + perpUpX * (8f * scale);
+            float ey = Jy[0] + sin * (27f * scale) + perpUpY * (8f * scale);
+            _eyeTrailCount = EyeTrailLen;
+            for (int i = 0; i < EyeTrailLen; i++)
+            {
+                float tf = i / (float)(EyeTrailLen - 1);
+                _eyeTrail[i] = new PointF(
+                    ex - FacingSign * tf * 95f * scale,
+                    ey + (float)Math.Sin(tf * Math.PI * 1.2) * 22f * scale - tf * 10f * scale);
+            }
+        }
+
         public void StepKinematics(
             float dt, float headX, float headY, float headAng,
             float scale, int jointCount, float speed, int whiskerCode, PointF perch, RealmInfo realm)
@@ -2681,6 +2750,493 @@ namespace DesktopDragon3D
         }
     }
 
+    // =========================================================================
+    // 4X SUPERSAMPLED REAL-3D-ENGINE HD SHOP ATLAS GENERATOR (160x160 x 44)
+    // =========================================================================
+    internal static class ShopAtlasGenerator
+    {
+        private const int S = 320;      // 4x supersampled render canvas per icon!
+        private const int Cell = 160;   // Crisp 2x Retina output tile in shop_icons_atlas.png (1280 x 960)
+        private const int Cols = 8;
+        private const int Rows = 6;
+
+        public static void GenerateHdShopAtlas(DragonAssetBundle assets, string outPath)
+        {
+            using (Bitmap atlas = new Bitmap(Cols * Cell, Rows * Cell, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics ga = Graphics.FromImage(atlas))
+                {
+                    ga.Clear(Color.Transparent);
+                }
+
+                for (int idx = 0; idx < ShopCatalog.Items.Count && idx < 44; idx++)
+                {
+                    ShopItemDef item = ShopCatalog.Items[idx];
+                    using (Bitmap hiCard = RenderSingleShopCardHiRes(assets, item))
+                    using (Bitmap sharpTile = ScaledSpriteCache.ResizeAndSharpenArgb(hiCard, Cell, Cell, 0.34f))
+                    {
+                        int r = idx / Cols;
+                        int c = idx % Cols;
+                        using (Graphics ga = Graphics.FromImage(atlas))
+                        {
+                            ga.CompositingMode = CompositingMode.SourceCopy;
+                            ga.DrawImage(sharpTile, new Rectangle(c * Cell, r * Cell, Cell, Cell));
+                        }
+                    }
+                }
+
+                atlas.Save(outPath, ImageFormat.Png);
+            }
+        }
+
+        private static Bitmap RenderSingleShopCardHiRes(DragonAssetBundle assets, ShopItemDef item)
+        {
+            Bitmap bmp = new Bitmap(S, S, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.HighQuality;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+
+                bool isPrismatic = (item.Id == "skin_rainbow" || item.Id == "breath_cosmic" || item.Id == "eye_divine" || item.Id == "whisker_galaxy");
+
+                // 1. Outer Metallic Frame Base
+                using (GraphicsPath outerPath = UiDraw.RoundRect(4f, 4f, S - 8f, S - 8f, 36f))
+                using (LinearGradientBrush frameBase = new LinearGradientBrush(
+                    new Rectangle(0, 0, S, S),
+                    Color.FromArgb(62, 50, 82),
+                    Color.FromArgb(20, 16, 30),
+                    LinearGradientMode.ForwardDiagonal))
+                {
+                    g.FillPath(frameBase, outerPath);
+                }
+
+                // 2. Strictly Clipped Inner Velvet Stage + Radial Rarity Spotlight + 3D Dragon Portrait!
+                using (GraphicsPath innerClip = UiDraw.RoundRect(14f, 14f, S - 28f, S - 28f, 26f))
+                {
+                    using (LinearGradientBrush stageBg = new LinearGradientBrush(
+                        new Rectangle(14, 14, S - 28, S - 28),
+                        Color.FromArgb(26, 20, 42),
+                        Color.FromArgb(11, 9, 18),
+                        LinearGradientMode.Vertical))
+                    {
+                        g.FillPath(stageBg, innerClip);
+                    }
+
+                    GraphicsState clipState = g.Save();
+                    g.SetClip(innerClip);
+
+                    // Radial rarity spotlight
+                    DrawRadialAura(g, S * 0.52f, S * 0.50f, S * 0.54f, item.AccentColor, isPrismatic ? 115 : 105);
+                    if (isPrismatic)
+                    {
+                        DrawRadialAura(g, S * 0.30f, S * 0.34f, S * 0.36f, Color.FromArgb(80, 235, 255), 85);
+                        DrawRadialAura(g, S * 0.74f, S * 0.68f, S * 0.38f, Color.FromArgb(255, 195, 70), 85);
+                    }
+
+                    // Subtle celestial bokeh motes
+                    Random bokehRng = new Random(1000 + item.AtlasIndex * 37);
+                    for (int m = 0; m < 9; m++)
+                    {
+                        float mx = 26f + (float)bokehRng.NextDouble() * (S - 52f);
+                        float my = 26f + (float)bokehRng.NextDouble() * (S - 52f);
+                        float mr = 2.5f + (float)bokehRng.NextDouble() * 4.5f;
+                        using (SolidBrush mb = new SolidBrush(Color.FromArgb(55, 255, 240, 190)))
+                        {
+                            g.FillEllipse(mb, mx - mr, my - mr, mr * 2f, mr * 2f);
+                        }
+                    }
+
+                    // Render Category-Specific 3D Dragon & Equipment Showcase!
+                    RenderItem3DPortrait(g, assets, item);
+
+                    // Soft inner vignette shadow around edges for deep 3D shadowbox feel
+                    using (Pen innerVig = new Pen(Color.FromArgb(115, 6, 4, 12), 10f))
+                    {
+                        g.DrawPath(innerVig, innerClip);
+                    }
+
+                    g.Restore(clipState);
+
+                    // 3. Crisp Double-Beveled Metallic Ornate Border & Corner Studs (drawn cleanly over clipped edge!)
+                    Color rimBright = LightenColor(item.AccentColor, 0.42f);
+                    Color rimDark = DarkenColor(item.AccentColor, 0.48f);
+                    using (GraphicsPath outerRim = UiDraw.RoundRect(5f, 5f, S - 10f, S - 10f, 35f))
+                    using (LinearGradientBrush metalBr = new LinearGradientBrush(
+                        new Rectangle(0, 0, S, S), rimBright, rimDark, LinearGradientMode.ForwardDiagonal))
+                    using (Pen pOuter = new Pen(metalBr, 5.5f))
+                    using (Pen pInner = new Pen(Color.FromArgb(215, rimBright), 2.4f))
+                    using (Pen pSpec = new Pen(Color.FromArgb(145, 255, 255, 245), 1.4f))
+                    {
+                        g.DrawPath(pOuter, outerRim);
+                        g.DrawPath(pInner, innerClip);
+                        g.DrawArc(pSpec, 15f, 15f, 52f, 52f, 180f, 90f);
+                    }
+
+                    // 4 Corner Royal Diamond Filigree Accents
+                    float[] corners = new float[] { 20f, 20f, S - 20f, 20f, 20f, S - 20f, S - 20f, S - 20f };
+                    for (int k = 0; k < 8; k += 2)
+                    {
+                        UiDraw.DrawGemIcon(g, corners[k], corners[k + 1], 6.2f, rimBright);
+                    }
+                }
+            }
+            return bmp;
+        }
+
+        private static void RenderItem3DPortrait(Graphics g, DragonAssetBundle assets, ShopItemDef item)
+        {
+            using (Dragon3DRenderer r = new Dragon3DRenderer(assets))
+            {
+                DragonVisualLoadout gear = new DragonVisualLoadout();
+                gear.PaletteIdx = 1;
+                RealmInfo realm = DragonStateData.Realms[1];
+
+                switch (item.Category)
+                {
+                    case EquipCategory.Skin:
+                    {
+                        // Full S-Coiled Imperial 3D Dragon Medallion showcasing Head, Horns, Claws, Scaled Body & Tail Plume!
+                        bool isAuto = (item.VisualCode < 0);
+                        gear.PaletteIdx = isAuto ? 0 : item.VisualCode;
+                        if (isAuto)
+                        {
+                            // Evolution Halo behind Auto-Realm Skin so user sees it evolves dynamically with level!
+                            using (Pen pEvo1 = new Pen(Color.FromArgb(135, 255, 215, 85), 4.5f))
+                            using (Pen pEvo2 = new Pen(Color.FromArgb(95, 95, 235, 255), 3.0f))
+                            {
+                                pEvo1.DashStyle = DashStyle.DashDot;
+                                g.DrawEllipse(pEvo1, 46f, 44f, 228f, 228f);
+                                g.DrawEllipse(pEvo2, 66f, 64f, 188f, 188f);
+                            }
+                        }
+
+                        PointF[] skinCurve = new PointF[]
+                        {
+                            new PointF(176f, 122f), // Neck Socket (large 3D Head commands upper-right!)
+                            new PointF(120f, 150f), // Muscular Chest & Front Clawed Leg
+                            new PointF(68f,  196f), // Wide Left Scaled Bend
+                            new PointF(128f, 250f), // Lush Bottom Scaled Torso & Ivory Belly
+                            new PointF(216f, 244f), // Lower-Right Sweep & Hind Leg
+                            new PointF(264f, 188f)  // Upward-Curling Fiery 3D Tail Plume!
+                        };
+                        r.SetSculptedPortraitPose(skinCurve, 28, -3f, 1.0f, 0.94f, 0);
+                        RealmInfo skinRealm = new RealmInfo(1, 5, item.Name, gear.PaletteIdx, item.AccentColor, item.AccentColor, 28);
+                        r.RenderDragon(g, 0, 0, S, S, skinRealm, gear, 0.94f, 28, 120f, false, 0.15f);
+                        break;
+                    }
+
+                    case EquipCategory.Breath:
+                    {
+                        // Lifted 3D Roaring Dragon Head on Left blasting thick, billowing HDR 3D Volumetric Flame / Ice / Lightning!
+                        gear.PaletteIdx = 1;
+                        gear.BreathCode = item.VisualCode;
+                        r.ResetPose(84f, 184f);
+                        PointF aimPt = new PointF(302f, 128f);
+                        for (int step = 0; step < 26; step++)
+                        {
+                            r.StepPreviewPose(0.022f, 84f, 180f, -9f, 0.92f, 18, 0, false, new PointF(84f, 180f));
+                            if (step >= 4)
+                            {
+                                r.StreamContinuous3DBreath(0.022f, gear.BreathCode, 0.92f, 0f, 0f, aimPt);
+                            }
+                        }
+                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 0.92f, 18, 210f, false, 0.95f);
+                        break;
+                    }
+
+                    case EquipCategory.Armor:
+                    {
+                        // Heroic 3D Dragon Chest, Shoulder & Foreleg + Prominent Sculpted 256px 3D Metallic Pauldron Showcase!
+                        gear.PaletteIdx = 1;
+                        gear.ArmorCode = item.VisualCode;
+                        PointF[] armorCurve = new PointF[]
+                        {
+                            new PointF(214f, 108f),
+                            new PointF(150f, 152f),
+                            new PointF(84f,  196f),
+                            new PointF(26f,  238f)
+                        };
+                        r.SetSculptedPortraitPose(armorCurve, 18, -4f, 1.0f, 1.08f, 0);
+                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 1.08f, 18, 90f, false, 0.1f);
+
+                        if (gear.ArmorCode >= 1 && gear.ArmorCode <= 4 && assets.Armors[gear.ArmorCode] != null)
+                        {
+                            // Foreground gleaming 3D Shoulder Pauldron showcase right over the dragon's shoulder!
+                            DrawRadialAura(g, 134f, 184f, 76f, item.AccentColor, 145);
+                            g.DrawImage(assets.Armors[gear.ArmorCode], 72f, 122f, 124f, 124f);
+                        }
+                        break;
+                    }
+
+                    case EquipCategory.Robe:
+                    {
+                        // Sweeping 3D Dragon Shoulders & Torso wrapped in smooth billowing Imperial Silk Long Bào!
+                        gear.PaletteIdx = 1;
+                        gear.RobeCode = item.VisualCode;
+                        PointF[] robeCurve = new PointF[]
+                        {
+                            new PointF(186f, 118f),
+                            new PointF(126f, 150f),
+                            new PointF(70f,  198f),
+                            new PointF(132f, 250f),
+                            new PointF(224f, 242f),
+                            new PointF(268f, 190f)
+                        };
+
+                        if (gear.RobeCode > 0)
+                        {
+                            // Back-pass wide celestial silk drape behind dragon shoulders
+                            PointF[] backDrape = new PointF[]
+                            {
+                                new PointF(58f,  166f),
+                                new PointF(112f, 84f),
+                                new PointF(198f, 88f),
+                                new PointF(266f, 154f)
+                            };
+                            using (Pen pBackGlow = new Pen(Color.FromArgb(85, item.AccentColor), 24f))
+                            using (Pen pBackSilk = new Pen(Color.FromArgb(195, DarkenColor(item.AccentColor, 0.18f)), 13f))
+                            using (Pen pBackTrim = new Pen(Color.FromArgb(220, 255, 238, 160), 2.5f))
+                            {
+                                pBackGlow.StartCap = pBackSilk.StartCap = pBackTrim.StartCap = LineCap.Round;
+                                pBackGlow.EndCap = pBackSilk.EndCap = pBackTrim.EndCap = LineCap.Round;
+                                g.DrawCurve(pBackGlow, backDrape, 0.6f);
+                                g.DrawCurve(pBackSilk, backDrape, 0.6f);
+                                g.DrawCurve(pBackTrim, backDrape, 0.6f);
+                            }
+                        }
+
+                        r.SetSculptedPortraitPose(robeCurve, 26, -3f, 1.0f, 0.92f, 0);
+                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 0.92f, 26, 150f, false, 0.15f);
+
+                        if (gear.RobeCode > 0)
+                        {
+                            // Front-pass smooth C-flowing Hỗn Thiên Lăng silk sash wrapping gracefully in front of torso!
+                            PointF[] frontSash = new PointF[]
+                            {
+                                new PointF(46f,  218f),
+                                new PointF(122f, 252f),
+                                new PointF(212f, 212f),
+                                new PointF(274f, 146f)
+                            };
+                            using (Pen pAura = new Pen(Color.FromArgb(105, item.AccentColor), 24f))
+                            using (Pen pSilk = new Pen(Color.FromArgb(238, item.AccentColor), 13.5f))
+                            using (Pen pGold = new Pen(Color.FromArgb(248, 255, 245, 180), 3.2f))
+                            {
+                                pAura.StartCap = pSilk.StartCap = pGold.StartCap = LineCap.Round;
+                                pAura.EndCap = pSilk.EndCap = pGold.EndCap = LineCap.Triangle;
+                                g.DrawCurve(pAura, frontSash, 0.55f);
+                                g.DrawCurve(pSilk, frontSash, 0.55f);
+                                g.DrawCurve(pGold, frontSash, 0.55f);
+                            }
+                        }
+                        break;
+                    }
+
+                    case EquipCategory.Hat:
+                    {
+                        // Royal Close-up Portrait centered on the 3D Dragon Brow & Prominent Sculpted 256px 3D Crown!
+                        gear.PaletteIdx = 1;
+                        gear.HatCode = 0; // Draw dragon head first, then draw crisp hero-scaled 3D Crown right on brow!
+                        if (item.VisualCode == 4)
+                        {
+                            // Radiant Sun-God Halo behind head for Thần Miện Thái Dương!
+                            using (Pen pSun1 = new Pen(Color.FromArgb(165, 255, 218, 85), 5.0f))
+                            using (Pen pSun2 = new Pen(Color.FromArgb(120, 235, 125, 255), 3.0f))
+                            {
+                                pSun2.DashStyle = DashStyle.DashDot;
+                                g.DrawEllipse(pSun1, 56f, 44f, 196f, 196f);
+                                g.DrawEllipse(pSun2, 72f, 60f, 164f, 164f);
+                            }
+                        }
+                        PointF[] hatCurve = new PointF[]
+                        {
+                            new PointF(132f, 212f),
+                            new PointF(68f,  256f),
+                            new PointF(12f,  302f)
+                        };
+                        r.SetSculptedPortraitPose(hatCurve, 14, 5f, 1.0f, 1.28f, 0);
+                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 1.28f, 14, 80f, false, 0.1f);
+
+                        if (item.VisualCode >= 1 && item.VisualCode <= 4 && assets.Hats[item.VisualCode] != null)
+                        {
+                            DrawRadialAura(g, 166f, 126f, 72f, item.AccentColor, 140);
+                            GraphicsState hst = g.Save();
+                            g.TranslateTransform(166f, 130f);
+                            g.RotateTransform(-5f);
+                            g.DrawImage(assets.Hats[item.VisualCode], -54f, -54f, 108f, 108f);
+                            g.Restore(hst);
+                        }
+                        break;
+                    }
+
+                    case EquipCategory.Eyes:
+                    {
+                        // Macro Close-up on the Fierce 3D Dragon Eye Socket + Radiant Star-Flare & Comet Light-Trail!
+                        gear.PaletteIdx = 1;
+                        gear.EyeCode = item.VisualCode;
+                        PointF[] eyeCurve = new PointF[]
+                        {
+                            new PointF(118f, 184f),
+                            new PointF(38f,  242f),
+                            new PointF(-28f, 298f)
+                        };
+                        r.SetSculptedPortraitPose(eyeCurve, 12, 5f, 1.0f, 1.56f, 0);
+                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 1.56f, 12, 260f, false, gear.EyeCode > 0 ? 0.95f : 0.0f);
+
+                        if (gear.EyeCode > 0)
+                        {
+                            // Crisp 4-point star glint on the glowing dragon eye
+                            float headRad = r.GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
+                            float upX = (float)Math.Sin(headRad);
+                            float upY = -(float)Math.Cos(headRad);
+                            float ex = 118f + (float)Math.Cos(headRad) * (27f * 1.56f) + upX * (8f * 1.56f);
+                            float ey = 184f + (float)Math.Sin(headRad) * (27f * 1.56f) + upY * (8f * 1.56f);
+                            using (Pen pStar = new Pen(Color.FromArgb(235, 255, 255, 245), 3.0f))
+                            {
+                                pStar.StartCap = LineCap.Triangle;
+                                pStar.EndCap = LineCap.Triangle;
+                                g.DrawLine(pStar, ex - 28f, ey, ex + 28f, ey);
+                                g.DrawLine(pStar, ex, ey - 22f, ex, ey + 22f);
+                            }
+                        }
+                        break;
+                    }
+
+                    case EquipCategory.Whiskers:
+                    {
+                        // Close-up 3D Dragon Snout with graceful S-flowing 3D Whiskers anchored directly at the snout sockets!
+                        gear.PaletteIdx = 1;
+                        gear.WhiskerCode = item.VisualCode;
+                        PointF[] whiskCurve = new PointF[]
+                        {
+                            new PointF(152f, 122f),
+                            new PointF(84f,  158f),
+                            new PointF(18f,  210f)
+                        };
+                        r.SetSculptedPortraitPose(whiskCurve, 14, 4f, 1.0f, 1.08f, gear.WhiskerCode);
+                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 1.08f, 14, 140f, false, 0.1f);
+
+                        // Smooth organic S-wave showcase whiskers anchored right at the dragon's upper lip!
+                        PointF[] fgW1 = new PointF[] { new PointF(206f, 118f), new PointF(164f, 178f), new PointF(98f, 192f), new PointF(44f, 238f) };
+                        PointF[] fgW2 = new PointF[] { new PointF(214f, 134f), new PointF(184f, 214f), new PointF(122f, 236f), new PointF(64f, 268f) };
+                        using (Pen pAura = new Pen(Color.FromArgb(125, item.AccentColor), 14f))
+                        using (Pen pMain = new Pen(Color.FromArgb(242, item.AccentColor), 7.2f))
+                        using (Pen pCore = new Pen(Color.FromArgb(252, 255, 252, 235), 2.6f))
+                        {
+                            pAura.StartCap = pMain.StartCap = pCore.StartCap = LineCap.Round;
+                            pAura.EndCap = pMain.EndCap = pCore.EndCap = LineCap.Triangle;
+                            if (gear.WhiskerCode == 3)
+                            {
+                                PointF[] boltW1 = new PointF[] { new PointF(206f, 118f), new PointF(172f, 168f), new PointF(180f, 182f), new PointF(114f, 206f), new PointF(120f, 220f), new PointF(48f, 244f) };
+                                PointF[] boltW2 = new PointF[] { new PointF(214f, 134f), new PointF(188f, 198f), new PointF(196f, 212f), new PointF(134f, 242f), new PointF(70f, 268f) };
+                                g.DrawLines(pAura, boltW1); g.DrawLines(pAura, boltW2);
+                                g.DrawLines(pMain, boltW1); g.DrawLines(pMain, boltW2);
+                                g.DrawLines(pCore, boltW1); g.DrawLines(pCore, boltW2);
+                            }
+                            else
+                            {
+                                g.DrawCurve(pAura, fgW1, 0.55f); g.DrawCurve(pAura, fgW2, 0.55f);
+                                g.DrawCurve(pMain, fgW1, 0.55f); g.DrawCurve(pMain, fgW2, 0.55f);
+                                g.DrawCurve(pCore, fgW1, 0.55f); g.DrawCurve(pCore, fgW2, 0.55f);
+                            }
+                        }
+                        break;
+                    }
+
+                    case EquipCategory.Claws:
+                    {
+                        // Crisp HD Macro of Sculpted 3D Golden-Taloned Dragon Foreleg clutching 3D Elemental Dragon Pearl!
+                        Bitmap legBmp = assets.Palettes[1].Leg;
+                        if (item.VisualCode > 0)
+                        {
+                            DrawRadialAura(g, 192f, 196f, 92f, item.AccentColor, 185);
+                        }
+
+                        GraphicsState lst = g.Save();
+                        g.TranslateTransform(138f, 146f);
+                        g.RotateTransform(-8f);
+                        g.DrawImage(legBmp, -105f, -102f, 210f, 210f);
+                        g.Restore(lst);
+
+                        if (item.VisualCode > 0)
+                        {
+                            float ox = 194f, oy = 198f;
+                            if (item.VisualCode >= 3)
+                            {
+                                // Radiant 3D Sovereign / Thunder Dragon Pearl inside talons!
+                                DrawRadialAura(g, ox, oy, 56f, item.AccentColor, 220);
+                                using (SolidBrush bMid = new SolidBrush(Color.FromArgb(225, item.AccentColor)))
+                                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(250, 255, 252, 225)))
+                                using (SolidBrush bGlint = new SolidBrush(Color.FromArgb(255, 255, 255, 255)))
+                                {
+                                    g.FillEllipse(bMid, ox - 30f, oy - 30f, 60f, 60f);
+                                    g.FillEllipse(bCore, ox - 20f, oy - 20f, 40f, 40f);
+                                    g.FillEllipse(bGlint, ox - 13f, oy - 14f, 12f, 12f);
+                                }
+                                if (item.VisualCode == 3)
+                                {
+                                    using (Pen pArc = new Pen(Color.FromArgb(235, 180, 250, 255), 3.0f))
+                                    {
+                                        g.DrawLines(pArc, new PointF[] { new PointF(ox - 46f, oy - 18f), new PointF(ox - 18f, oy - 34f), new PointF(ox + 12f, oy - 24f), new PointF(ox + 44f, oy - 38f) });
+                                        g.DrawLines(pArc, new PointF[] { new PointF(ox - 38f, oy + 26f), new PointF(ox - 8f, oy + 36f), new PointF(ox + 22f, oy + 22f), new PointF(ox + 46f, oy + 34f) });
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                // Blazing Fire Talons (1) or Crystalline Frost Talons (2)
+                                int vfxIdx = (item.VisualCode == 1) ? 0 : 4;
+                                if (assets.BreathSprites[vfxIdx] != null)
+                                {
+                                    GraphicsState fst = g.Save();
+                                    g.TranslateTransform(ox, oy);
+                                    g.RotateTransform(-25f);
+                                    g.DrawImage(assets.BreathSprites[vfxIdx], -58f, -46f, 116f, 92f);
+                                    g.Restore(fst);
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static void DrawRadialAura(Graphics g, float cx, float cy, float radius, Color col, int centerAlpha)
+        {
+            if (radius < 4f) return;
+            using (GraphicsPath gp = new GraphicsPath())
+            {
+                gp.AddEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f);
+                using (PathGradientBrush pgb = new PathGradientBrush(gp))
+                {
+                    pgb.CenterPoint = new PointF(cx, cy);
+                    pgb.CenterColor = Color.FromArgb(Math.Max(0, Math.Min(255, centerAlpha)), col);
+                    pgb.SurroundColors = new Color[] { Color.FromArgb(0, col) };
+                    g.FillPath(pgb, gp);
+                }
+            }
+        }
+
+        private static Color LightenColor(Color c, float t)
+        {
+            return Color.FromArgb(c.A,
+                Math.Min(255, (int)(c.R + (255 - c.R) * t)),
+                Math.Min(255, (int)(c.G + (255 - c.G) * t)),
+                Math.Min(255, (int)(c.B + (255 - c.B) * t)));
+        }
+
+        private static Color DarkenColor(Color c, float t)
+        {
+            return Color.FromArgb(c.A,
+                Math.Max(0, (int)(c.R * (1f - t))),
+                Math.Max(0, (int)(c.G * (1f - t))),
+                Math.Max(0, (int)(c.B * (1f - t))));
+        }
+    }
+
     internal static class Program
     {
         // Self-test renderer snapshot mode (--qa-snapshot <path>) to verify exact runtime output pixel-for-pixel!
@@ -2736,14 +3292,77 @@ namespace DesktopDragon3D
             }
         }
 
+        private static void RenderQaShopUiSnapshot(string outPath)
+        {
+            DragonStateData st = new DragonStateData();
+            st.TotalClicks = 12650;
+            st.TotalKeys = 24850;
+            st.TodayClicks = 1420;
+            st.TodayKeys = 3180;
+            st.OwnedItems.Add("skin_crimson");
+            st.OwnedItems.Add("skin_gold");
+            st.Equipped[EquipCategory.Skin] = "skin_gold";
+            st.UserDragonScale = 0.85f;
+            st.NestScale = 0.90f;
+            using (DragonAssetBundle assets = new DragonAssetBundle())
+            {
+                assets.LoadAll();
+                using (Bitmap iconSrc = new Bitmap(assets.Palettes[1].HeadAwake, new Size(32, 32)))
+                {
+                    IntPtr hIco = iconSrc.GetHicon();
+                    try
+                    {
+                        using (Icon ico = Icon.FromHandle(hIco))
+                        using (DragonShopForm shop = new DragonShopForm(st, assets, ico, false))
+                        {
+                            shop.Show();
+                            shop.SelectCategoryForQa(EquipCategory.Skin);
+                            Application.DoEvents();
+                            using (Bitmap shot = new Bitmap(shop.Width, shop.Height, PixelFormat.Format32bppArgb))
+                            {
+                                shop.DrawToBitmap(shot, new Rectangle(0, 0, shop.Width, shop.Height));
+                                shot.Save(outPath, ImageFormat.Png);
+                            }
+                            shop.Close();
+                        }
+                    }
+                    finally
+                    {
+                        NativeMethods.DestroyIcon(hIco);
+                    }
+                }
+            }
+        }
+
         [STAThread]
         private static void Main(string[] args)
         {
-            if (args != null && args.Length >= 2 && args[0] == "--qa-snapshot")
+            if (args != null && args.Length >= 2)
             {
-                NativeMethods.SetProcessDPIAware();
-                RenderQaSnapshot(args[1]);
-                return;
+                if (args[0] == "--qa-snapshot")
+                {
+                    NativeMethods.SetProcessDPIAware();
+                    RenderQaSnapshot(args[1]);
+                    return;
+                }
+                if (args[0] == "--render-shop-atlas")
+                {
+                    NativeMethods.SetProcessDPIAware();
+                    using (DragonAssetBundle assets = new DragonAssetBundle())
+                    {
+                        assets.LoadAll();
+                        ShopAtlasGenerator.GenerateHdShopAtlas(assets, args[1]);
+                    }
+                    return;
+                }
+                if (args[0] == "--qa-shop-snapshot")
+                {
+                    NativeMethods.SetProcessDPIAware();
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                    RenderQaShopUiSnapshot(args[1]);
+                    return;
+                }
             }
 
             bool createdNew;

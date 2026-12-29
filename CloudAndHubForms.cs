@@ -994,7 +994,7 @@ namespace DesktopDragon3D
             lShopHdr.Size = new Size(276, 16);
             Controls.Add(lShopHdr);
 
-            _btnShopCompact = MakeMenuBtn("◧ Ô Nhỏ Bên Cạnh", new Point(14, 314), new Size(134, 38), Color.FromArgb(115, 76, 20));
+            _btnShopCompact = MakeMenuBtn("« Ô Nhỏ Bên Cạnh", new Point(14, 314), new Size(134, 38), Color.FromArgb(115, 76, 20));
             _btnShopCompact.Click += delegate
             {
                 Hide();
@@ -1002,7 +1002,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnShopCompact);
 
-            _btnShopFull = MakeMenuBtn("⛶ Mở To Đầy Đủ", new Point(156, 314), new Size(134, 38), Color.FromArgb(135, 88, 22));
+            _btnShopFull = MakeMenuBtn("» Mở To Đầy Đủ", new Point(156, 314), new Size(134, 38), Color.FromArgb(135, 88, 22));
             _btnShopFull.Click += delegate
             {
                 Hide();

@@ -1007,6 +1007,69 @@ namespace DesktopDragon3D
             return b;
         }
 
+        public static Bitmap ResizeAndSharpenArgb(Bitmap src, int w, int h, float amount)
+        {
+            Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(b))
+            using (ImageAttributes ia = new ImageAttributes())
+            {
+                g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                ia.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);
+                g.DrawImage(src, new Rectangle(0, 0, w, h), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, ia);
+            }
+            if (amount <= 0.01f || w < 6 || h < 6) return b;
+
+            BitmapData bd = b.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+            try
+            {
+                int len = w * h;
+                int[] srcPx = new int[len];
+                int[] dstPx = new int[len];
+                Marshal.Copy(bd.Scan0, srcPx, 0, len);
+                Array.Copy(srcPx, dstPx, len);
+
+                for (int y = 1; y < h - 1; y++)
+                {
+                    int row = y * w;
+                    for (int x = 1; x < w - 1; x++)
+                    {
+                        int idx = row + x;
+                        uint c = (uint)srcPx[idx];
+                        uint a = c >> 24;
+                        if (a < 24u) continue;
+
+                        uint u = (uint)srcPx[idx - w];
+                        uint d = (uint)srcPx[idx + w];
+                        uint l = (uint)srcPx[idx - 1];
+                        uint r = (uint)srcPx[idx + 1];
+
+                        int cr = (int)((c >> 16) & 0xFFu);
+                        int cg = (int)((c >> 8) & 0xFFu);
+                        int cb = (int)(c & 0xFFu);
+
+                        float avgR = (((u >> 16) & 0xFFu) + ((d >> 16) & 0xFFu) + ((l >> 16) & 0xFFu) + ((r >> 16) & 0xFFu)) * 0.25f;
+                        float avgG = (((u >> 8) & 0xFFu) + ((d >> 8) & 0xFFu) + ((l >> 8) & 0xFFu) + ((r >> 8) & 0xFFu)) * 0.25f;
+                        float avgB = ((u & 0xFFu) + (d & 0xFFu) + (l & 0xFFu) + (r & 0xFFu)) * 0.25f;
+
+                        int nr = Math.Max(0, Math.Min(255, (int)Math.Round(cr + (cr - avgR) * amount)));
+                        int ng = Math.Max(0, Math.Min(255, (int)Math.Round(cg + (cg - avgG) * amount)));
+                        int nb = Math.Max(0, Math.Min(255, (int)Math.Round(cb + (cb - avgB) * amount)));
+
+                        dstPx[idx] = (int)((a << 24) | ((uint)nr << 16) | ((uint)ng << 8) | (uint)nb);
+                    }
+                }
+                Marshal.Copy(dstPx, 0, bd.Scan0, len);
+            }
+            finally
+            {
+                b.UnlockBits(bd);
+            }
+            return b;
+        }
+
         public void Clear()
         {
             foreach (Bitmap b in _map.Values) b.Dispose();
@@ -1026,6 +1089,8 @@ namespace DesktopDragon3D
         public readonly Bitmap[] Hats = new Bitmap[5];
         public readonly Bitmap[] Armors = new Bitmap[5];
         public readonly Bitmap[] ItemThumbnails = new Bitmap[48];
+        public readonly Bitmap[] ItemCardThumbs = new Bitmap[48];
+        public readonly Bitmap[] ItemTabThumbs = new Bitmap[48];
         public readonly Bitmap[] BreathSprites = new Bitmap[8];
 
         public void LoadAll()
@@ -1049,11 +1114,12 @@ namespace DesktopDragon3D
                 Armors[i] = AssetLoader.LoadPng("armor_" + i + ".png");
             }
 
-            // Slice 44 visual 3D RPG Item Thumbnails from shop_icons_atlas.png (8x6 cells of 88x88)
+            // Slice 44 HD 3D RPG Item Thumbnails from shop_icons_atlas.png (8x6 grid, auto-detects 160x160 HD cells)
+            // and pre-filter 1:1 razor-sharp 80x80 card mipmaps + 22x22 tab mipmaps!
             using (Bitmap atlas = AssetLoader.LoadPng("shop_icons_atlas.png"))
             {
-                int cell = 88;
                 int cols = 8;
+                int cell = Math.Max(32, atlas.Width / cols);
                 for (int idx = 0; idx < 44; idx++)
                 {
                     int r = idx / cols;
@@ -1061,9 +1127,12 @@ namespace DesktopDragon3D
                     Bitmap sub = new Bitmap(cell, cell, PixelFormat.Format32bppArgb);
                     using (Graphics g = Graphics.FromImage(sub))
                     {
+                        g.CompositingMode = CompositingMode.SourceCopy;
                         g.DrawImage(atlas, new Rectangle(0, 0, cell, cell), new Rectangle(c * cell, r * cell, cell, cell), GraphicsUnit.Pixel);
                     }
                     ItemThumbnails[idx] = sub;
+                    ItemCardThumbs[idx] = ScaledSpriteCache.ResizeAndSharpenArgb(sub, 80, 80, 0.28f);
+                    ItemTabThumbs[idx] = ScaledSpriteCache.ResizeAndSharpenArgb(sub, 22, 22, 0.22f);
                 }
             }
             // Slice 8 HD 3D Volumetric Breath VFX Sprites from breath_vfx_atlas.png (8x1 cells of 128x128)
@@ -1094,7 +1163,11 @@ namespace DesktopDragon3D
                 if (Armors[i] != null) Armors[i].Dispose();
             }
             for (int i = 0; i < ItemThumbnails.Length; i++)
+            {
                 if (ItemThumbnails[i] != null) ItemThumbnails[i].Dispose();
+                if (ItemCardThumbs[i] != null) ItemCardThumbs[i].Dispose();
+                if (ItemTabThumbs[i] != null) ItemTabThumbs[i].Dispose();
+            }
             for (int i = 0; i < BreathSprites.Length; i++)
                 if (BreathSprites[i] != null) BreathSprites[i].Dispose();
         }
