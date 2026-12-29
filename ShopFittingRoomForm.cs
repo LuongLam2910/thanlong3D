@@ -101,18 +101,29 @@ namespace DesktopDragon3D
             }
             else if (_mouseAiming)
             {
-                headX = Width * 0.42f;
-                headY = cy - 6f * scale;
+                headX = Width * 0.40f;
+                headY = cy + 8f * scale;
                 float dx = _aimPt.X - headX;
                 float dy = _aimPt.Y - headY;
                 _previewRenderer.FacingSign = (dx >= -10f) ? 1.0f : -1.0f;
-                headAng = (float)(Math.Atan2(dy, dx) * 180.0 / Math.PI);
+                float fwdDx = Math.Max(24f, dx * _previewRenderer.FacingSign);
+                float localPitch = (float)(Math.Atan2(dy, fwdDx) * 180.0 / Math.PI);
+                if (localPitch < -58f) localPitch = -58f;
+                if (localPitch > 6f) localPitch = 6f;
+                headAng = (_previewRenderer.FacingSign >= 0f) ? localPitch : (180f - localPitch);
+            }
+            else if (_previewFireTimer > 0f)
+            {
+                headX = cx + 34f * scale;
+                headY = cy + 4f * scale + (float)Math.Sin(_time * 3.2) * 6f * scale;
+                headAng = -13f;
+                _previewRenderer.FacingSign = 1.0f;
             }
             else
             {
                 headX = cx + 36f * scale + (float)Math.Cos(_time * 1.6) * 16f * scale;
-                headY = cy - 8f * scale + (float)Math.Sin(_time * 3.2) * 12f * scale;
-                headAng = (float)Math.Cos(_time * 3.2) * 9f;
+                headY = cy - 4f * scale + (float)Math.Sin(_time * 3.2) * 10f * scale;
+                headAng = (float)Math.Cos(_time * 3.2) * 6f - 4f;
                 _previewRenderer.FacingSign = 1.0f;
             }
 

@@ -127,7 +127,20 @@ namespace DesktopDragon3D
         public float FacingSign = 1.0f;
         public float PerchBlend = 0.0f;
         public float SleepBlend = 0.0f;
+        private float _roarLiftBlend = 0.0f;
         private float _sleepZAccum = 0.0f;
+
+        public float RoarLiftBlend { get { return _roarLiftBlend; } }
+
+        // Computes the visual 3D head pitch angle: compensates for the artwork's +30.5 deg downward jaw slant
+        // and proudly lifts the dragon's cranium & horns UPWARD when roaring fire!
+        public float GetVisualHeadAngleDeg()
+        {
+            float awakeFactor = Math.Max(0f, 1.0f - SleepBlend);
+            float calmNobleLift = 9.5f * awakeFactor;
+            float roarExtraLift = 26.5f * _roarLiftBlend * awakeFactor;
+            return Jang[0] - (calmNobleLift + roarExtraLift) * FacingSign;
+        }
         private float _nextBlinkTimer = 4.5f;
         private float _blinkActiveTimer = 0.0f;
         private double _animTime = 0.0;
@@ -204,6 +217,12 @@ namespace DesktopDragon3D
             Jz[0] = 0.25f;
             Jang[0] = headAng;
 
+            bool wantRoarLift = (_muzzleFlashHeat > 0.08f && SleepBlend < 0.35f);
+            if (wantRoarLift)
+                _roarLiftBlend = Math.Min(1.0f, _roarLiftBlend + dt * 15.0f);
+            else
+                _roarLiftBlend = Math.Max(0.0f, _roarLiftBlend - dt * 5.2f);
+
             float segSpacing = 10.6f * scale;
             float waveSpeed = (SleepBlend > 0.5f) ? 1.8f : 7.0f;
             float moveWaveAmp = ((SleepBlend > 0.5f ? 0.18f : 0.85f) + Math.Min(1.0f, speed / 350f) * 1.35f) * scale;
@@ -252,6 +271,17 @@ namespace DesktopDragon3D
                     float tx = Jx[i - 1] + (dx / dist) * segSpacing + perpX * wave * dt * 15f;
                     float ty = Jy[i - 1] + (dy / dist) * segSpacing + perpY * wave * dt * 15f;
 
+                    // Proud upright S-neck posture while roaring fire: chest settles below the lifted head (zero hunchback!)
+                    if (_roarLiftBlend > 0.02f && i <= 7)
+                    {
+                        float neckSettle = (8 - i) * 2.4f * _roarLiftBlend * scale;
+                        float desiredMinY = Jy[0] + i * 3.8f * _roarLiftBlend * scale;
+                        if (ty < desiredMinY)
+                        {
+                            ty += Math.Min(desiredMinY - ty, neckSettle * dt * 12f);
+                        }
+                    }
+
                     float cdx = tx - Jx[i - 1];
                     float cdy = ty - Jy[i - 1];
                     ClampVertebraDirection(i, ref cdx, ref cdy, 13.0f);
@@ -294,8 +324,13 @@ namespace DesktopDragon3D
 
         private void ClampVertebraDirection(int i, ref float dirX, ref float dirY, float maxDeg)
         {
-            // Reference backward direction from joint i-1 (opposite of Jang[i-1])
-            float refBackRad = (Jang[i - 1] + 180.0f) * (float)(Math.PI / 180.0);
+            // Reference backward direction from joint i-1 (when roaring, tilt neck socket exit down-back to match lifted head!)
+            float prevAng = Jang[i - 1];
+            if (i == 1 && _roarLiftBlend > 0.01f && PerchBlend < 0.4f)
+            {
+                prevAng -= 21.0f * _roarLiftBlend * FacingSign;
+            }
+            float refBackRad = (prevAng + 180.0f) * (float)(Math.PI / 180.0);
             float rx = (float)Math.Cos(refBackRad);
             float ry = (float)Math.Sin(refBackRad);
 
@@ -325,7 +360,7 @@ namespace DesktopDragon3D
         private void StepWhiskers(float dt, float headX, float headY, float scale, int wCode)
         {
             float lenMult = (wCode == 4) ? 1.45f : ((wCode >= 1) ? 1.18f : 1.0f);
-            float rad = Jang[0] * (float)(Math.PI / 180.0);
+            float rad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
             float cos = (float)Math.Cos(rad);
             float sin = (float)Math.Sin(rad);
             float px = -sin * FacingSign;
@@ -384,7 +419,7 @@ namespace DesktopDragon3D
 
         private void StepEyeTrail(float headX, float headY, float scale)
         {
-            float headRad = Jang[0] * (float)(Math.PI / 180.0);
+            float headRad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
             float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
             float ex = headX + (float)Math.Cos(headRad) * (27f * scale) + perpUpX * (8f * scale);
@@ -457,6 +492,7 @@ namespace DesktopDragon3D
         public void StreamContinuous3DBreath(float dt, int bCode, float scale, float baseVx, float baseVy, PointF? aimTarget)
         {
             _muzzleFlashHeat = 1.0f;
+            if (SleepBlend < 0.35f) _roarLiftBlend = Math.Min(1.0f, Math.Max(_roarLiftBlend, 0.78f) + dt * 15.0f);
             float rate = (bCode == 0) ? 75f : 115f;
             _breathStreamAccum += dt * rate;
             int toSpawn = (int)_breathStreamAccum;
@@ -475,17 +511,18 @@ namespace DesktopDragon3D
         public void SpawnBreathBurst(int bCode, float scale, float baseVx, float baseVy, int count)
         {
             _muzzleFlashHeat = 1.0f;
+            if (SleepBlend < 0.35f) _roarLiftBlend = 1.0f;
             SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, count, null, false);
         }
 
         private void GetOpenJawsMouthWorldPos(float scale, out float mx, out float my)
         {
-            float headRad = Jang[0] * (float)(Math.PI / 180.0);
+            // Project from the lifted visual head angle so mouth cavity stays 100% centered between upper & lower roaring fangs!
+            float headRad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
             float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            // Exact center of the wide-open roaring mouth cavity on HeadRoar (420x423 HD)!
-            mx = Jx[0] + (float)Math.Cos(headRad) * (76f * scale) - perpUpX * (27f * scale);
-            my = Jy[0] + (float)Math.Sin(headRad) * (76f * scale) - perpUpY * (27f * scale);
+            mx = Jx[0] + (float)Math.Cos(headRad) * (64f * scale) - perpUpX * (38.5f * scale);
+            my = Jy[0] + (float)Math.Sin(headRad) * (64f * scale) - perpUpY * (38.5f * scale);
         }
 
         private void UpdateLiveBreathAim(float scale, PointF? aimTarget)
@@ -493,8 +530,10 @@ namespace DesktopDragon3D
             float mx, my;
             GetOpenJawsMouthWorldPos(scale, out mx, out my);
             float vfxScale = Math.Max(0.62f, scale);
-            _lastBreathAimRad = Jang[0] * (float)(Math.PI / 180.0);
-            _lastBreathReach = 190f * vfxScale;
+            // Open mouth bisector sits +30.5 deg below GetVisualHeadAngleDeg(), which with -36 deg roar lift points ~5.5 deg UPWARD!
+            float naturalMouthDeg = GetVisualHeadAngleDeg() + 30.5f * FacingSign;
+            _lastBreathAimRad = naturalMouthDeg * (float)(Math.PI / 180.0);
+            _lastBreathReach = 195f * vfxScale;
 
             if (aimTarget.HasValue)
             {
@@ -503,7 +542,13 @@ namespace DesktopDragon3D
                 float d2 = adx * adx + ady * ady;
                 if (d2 > 25f)
                 {
-                    _lastBreathAimRad = (float)Math.Atan2(ady, adx);
+                    // Clamp beam cone relative to facing direction so fire pours naturally forward out of the lifted roaring jaws!
+                    float fwdX = Math.Max(22f, adx * FacingSign);
+                    float localBeamDeg = (float)(Math.Atan2(ady, fwdX) * 180.0 / Math.PI);
+                    if (localBeamDeg < -72f) localBeamDeg = -72f;
+                    if (localBeamDeg > 34f) localBeamDeg = 34f;
+                    float worldBeamDeg = (FacingSign >= 0f) ? localBeamDeg : (180f - localBeamDeg);
+                    _lastBreathAimRad = worldBeamDeg * (float)(Math.PI / 180.0);
                     _lastBreathReach = Math.Max(120f * vfxScale, Math.Min(340f * vfxScale, (float)Math.Sqrt(d2)));
                 }
             }
@@ -1192,19 +1237,19 @@ namespace DesktopDragon3D
                 : (isRoaringFire && sprites.HeadRoar != null ? sprites.HeadRoar : sprites.HeadAwake);
 
             float roarTremor = isRoaringFire ? ((float)Math.Sin(_animTime * 48.0) * 1.4f * FacingSign) : 0.0f;
-            float drawHeadDeg = Jang[0] + roarTremor;
+            float drawHeadDeg = GetVisualHeadAngleDeg() + roarTremor;
             float headRad = drawHeadDeg * (float)(Math.PI / 180.0);
             float headW = headBmp.Width * 0.415f * scale;
             float headH = headBmp.Height * 0.415f * scale;
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
             float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            // Note: head_tier (420x423) has +20px bottom jaw-pad compared to old 403px height, so shift slightly down (-perpUp * 4f) to keep neck socket 100% locked!
+            // Invariant neck-socket projection: pins neck socket pixel (162, 232) to (Jx[0], Jy[0]) at EVERY head lift angle!
             float headCx = (Jx[0] - winX) + (float)Math.Cos(headRad) * (20f * scale) + perpUpX * (8.5f * scale);
             float headCy = (Jy[0] - winY) + (float)Math.Sin(headRad) * (20f * scale) + perpUpY * (8.5f * scale);
 
             DrawCenteredSpriteHq(g, headBmp, headCx, headCy, drawHeadDeg, headW, headH * FacingSign);
 
-            // 11. 3D Crown / Helmet
+            // 11. 3D Crown / Helmet (tilts seamlessly upward with the roaring head!)
             if (gear.HatCode >= 1 && gear.HatCode <= 4 && _assets.Hats[gear.HatCode] != null)
             {
                 Bitmap hatBmp = _assets.Hats[gear.HatCode];
@@ -1212,7 +1257,7 @@ namespace DesktopDragon3D
                 Bitmap hatPre = _scaleCache.Get(hatBmp, hPx, hPx);
                 float hatX = headCx + (float)Math.Cos(headRad) * (6f * scale) + perpUpX * (33f * scale);
                 float hatY = headCy + (float)Math.Sin(headRad) * (6f * scale) + perpUpY * (33f * scale);
-                float hatRot = (FacingSign >= 0f) ? Jang[0] : (Jang[0] - 180f);
+                float hatRot = (FacingSign >= 0f) ? drawHeadDeg : (drawHeadDeg - 180f);
                 GraphicsState hst = g.Save();
                 g.TranslateTransform(hatX, hatY);
                 g.RotateTransform(hatRot);
@@ -1232,8 +1277,9 @@ namespace DesktopDragon3D
             // 14. Floating Dragon Pearl below the lower jaw (never blocking the snout!) & Front Orbiting Pearls
             if (realm.RealmIndex >= 3 && SleepBlend < 0.6f)
             {
-                float px = (Jx[0] - winX) + (float)Math.Cos(headRad) * (66f * scale) - perpUpX * (44f * scale);
-                float py = (Jy[0] - winY) + (float)Math.Sin(headRad) * (66f * scale) - perpUpY * (44f * scale)
+                float pearlDrop = (44f + _roarLiftBlend * 14f) * scale;
+                float px = (Jx[0] - winX) + (float)Math.Cos(headRad) * (66f * scale) - perpUpX * pearlDrop;
+                float py = (Jy[0] - winY) + (float)Math.Sin(headRad) * (66f * scale) - perpUpY * pearlDrop
                          + (float)Math.Sin(_animTime * 4.2) * 4f * scale;
                 DrawGlowing3DPearl(g, px, py, 8.5f * scale, realm.GlowColor, realm.PrimaryColor);
             }
@@ -1469,7 +1515,7 @@ namespace DesktopDragon3D
         {
             GraphicsState st = g.Save();
             g.TranslateTransform(hx - FacingSign * 14f * scale, hy - 8f * scale);
-            g.RotateTransform(Jang[0] * 0.3f);
+            g.RotateTransform(GetVisualHeadAngleDeg() * 0.3f);
             g.ScaleTransform(0.46f, 1.0f);
             float r = (55f + (sunGod ? 14f : 0f)) * scale;
             float rot = (float)(_animTime * 60.0);
@@ -2182,38 +2228,35 @@ namespace DesktopDragon3D
 
             if (_manualFlameDragging)
             {
-                // MANUAL 3D FLAMETHROWER MODE: Wake dragon & hover at optimal range behind cursor while aiming jaws straight at cursor!
+                // MANUAL 3D FLAMETHROWER MODE: Hover proudly to the side & slightly BELOW cursor so dragon ALWAYS lifts its head UPWARD to roar!
                 _hasOffScreenTarget = false;
                 _isPerchedOnNest = false;
                 _offScreenVisibility = 1.0f;
                 _renderer.SleepBlend = 0f;
 
                 float aimDx = cur.X - _headX;
-                float aimDy = cur.Y - _headY;
-                float aimDist = (float)Math.Sqrt(aimDx * aimDx + aimDy * aimDy);
+                if (aimDx > 28f) _renderer.FacingSign = 1.0f;
+                else if (aimDx < -28f) _renderer.FacingSign = -1.0f;
 
-                if (aimDx > 16f) _renderer.FacingSign = 1.0f;
-                else if (aimDx < -16f) _renderer.FacingSign = -1.0f;
-
-                // Keep dragon hovering at comfortable breath range (~185px) behind your drag cursor so you can aim smoothly in 360 deg!
                 float vfxSc = Math.Max(0.62f, scale);
-                float idealRange = 185f * vfxSc;
-                if (aimDist > idealRange)
+                Screen activeScr = Screen.FromPoint(new Point(cur.X, cur.Y));
+                Rectangle wb = activeScr.WorkingArea;
+
+                float sideDist = 162f * vfxSc;
+                targetX = cur.X - _renderer.FacingSign * sideDist;
+                if (targetX < wb.Left + 55f)
                 {
-                    float inv = 1.0f / Math.Max(1f, aimDist);
-                    targetX = cur.X - aimDx * inv * idealRange;
-                    targetY = cur.Y - aimDy * inv * idealRange;
+                    _renderer.FacingSign = -1.0f;
+                    targetX = cur.X + sideDist;
                 }
-                else if (aimDist < 60f * vfxSc)
+                else if (targetX > wb.Right - 55f)
                 {
-                    targetX = cur.X - _renderer.FacingSign * (90f * vfxSc);
-                    targetY = cur.Y - 12f * scale;
+                    _renderer.FacingSign = 1.0f;
+                    targetX = cur.X - sideDist;
                 }
-                else
-                {
-                    targetX = _headX;
-                    targetY = _headY + (float)Math.Sin(_animTime * 4.5) * 3f;
-                }
+
+                // Hover +34px lower than cursor Y so the dragon naturally rears its neck & head UPWARD toward your target!
+                targetY = Math.Min(wb.Bottom - 45f, cur.Y + 34f * vfxSc) + (float)Math.Sin(_animTime * 4.2) * 3f;
             }
             else if (isIdleOrRest && _state.NestHidden)
             {
@@ -2318,9 +2361,20 @@ namespace DesktopDragon3D
             float neutralAngle = (_renderer.FacingSign >= 0f) ? 0f : 180f;
             if (_manualFlameDragging)
             {
-                // Aim 3D Dragon Head directly toward the dragged cursor!
-                float aimAng = (float)(Math.Atan2(cur.Y - _headY, cur.X - _headX) * 180.0 / Math.PI);
-                _headAng = LerpAngleDeg(_headAng, aimAng, Math.Min(1f, dt * 18f));
+                // Aim 3D Dragon Head proudly toward cursor while preventing any downward head-droop!
+                float fwdDx = Math.Max(28f, (cur.X - _headX) * _renderer.FacingSign);
+                float rawDy = cur.Y - _headY;
+                float localPitchDeg = (float)(Math.Atan2(rawDy, fwdDx) * 180.0 / Math.PI);
+                if (localPitchDeg < -62f) localPitchDeg = -62f;
+                if (localPitchDeg > 5f) localPitchDeg = 5f;
+                float heroAimAng = (_renderer.FacingSign >= 0f) ? localPitchDeg : (180f - localPitchDeg);
+                _headAng = LerpAngleDeg(_headAng, heroAimAng, Math.Min(1f, dt * 18f));
+            }
+            else if (_renderer.RoarLiftBlend > 0.15f && _renderer.SleepBlend < 0.3f)
+            {
+                // Auto-roar bursts (combo, level-up, shop equip): rear head proudly UPWARD (-14 deg skyward)!
+                float autoRoarAng = (_renderer.FacingSign >= 0f) ? -14f : 194f;
+                _headAng = LerpAngleDeg(_headAng, autoRoarAng, Math.Min(1f, dt * 14f));
             }
             else
             {
@@ -2328,7 +2382,7 @@ namespace DesktopDragon3D
                 if (flightWeight > 0.05f)
                 {
                     float velAngle = (float)(Math.Atan2(_velY, _velX) * 180.0 / Math.PI);
-                    _headAng = LerpAngleDeg(neutralAngle, velAngle, flightWeight * 0.78f);
+                    _headAng = LerpAngleDeg(neutralAngle, velAngle, flightWeight * 0.72f);
                 }
                 else
                 {
@@ -2659,14 +2713,14 @@ namespace DesktopDragon3D
                             gear.ClawCode = (k == 3) ? 4 : 0;
 
                             float testScale = (k == 0) ? 0.38f : 0.74f; // k==0 tests mini 50% dragon moving diagonally fast!
-                            r.ResetPose(cx + 60f, cy + 20f);
+                            r.ResetPose(cx + 40f, cy + 42f);
                             for (int step = 0; step < 26; step++)
                             {
                                 float moveX = (k == 0) ? (step * 5.5f) : 0f;
-                                float moveY = (k == 0) ? (-step * 3.0f) : ((float)Math.Sin(step * 0.25) * 12f);
-                                float hx = cx + 100f + moveX;
-                                float hy = cy + moveY;
-                                float ang = (k == 0) ? -25f : 3f;
+                                float moveY = (k == 0) ? (-step * 3.0f) : ((float)Math.Sin(step * 0.22) * 8f);
+                                float hx = cx + 95f + moveX;
+                                float hy = cy + 12f + moveY;
+                                float ang = (k == 0) ? -22f : -10f;
                                 PointF target = new PointF(hx + (float)Math.Cos(ang * Math.PI / 180.0) * 240f, hy + (float)Math.Sin(ang * Math.PI / 180.0) * 240f);
                                 r.StepPreviewPose(0.022f, hx, hy, ang, testScale, 32, 0, false, new PointF(cx, cy));
                                 if (step >= 6)
