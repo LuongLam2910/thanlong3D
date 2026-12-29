@@ -86,6 +86,10 @@ namespace DesktopDragon3D
         private int _vfxW, _vfxH;
         private float _breathStreamAccum = 0.0f;
         private float _muzzleFlashHeat = 0.0f;
+        private float _lastBreathAimRad = 0.0f;
+        private float _lastBreathReach = 180.0f;
+        private float _prevMouthX = float.NaN;
+        private float _prevMouthY = float.NaN;
 
         // Reusable mesh station arrays (Tail = 0 -> Neck = MeshStations - 1)
         private readonly float[] _arcLen = new float[MaxSpineJoints];
@@ -393,7 +397,11 @@ namespace DesktopDragon3D
 
         private void StepParticles(float dt, RealmInfo realm, float scale, float speed, int jointCount)
         {
-            if (_muzzleFlashHeat > 0f) _muzzleFlashHeat = Math.Max(0f, _muzzleFlashHeat - dt * 4.5f);
+            if (_muzzleFlashHeat > 0f)
+            {
+                _muzzleFlashHeat = Math.Max(0f, _muzzleFlashHeat - dt * 3.8f);
+                if (_muzzleFlashHeat <= 0.01f) { _prevMouthX = float.NaN; _prevMouthY = float.NaN; }
+            }
 
             if (SleepBlend < 0.5f)
             {
@@ -449,12 +457,17 @@ namespace DesktopDragon3D
         public void StreamContinuous3DBreath(float dt, int bCode, float scale, float baseVx, float baseVy, PointF? aimTarget)
         {
             _muzzleFlashHeat = 1.0f;
-            float rate = (bCode == 0) ? 42f : 78f;
+            float rate = (bCode == 0) ? 75f : 115f;
             _breathStreamAccum += dt * rate;
             int toSpawn = (int)_breathStreamAccum;
-            if (toSpawn <= 0) return;
+            if (toSpawn <= 0)
+            {
+                // Still update live aim ray for the jaw-locked core flame cone every single frame!
+                UpdateLiveBreathAim(scale, aimTarget);
+                return;
+            }
             _breathStreamAccum -= toSpawn;
-            if (toSpawn > 7) toSpawn = 7;
+            if (toSpawn > 10) toSpawn = 10;
 
             SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, toSpawn, aimTarget, true);
         }
@@ -465,106 +478,134 @@ namespace DesktopDragon3D
             SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, count, null, false);
         }
 
-        private void SpawnVolumetricBreathInternal(int bCode, float scale, float baseVx, float baseVy, int count, PointF? aimTarget, bool isContinuousStream)
+        private void GetOpenJawsMouthWorldPos(float scale, out float mx, out float my)
         {
-            if (Particles.Count > 260) return;
-
             float headRad = Jang[0] * (float)(Math.PI / 180.0);
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
             float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            // Exact open-jaws throat coordinates between upper and lower fangs on our 420px HD sculpted Dragon Head!
-            float mx = Jx[0] + (float)Math.Cos(headRad) * (76f * scale) - perpUpX * (24f * scale);
-            float my = Jy[0] + (float)Math.Sin(headRad) * (76f * scale) - perpUpY * (24f * scale);
+            // Exact center of the wide-open roaring mouth cavity on HeadRoar (420x423 HD)!
+            mx = Jx[0] + (float)Math.Cos(headRad) * (76f * scale) - perpUpX * (27f * scale);
+            my = Jy[0] + (float)Math.Sin(headRad) * (76f * scale) - perpUpY * (27f * scale);
+        }
 
-            float aimRad = headRad;
-            float targetDist = 240f * scale;
+        private void UpdateLiveBreathAim(float scale, PointF? aimTarget)
+        {
+            float mx, my;
+            GetOpenJawsMouthWorldPos(scale, out mx, out my);
+            float vfxScale = Math.Max(0.62f, scale);
+            _lastBreathAimRad = Jang[0] * (float)(Math.PI / 180.0);
+            _lastBreathReach = 190f * vfxScale;
+
             if (aimTarget.HasValue)
             {
                 float adx = aimTarget.Value.X - mx;
                 float ady = aimTarget.Value.Y - my;
-                if (adx * adx + ady * ady > 25f)
+                float d2 = adx * adx + ady * ady;
+                if (d2 > 25f)
                 {
-                    aimRad = (float)Math.Atan2(ady, adx);
-                    targetDist = Math.Max(95f * scale, Math.Min(460f * scale, (float)Math.Sqrt(adx * adx + ady * ady)));
+                    _lastBreathAimRad = (float)Math.Atan2(ady, adx);
+                    _lastBreathReach = Math.Max(120f * vfxScale, Math.Min(340f * vfxScale, (float)Math.Sqrt(d2)));
                 }
             }
+        }
+
+        private void SpawnVolumetricBreathInternal(int bCode, float scale, float baseVx, float baseVy, int count, PointF? aimTarget, bool isContinuousStream)
+        {
+            if (Particles.Count > 320) return;
+
+            // Enforce generous minimum visual breath scale so even a 50% mini baby dragon shoots a thick, lush, unbroken 3D flame torrent!
+            float vfxScale = Math.Max(0.62f, scale);
+
+            float mx, my;
+            GetOpenJawsMouthWorldPos(scale, out mx, out my);
+            UpdateLiveBreathAim(scale, aimTarget);
+
+            float aimRad = _lastBreathAimRad;
+            float targetDist = _lastBreathReach;
+
+            if (float.IsNaN(_prevMouthX)) { _prevMouthX = mx; _prevMouthY = my; }
 
             float jetSpeedBase = isContinuousStream
-                ? Math.Max(270f * scale, Math.Min(680f, targetDist * 1.85f))
-                : (230f + 90f * scale);
+                ? Math.Max(220f * vfxScale, Math.Min(520f, targetDist * 1.55f))
+                : (210f + 85f * vfxScale);
 
             for (int i = 0; i < count; i++)
             {
-                double cone = (bCode == 4) ? 0.20 : ((bCode == 5) ? 0.24 : 0.30);
+                // Sub-step spawn point smoothly between previous frame mouth & current frame mouth so fast mouse drags NEVER leave gaps!
+                float subT = (i + 1f) / (float)count;
+                float spawnX = _prevMouthX + (mx - _prevMouthX) * subT;
+                float spawnY = _prevMouthY + (my - _prevMouthY) * subT;
+
+                double cone = (bCode == 4) ? 0.16 : ((bCode == 5) ? 0.20 : 0.24);
                 double ang = aimRad + (_rng.NextDouble() - 0.5) * cone;
-                float spd = jetSpeedBase * (0.78f + (float)_rng.NextDouble() * 0.48f);
+                float spd = jetSpeedBase * (0.65f + (float)_rng.NextDouble() * 0.55f);
 
                 Particle3D p = new Particle3D();
-                // Stagger spawn slightly along first 14px of jet to eliminate frame stepping at high speed!
-                float jitterFwd = (float)_rng.NextDouble() * 14f * scale;
-                p.X = mx + (float)Math.Cos(ang) * jitterFwd;
-                p.Y = my + (float)Math.Sin(ang) * jitterFwd;
-                p.VX = (float)Math.Cos(ang) * spd + baseVx * 0.20f;
-                p.VY = (float)Math.Sin(ang) * spd + baseVy * 0.20f;
+                float jitterFwd = (float)_rng.NextDouble() * 24f * vfxScale;
+                p.X = spawnX + (float)Math.Cos(ang) * jitterFwd;
+                p.Y = spawnY + (float)Math.Sin(ang) * jitterFwd;
+                // Couple 72% of dragon flight velocity so the flame plume moves cohesively with the flying dragon!
+                p.VX = (float)Math.Cos(ang) * spd + baseVx * 0.72f;
+                p.VY = (float)Math.Sin(ang) * spd + baseVy * 0.72f;
                 p.IsBreath = true;
                 p.AngleRad = (float)ang;
-                p.SpinRadPerSec = ((float)_rng.NextDouble() - 0.5f) * 2.4f;
+                p.SpinRadPerSec = ((float)_rng.NextDouble() - 0.5f) * 2.2f;
 
                 switch (bCode)
                 {
-                    case 0: // Đốm Lửa Sơ Khai (Crisp Golden-Amber 3D Flame Tongues)
+                    case 0: // Đốm Lửa Sơ Khai
                         p.VfxSpriteIdx = 2;
-                        p.MaxLife = 0.36f + (float)_rng.NextDouble() * 0.20f;
-                        p.Size = (22f + (float)_rng.NextDouble() * 14f) * scale;
-                        p.Stretch = 1.45f;
+                        p.MaxLife = 0.38f + (float)_rng.NextDouble() * 0.20f;
+                        p.Size = (26f + (float)_rng.NextDouble() * 14f) * vfxScale;
+                        p.Stretch = 1.65f;
                         p.MainColor = Color.FromArgb(255, 145, 45);
                         p.SubColor = Color.FromArgb(255, 240, 170);
                         break;
 
-                    case 1: // Tam Muội Chân Hỏa (Roaring Volumetric Crimson-Gold Inferno!)
+                    case 1: // Tam Muội Chân Hỏa
                         p.VfxSpriteIdx = (_rng.Next(0, 2) == 0) ? 0 : 1;
-                        p.MaxLife = 0.48f + (float)_rng.NextDouble() * 0.26f;
-                        p.Size = (32f + (float)_rng.NextDouble() * 20f) * scale;
-                        p.Stretch = 1.65f;
+                        p.MaxLife = 0.46f + (float)_rng.NextDouble() * 0.24f;
+                        p.Size = (36f + (float)_rng.NextDouble() * 20f) * vfxScale;
+                        p.Stretch = 1.75f;
                         p.MainColor = Color.FromArgb(255, 78, 18);
                         p.SubColor = Color.FromArgb(255, 242, 165);
                         break;
 
-                    case 2: // Hàn Băng Tuyệt Đỉnh (Swirling Frost Blizzard + Spinning 3D Multifaceted Ice Spears!)
-                        bool isCrystal = (_rng.NextDouble() < 0.36);
+                    case 2: // Hàn Băng Tuyệt Đỉnh
+                        bool isCrystal = (_rng.NextDouble() < 0.34);
                         p.VfxSpriteIdx = isCrystal ? 4 : 3;
                         p.IsIceShard = isCrystal;
-                        p.MaxLife = isCrystal ? (0.52f + (float)_rng.NextDouble() * 0.25f) : (0.46f + (float)_rng.NextDouble() * 0.24f);
-                        p.Size = (isCrystal ? (18f + (float)_rng.NextDouble() * 14f) : (30f + (float)_rng.NextDouble() * 18f)) * scale;
-                        p.Stretch = isCrystal ? 1.55f : 1.50f;
-                        p.SpinRadPerSec = isCrystal ? (((float)_rng.NextDouble() - 0.5f) * 7.5f) : p.SpinRadPerSec;
+                        p.MaxLife = isCrystal ? (0.50f + (float)_rng.NextDouble() * 0.22f) : (0.46f + (float)_rng.NextDouble() * 0.22f);
+                        p.Size = (isCrystal ? (20f + (float)_rng.NextDouble() * 14f) : (34f + (float)_rng.NextDouble() * 18f)) * vfxScale;
+                        p.Stretch = 1.65f;
+                        p.SpinRadPerSec = isCrystal ? (((float)_rng.NextDouble() - 0.5f) * 7.0f) : p.SpinRadPerSec;
                         p.MainColor = Color.FromArgb(70, 215, 255);
                         p.SubColor = Color.FromArgb(235, 252, 255);
                         break;
 
-                    case 3: // Thanh Liên Địa Tâm Hỏa (Sacred Emerald-Jade 3D Alchemical Fire!)
+                    case 3: // Thanh Liên Địa Tâm Hỏa
                         p.VfxSpriteIdx = 5;
-                        p.MaxLife = 0.48f + (float)_rng.NextDouble() * 0.26f;
-                        p.Size = (31f + (float)_rng.NextDouble() * 19f) * scale;
-                        p.Stretch = 1.62f;
+                        p.MaxLife = 0.46f + (float)_rng.NextDouble() * 0.24f;
+                        p.Size = (35f + (float)_rng.NextDouble() * 19f) * vfxScale;
+                        p.Stretch = 1.72f;
                         p.MainColor = Color.FromArgb(30, 235, 165);
                         p.SubColor = Color.FromArgb(205, 255, 235);
                         break;
 
-                    case 4: // Tử Lôi Thần Điện (Volumetric Violet-Cyan Plasma Plumes + Multi-Branch Fractal Lightning!)
+                    case 4: // Tử Lôi Thần Điện
                         p.VfxSpriteIdx = 6;
-                        p.MaxLife = 0.38f + (float)_rng.NextDouble() * 0.20f;
-                        p.Size = (28f + (float)_rng.NextDouble() * 16f) * scale;
-                        p.Stretch = 1.75f;
+                        p.MaxLife = 0.38f + (float)_rng.NextDouble() * 0.18f;
+                        p.Size = (32f + (float)_rng.NextDouble() * 16f) * vfxScale;
+                        p.Stretch = 1.85f;
                         p.MainColor = Color.FromArgb(185, 78, 255);
                         p.SubColor = Color.FromArgb(145, 245, 255);
                         break;
 
-                    default: // Tinh Hà Hủy Diệt (Supernova Prismatic Starfire Torrent!)
+                    default: // Tinh Hà Hủy Diệt
                         p.VfxSpriteIdx = 7;
-                        p.MaxLife = 0.50f + (float)_rng.NextDouble() * 0.26f;
-                        p.Size = (34f + (float)_rng.NextDouble() * 22f) * scale;
-                        p.Stretch = 1.80f;
+                        p.MaxLife = 0.48f + (float)_rng.NextDouble() * 0.24f;
+                        p.Size = (38f + (float)_rng.NextDouble() * 22f) * vfxScale;
+                        p.Stretch = 1.88f;
                         int hueStep = (i * 55 + (int)(_animTime * 260)) % 360;
                         p.MainColor = ColorFromHsv(hueStep, 0.85f, 1.0f);
                         p.SubColor = Color.FromArgb(255, 255, 240);
@@ -574,42 +615,43 @@ namespace DesktopDragon3D
                 p.Life = p.MaxLife;
                 Particles.Add(p);
 
-                // Companion scorching cinder sparks / frost snowflakes spiraling around the main 3D jet!
-                if (_rng.NextDouble() < 0.55 && Particles.Count < 265)
+                if (_rng.NextDouble() < 0.45 && Particles.Count < 325)
                 {
                     Particle3D sp = new Particle3D();
-                    double sang = aimRad + (_rng.NextDouble() - 0.5) * 0.58;
-                    float sspd = spd * (0.85f + (float)_rng.NextDouble() * 0.55f);
-                    sp.X = mx;
-                    sp.Y = my;
-                    sp.VX = (float)Math.Cos(sang) * sspd;
-                    sp.VY = (float)Math.Sin(sang) * sspd;
+                    double sang = aimRad + (_rng.NextDouble() - 0.5) * 0.48;
+                    float sspd = spd * (0.85f + (float)_rng.NextDouble() * 0.45f);
+                    sp.X = spawnX;
+                    sp.Y = spawnY;
+                    sp.VX = (float)Math.Cos(sang) * sspd + baseVx * 0.65f;
+                    sp.VY = (float)Math.Sin(sang) * sspd + baseVy * 0.65f;
                     sp.IsBreath = true;
                     sp.IsEmberSpark = true;
-                    sp.MaxLife = 0.35f + (float)_rng.NextDouble() * 0.30f;
+                    sp.MaxLife = 0.34f + (float)_rng.NextDouble() * 0.26f;
                     sp.Life = sp.MaxLife;
-                    sp.Size = (2.2f + (float)_rng.NextDouble() * 2.6f) * scale;
+                    sp.Size = (2.2f + (float)_rng.NextDouble() * 2.4f) * vfxScale;
                     sp.MainColor = p.MainColor;
                     sp.SubColor = p.SubColor;
                     Particles.Add(sp);
                 }
             }
 
-            // Fractal Branching HDR Lightning Arcs for Tử Lôi Thần Điện (4) & Tinh Hà Hủy Diệt (5)!
-            if ((bCode == 4 || bCode == 5) && _rng.NextDouble() < (bCode == 4 ? 0.85 : 0.45) && Particles.Count < 265)
+            _prevMouthX = mx;
+            _prevMouthY = my;
+
+            if ((bCode == 4 || bCode == 5) && _rng.NextDouble() < (bCode == 4 ? 0.88 : 0.48) && Particles.Count < 325)
             {
-                Particle3D bolt = BuildFractalLightningParticle(mx, my, aimRad, targetDist, scale, bCode == 5);
+                Particle3D bolt = BuildFractalLightningParticle(mx, my, aimRad, targetDist, vfxScale, bCode == 5);
                 Particles.Add(bolt);
             }
 
-            if (bCode == 5 && (!isContinuousStream || _rng.NextDouble() < 0.18))
+            if (bCode == 5 && (!isContinuousStream || _rng.NextDouble() < 0.16))
             {
                 Particle3D sw = new Particle3D();
                 sw.X = mx;
                 sw.Y = my;
                 sw.MaxLife = 0.42f;
                 sw.Life = 0.42f;
-                sw.Size = 10f * scale;
+                sw.Size = 10f * vfxScale;
                 sw.IsShockwave = true;
                 sw.MainColor = Color.FromArgb(255, 225, 110);
                 Particles.Add(sw);
@@ -1143,17 +1185,24 @@ namespace DesktopDragon3D
             // 9. Back Whisker
             DrawEquippedWhisker(g, _w1x, _w1y, winX, winY, realm, scale, gear.WhiskerCode, 0.72f);
 
-            // 10. HD 3D Sculpted Dragon Head (420px master -> scaled 0.415f*scale via HighQualityBicubic cache!)
-            Bitmap headBmp = eyesClosed ? sprites.HeadSleep : sprites.HeadAwake;
-            float headRad = Jang[0] * (float)(Math.PI / 180.0);
+            // 10. HD 3D Sculpted Dragon Head (3 States: Sleeping Closed-Eyes+Mouth | Calm Closed Mouth | Wide-Open Roaring Fire-Breathing Jaw!)
+            bool isRoaringFire = !eyesClosed && (_muzzleFlashHeat > 0.14f);
+            Bitmap headBmp = eyesClosed
+                ? sprites.HeadSleep
+                : (isRoaringFire && sprites.HeadRoar != null ? sprites.HeadRoar : sprites.HeadAwake);
+
+            float roarTremor = isRoaringFire ? ((float)Math.Sin(_animTime * 48.0) * 1.4f * FacingSign) : 0.0f;
+            float drawHeadDeg = Jang[0] + roarTremor;
+            float headRad = drawHeadDeg * (float)(Math.PI / 180.0);
             float headW = headBmp.Width * 0.415f * scale;
             float headH = headBmp.Height * 0.415f * scale;
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
             float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            float headCx = (Jx[0] - winX) + (float)Math.Cos(headRad) * (20f * scale) + perpUpX * (12f * scale);
-            float headCy = (Jy[0] - winY) + (float)Math.Sin(headRad) * (20f * scale) + perpUpY * (12f * scale);
+            // Note: head_tier (420x423) has +20px bottom jaw-pad compared to old 403px height, so shift slightly down (-perpUp * 4f) to keep neck socket 100% locked!
+            float headCx = (Jx[0] - winX) + (float)Math.Cos(headRad) * (20f * scale) + perpUpX * (8.5f * scale);
+            float headCy = (Jy[0] - winY) + (float)Math.Sin(headRad) * (20f * scale) + perpUpY * (8.5f * scale);
 
-            DrawCenteredSpriteHq(g, headBmp, headCx, headCy, Jang[0], headW, headH * FacingSign);
+            DrawCenteredSpriteHq(g, headBmp, headCx, headCy, drawHeadDeg, headW, headH * FacingSign);
 
             // 11. 3D Crown / Helmet
             if (gear.HatCode >= 1 && gear.HatCode <= 4 && _assets.Hats[gear.HatCode] != null)
@@ -1480,98 +1529,126 @@ namespace DesktopDragon3D
             _vfxPixels = new int[w * h];
         }
 
+        private int GetPrimaryBreathSpriteIdx(int bCode, int variant)
+        {
+            switch (bCode)
+            {
+                case 0: return 2;
+                case 1: return (variant % 2 == 0) ? 0 : 1;
+                case 2: return 3;
+                case 3: return 5;
+                case 4: return 6;
+                default: return 7;
+            }
+        }
+
         private void RenderHdrVolumetricBreathAndParticles(Graphics g, int winX, int winY, int clipW, int clipH, int activeBreathCode, float scale)
         {
-            // Pass A: Fast HDR Additive-Screen 3D Volumetric Fluid Flame / Frost / Crystal / Plasma Sprites!
-            bool hasVolumetric = false;
-            for (int i = 0; i < Particles.Count; i++)
+            bool hasActiveBeam = (_muzzleFlashHeat > 0.08f && SleepBlend < 0.3f);
+            bool hasVolumetric = hasActiveBeam;
+            if (!hasVolumetric)
             {
-                if (Particles[i].VfxSpriteIdx >= 0) { hasVolumetric = true; break; }
+                for (int i = 0; i < Particles.Count; i++)
+                {
+                    if (Particles[i].VfxSpriteIdx >= 0) { hasVolumetric = true; break; }
+                }
             }
 
             if (hasVolumetric)
             {
                 EnsureVfxLayerSize(clipW, clipH);
-                int bMinX = clipW, bMaxX = 0, bMinY = clipH, bMaxY = 0;
+                // CRITICAL FIX: Always clear 100% of _vfxPixels every frame so ZERO stale pixels or diagonal ghost artifacts can ever remain!
+                Array.Clear(_vfxPixels, 0, _vfxPixels.Length);
 
-                // First compute tight active pixel rect to clear
+                float vfxScale = Math.Max(0.62f, scale);
+
+                // 1. CONTINUOUS JAW-LOCKED CORE 3D FLAME JET CONE (100% attached to wide-open roaring mouth even during fast 2,500 px/s mouse drags!)
+                if (hasActiveBeam)
+                {
+                    float mxWorld, myWorld;
+                    GetOpenJawsMouthWorldPos(scale, out mxWorld, out myWorld);
+                    float mx = mxWorld - winX;
+                    float my = myWorld - winY;
+
+                    float aimRad = _lastBreathAimRad;
+                    float cosA = (float)Math.Cos(aimRad);
+                    float sinA = (float)Math.Sin(aimRad);
+                    float coreLen = Math.Min(_lastBreathReach * 0.92f, 195f * vfxScale);
+
+                    int coreTongues = 6;
+                    for (int k = 0; k < coreTongues; k++)
+                    {
+                        // Conveyor-belt scrolling phase (0 -> 1) shooting continuously out of the wide-open roaring throat!
+                        float scroll = (float)((_animTime * 5.8 + (double)k / coreTongues) % 1.0);
+                        float dist = (14f * vfxScale) + scroll * coreLen;
+                        float waveLat = (float)Math.Sin(_animTime * 22.0 + k * 2.1) * (4.5f * scroll * vfxScale);
+
+                        float tx = mx + cosA * dist - sinA * waveLat;
+                        float ty = my + sinA * dist + cosA * waveLat;
+
+                        float coneH = (22f + scroll * 38f) * vfxScale;
+                        float coneW = coneH * (1.75f + scroll * 0.35f);
+                        float env = (float)Math.Sin(Math.Pow(scroll, 0.65) * Math.PI);
+                        int intensity = (int)(245f * env * _muzzleFlashHeat);
+                        if (intensity > 5)
+                        {
+                            int spIdx = GetPrimaryBreathSpriteIdx(activeBreathCode, k);
+                            PremulTextureBuffer cbuf = _breathVfxBufs[spIdx];
+                            if (cbuf != null)
+                            {
+                                BlitAdditiveRotatedSprite(cbuf, tx, ty, coneW, coneH, aimRad + waveLat * 0.012f, intensity, clipW, clipH);
+                            }
+                        }
+                    }
+                }
+
+                // 2. Free-Billowing Turbulent 3D Volumetric Flame Tongues & Spinning 3D Ice Spears!
                 for (int i = 0; i < Particles.Count; i++)
                 {
                     Particle3D p = Particles[i];
-                    if (p.VfxSpriteIdx < 0) continue;
-                    float cx = p.X - winX;
-                    float cy = p.Y - winY;
-                    float rad = p.Size * p.Stretch + 4f;
-                    int x0 = (int)(cx - rad), x1 = (int)(cx + rad);
-                    int y0 = (int)(cy - rad), y1 = (int)(cy + rad);
-                    if (x0 < bMinX) bMinX = x0;
-                    if (x1 > bMaxX) bMaxX = x1;
-                    if (y0 < bMinY) bMinY = y0;
-                    if (y1 > bMaxY) bMaxY = y1;
+                    if (p.VfxSpriteIdx < 0 || p.VfxSpriteIdx >= 8) continue;
+                    PremulTextureBuffer vbuf = _breathVfxBufs[p.VfxSpriteIdx];
+                    if (vbuf == null) continue;
+
+                    float t = Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife));
+                    float fade = (t > 0.84f) ? ((1.0f - t) / 0.16f * 0.65f + 0.35f) : (float)Math.Pow(t / 0.84f, 0.78);
+                    int intensity256 = Math.Max(0, Math.Min(265, (int)(fade * (p.IsIceShard ? 250f : 220f))));
+                    if (intensity256 <= 3) continue;
+
+                    BlitAdditiveRotatedSprite(
+                        vbuf,
+                        p.X - winX, p.Y - winY,
+                        p.Size * p.Stretch, p.Size,
+                        p.AngleRad, intensity256,
+                        clipW, clipH);
                 }
 
-                bMinX = Math.Max(0, bMinX);
-                bMinY = Math.Max(0, bMinY);
-                bMaxX = Math.Min(clipW - 1, bMaxX);
-                bMaxY = Math.Min(clipH - 1, bMaxY);
-
-                if (bMinX < bMaxX && bMinY < bMaxY)
+                BitmapData vbd = _vfxLayer.LockBits(
+                    new Rectangle(0, 0, clipW, clipH),
+                    ImageLockMode.WriteOnly,
+                    PixelFormat.Format32bppPArgb);
+                try
                 {
-                    int span = bMaxX - bMinX + 1;
-                    for (int row = bMinY; row <= bMaxY; row++)
-                    {
-                        Array.Clear(_vfxPixels, row * clipW + bMinX, span);
-                    }
-
-                    for (int i = 0; i < Particles.Count; i++)
-                    {
-                        Particle3D p = Particles[i];
-                        if (p.VfxSpriteIdx < 0 || p.VfxSpriteIdx >= 8) continue;
-                        PremulTextureBuffer vbuf = _breathVfxBufs[p.VfxSpriteIdx];
-                        if (vbuf == null) continue;
-
-                        float t = Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife));
-                        // Smooth ignition ramp (t: 1 -> 0.85) & smooth smoke/ember dissipation (t: 0.85 -> 0)
-                        float fade = (t > 0.84f) ? ((1.0f - t) / 0.16f * 0.65f + 0.35f) : (float)Math.Pow(t / 0.84f, 0.78);
-                        int intensity256 = Math.Max(0, Math.Min(280, (int)(fade * (p.IsIceShard ? 255f : 235f))));
-                        if (intensity256 <= 3) continue;
-
-                        BlitAdditiveRotatedSprite(
-                            vbuf,
-                            p.X - winX, p.Y - winY,
-                            p.Size * p.Stretch, p.Size,
-                            p.AngleRad, intensity256,
-                            clipW, clipH);
-                    }
-
-                    BitmapData vbd = _vfxLayer.LockBits(
-                        new Rectangle(0, 0, clipW, clipH),
-                        ImageLockMode.WriteOnly,
-                        PixelFormat.Format32bppPArgb);
-                    try
-                    {
-                        Marshal.Copy(_vfxPixels, 0, vbd.Scan0, _vfxPixels.Length);
-                    }
-                    finally
-                    {
-                        _vfxLayer.UnlockBits(vbd);
-                    }
-
-                    InterpolationMode prev = g.InterpolationMode;
-                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                    g.DrawImageUnscaled(_vfxLayer, 0, 0);
-                    g.InterpolationMode = prev;
+                    Marshal.Copy(_vfxPixels, 0, vbd.Scan0, _vfxPixels.Length);
                 }
+                finally
+                {
+                    _vfxLayer.UnlockBits(vbd);
+                }
+
+                InterpolationMode prev = g.InterpolationMode;
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.DrawImageUnscaled(_vfxLayer, 0, 0);
+                g.InterpolationMode = prev;
             }
 
-            // Pass B: Incandescent Jaw Muzzle Illumination Glow while breathing fire!
-            if (_muzzleFlashHeat > 0.04f && SleepBlend < 0.3f)
+            // Pass B: Incandescent Roaring Throat Illumination Glow right inside the wide-open jaws!
+            if (_muzzleFlashHeat > 0.05f && SleepBlend < 0.3f)
             {
-                float headRad = Jang[0] * (float)(Math.PI / 180.0);
-                float perpUpX = (float)Math.Sin(headRad) * FacingSign;
-                float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-                float mx = (Jx[0] - winX) + (float)Math.Cos(headRad) * (74f * scale) - perpUpX * (23f * scale);
-                float my = (Jy[0] - winY) + (float)Math.Sin(headRad) * (74f * scale) - perpUpY * (23f * scale);
+                float mxW, myW;
+                GetOpenJawsMouthWorldPos(scale, out mxW, out myW);
+                float mx = mxW - winX;
+                float my = myW - winY;
 
                 Color mCol;
                 switch (activeBreathCode)
@@ -1582,13 +1659,14 @@ namespace DesktopDragon3D
                     case 5: mCol = Color.FromArgb(255, 225, 120); break;
                     default: mCol = Color.FromArgb(255, 130, 30); break;
                 }
-                float mr = (24f + (float)Math.Sin(_animTime * 38.0) * 4f) * scale * _muzzleFlashHeat;
-                int ma = (int)(175 * _muzzleFlashHeat);
+                float vfxScale = Math.Max(0.62f, scale);
+                float mr = (22f + (float)Math.Sin(_animTime * 40.0) * 3.5f) * vfxScale * _muzzleFlashHeat;
+                int ma = (int)(185 * _muzzleFlashHeat);
                 using (SolidBrush bOuter = new SolidBrush(Color.FromArgb(ma / 2, mCol)))
-                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(Math.Min(255, ma + 45), 255, 252, 225)))
+                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(Math.Min(255, ma + 50), 255, 252, 225)))
                 {
                     g.FillEllipse(bOuter, mx - mr, my - mr, mr * 2f, mr * 2f);
-                    float cr = mr * 0.36f;
+                    float cr = mr * 0.38f;
                     g.FillEllipse(bCore, mx - cr, my - cr, cr * 2f, cr * 2f);
                 }
             }
@@ -2117,24 +2195,24 @@ namespace DesktopDragon3D
                 if (aimDx > 16f) _renderer.FacingSign = 1.0f;
                 else if (aimDx < -16f) _renderer.FacingSign = -1.0f;
 
-                // Keep dragon hovering at comfortable breath range (~175px * scale) behind your drag cursor!
-                float idealRange = 175f * scale;
+                // Keep dragon hovering at comfortable breath range (~185px) behind your drag cursor so you can aim smoothly in 360 deg!
+                float vfxSc = Math.Max(0.62f, scale);
+                float idealRange = 185f * vfxSc;
                 if (aimDist > idealRange)
                 {
                     float inv = 1.0f / Math.Max(1f, aimDist);
                     targetX = cur.X - aimDx * inv * idealRange;
                     targetY = cur.Y - aimDy * inv * idealRange;
                 }
-                else if (aimDist < 65f * scale)
+                else if (aimDist < 60f * vfxSc)
                 {
-                    targetX = cur.X - _renderer.FacingSign * (95f * scale);
+                    targetX = cur.X - _renderer.FacingSign * (90f * vfxSc);
                     targetY = cur.Y - 12f * scale;
                 }
                 else
                 {
-                    // Steady aerial turret hover while sweeping cursor around!
                     targetX = _headX;
-                    targetY = _headY + (float)Math.Sin(_animTime * 4.5) * 4f;
+                    targetY = _headY + (float)Math.Sin(_animTime * 4.5) * 3f;
                 }
             }
             else if (isIdleOrRest && _state.NestHidden)
@@ -2226,7 +2304,7 @@ namespace DesktopDragon3D
                 _velY += ny * slither * dt * 3.0f;
             }
 
-            float maxSpd = 2600f * speedMult;
+            float maxSpd = _manualFlameDragging ? (1150f * speedMult) : (2600f * speedMult);
             if (speed > maxSpd)
             {
                 _velX *= maxSpd / speed;
@@ -2580,19 +2658,23 @@ namespace DesktopDragon3D
                             gear.ArmorCode = (k == 5) ? 2 : 0;
                             gear.ClawCode = (k == 3) ? 4 : 0;
 
-                            r.ResetPose(cx + 120f, cy);
-                            PointF target = new PointF(cx + 395f, cy + 12f);
+                            float testScale = (k == 0) ? 0.38f : 0.74f; // k==0 tests mini 50% dragon moving diagonally fast!
+                            r.ResetPose(cx + 60f, cy + 20f);
                             for (int step = 0; step < 26; step++)
                             {
-                                float hx = cx + 135f;
-                                float hy = cy + (float)Math.Sin(step * 0.25) * 14f;
-                                r.StepPreviewPose(0.022f, hx, hy, 3f, 0.74f, 32, 0, false, new PointF(cx, cy));
-                                if (step >= 8)
+                                float moveX = (k == 0) ? (step * 5.5f) : 0f;
+                                float moveY = (k == 0) ? (-step * 3.0f) : ((float)Math.Sin(step * 0.25) * 12f);
+                                float hx = cx + 100f + moveX;
+                                float hy = cy + moveY;
+                                float ang = (k == 0) ? -25f : 3f;
+                                PointF target = new PointF(hx + (float)Math.Cos(ang * Math.PI / 180.0) * 240f, hy + (float)Math.Sin(ang * Math.PI / 180.0) * 240f);
+                                r.StepPreviewPose(0.022f, hx, hy, ang, testScale, 32, 0, false, new PointF(cx, cy));
+                                if (step >= 6)
                                 {
-                                    r.StreamContinuous3DBreath(0.022f, k, 0.74f, 0f, 0f, target);
+                                    r.StreamContinuous3DBreath(0.022f, k, testScale, (k == 0) ? 250f : 0f, (k == 0) ? -136f : 0f, target);
                                 }
                             }
-                            r.RenderDragon(g, 0, 0, qa.Width, qa.Height, DragonStateData.Realms[2], gear, 0.74f, 32, 220f, false, 1.0f);
+                            r.RenderDragon(g, 0, 0, qa.Width, qa.Height, DragonStateData.Realms[2], gear, testScale, 32, 220f, false, 1.0f);
                         }
                     }
                     qa.Save(outPath, ImageFormat.Png);

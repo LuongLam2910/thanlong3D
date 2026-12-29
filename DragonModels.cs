@@ -906,6 +906,7 @@ namespace DesktopDragon3D
     {
         public Bitmap HeadAwake;
         public Bitmap HeadSleep;
+        public Bitmap HeadRoar;
         public Bitmap Leg;
         public Bitmap LegFar;
         public Bitmap BodyStrip;   // continuous texture: tail plume (left) -> body -> neck (right)
@@ -914,6 +915,7 @@ namespace DesktopDragon3D
         {
             if (HeadAwake != null) HeadAwake.Dispose();
             if (HeadSleep != null) HeadSleep.Dispose();
+            if (HeadRoar != null) HeadRoar.Dispose();
             if (Leg != null) Leg.Dispose();
             if (LegFar != null) LegFar.Dispose();
             if (BodyStrip != null) BodyStrip.Dispose();
@@ -1035,6 +1037,7 @@ namespace DesktopDragon3D
                 DragonPaletteSprites ps = new DragonPaletteSprites();
                 ps.HeadAwake = AssetLoader.LoadPng("head_tier" + p + ".png");
                 ps.HeadSleep = AssetLoader.LoadPng("head_sleep_tier" + p + ".png");
+                ps.HeadRoar = AssetLoader.LoadPng("head_roar_tier" + p + ".png");
                 ps.Leg = AssetLoader.LoadPng("leg_tier" + p + ".png");
                 ps.LegFar = AssetLoader.CreateTintedCopy(ps.Leg, 0.68f, 0.96f);
                 ps.BodyStrip = AssetLoader.LoadPng("body_tier" + p + ".png");

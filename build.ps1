@@ -23,6 +23,7 @@ $resArgs = @(
 for ($p = 0; $p -lt 9; $p++) {
     $resArgs += "/resource:$dir\assets\head_tier$p.png,head_tier$p.png"
     $resArgs += "/resource:$dir\assets\head_sleep_tier$p.png,head_sleep_tier$p.png"
+    $resArgs += "/resource:$dir\assets\head_roar_tier$p.png,head_roar_tier$p.png"
     $resArgs += "/resource:$dir\assets\body_tier$p.png,body_tier$p.png"
     $resArgs += "/resource:$dir\assets\leg_tier$p.png,leg_tier$p.png"
 }
