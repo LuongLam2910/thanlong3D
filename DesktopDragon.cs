@@ -2184,6 +2184,13 @@ namespace DesktopDragon3D
 
             _renderer.StepKinematics(dt, hx, hy, peer.HeadAngDeg, scale, jointCount, speed, peer.VisualLoadout.WhiskerCode, new PointF(hx, hy), realm);
 
+            if (peer.NirvanaBurstVisualTimer > 0.90f)
+            {
+                peer.NirvanaBurstVisualTimer = 0.89f; // Trigger 1-shot 40-flame radial Nirvana explosion on peer's Phoenix!
+                PhoenixRenderer pr = _renderer as PhoenixRenderer;
+                if (pr != null) pr.PlayEvolution(scale);
+            }
+
             if (peer.IsBreathingFire && peer.RespawnTimer <= 0f && peer.CurrentHp > 0)
             {
                 PointF aimScreen = new PointF(scr.Left + peer.AimNormX * scr.Width, scr.Top + peer.AimNormY * scr.Height);
@@ -2221,7 +2228,8 @@ namespace DesktopDragon3D
                     peer.Nickname, peer.Level, peer.Stats.CombatPower,
                     false, pvpEnabled,
                     peer.CurrentHp, peer.MaxHp, peer.RespawnTimer, peer.HitFlashTimer, peer.InvulnTimer,
-                    peer.SpeechBubbleText, peer.SpeechBubbleTimer);
+                    peer.SpeechBubbleText, peer.SpeechBubbleTimer,
+                    peer.PhoenixStar, peer.NirvanaReady, 0f);
             }
 
             byte alpha = (peer.RespawnTimer > 0.05f || peer.CurrentHp <= 0) ? (byte)95 : (byte)250;
@@ -2293,6 +2301,18 @@ namespace DesktopDragon3D
             _dragonRenderer = new Dragon3DRenderer(assets);
             _phoenixRenderer = new PhoenixRenderer(assets);
             SelectActiveRenderer();
+
+            if (_room != null)
+            {
+                _room.LocalNirvanaTriggered += delegate
+                {
+                    float sc = _state.GetActiveScale();
+                    _phoenixRenderer.PlayEvolution(sc);
+                    AddShockwave(Color.FromArgb(255, 220, 75), 1.05f, 22f);
+                    _bannerText = "★ NIẾT BÀN TRÙNG SINH — BẤT TỬ HỎA HOÀN! ★";
+                    _bannerTimer = 3.2f;
+                };
+            }
 
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -2451,6 +2471,7 @@ namespace DesktopDragon3D
                 {
                     _lastPhoenixStar = star;
                     _phoenixRenderer.Star = star;
+                    if (_room != null) _room.RecalculateLocalCombatStats(false);
                     RealmInfo look = _state.GetActiveLook();
                     TriggerBreakthroughBanner(new string('★', star) + " TIẾN HÓA: " + look.Name.ToUpper() + "!", look.PrimaryColor, true);
                     if (_offScreenVisibility >= 0.2f) _phoenixRenderer.PlayEvolution(_state.GetActiveScale());
@@ -2827,13 +2848,15 @@ namespace DesktopDragon3D
 
                 if (_room != null && (_room.InRoom || _room.LocalSpeechTimer > 0.05f))
                 {
+                    int localPStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;
                     DragonOverheadHudRenderer.DrawDragonOverheadHud(
                         g,
                         _headX - winX, _headY - winY, scale,
                         _state.PlayerNickname, _state.GetCurrentLevel(), _room.LocalStats.CombatPower,
                         true, _room.InRoom && _room.PvpEnabled,
                         _room.LocalHp, _room.LocalMaxHp, _room.LocalRespawnTimer, _room.LocalHitFlashTimer, _room.LocalInvulnTimer,
-                        _room.LocalSpeechBubble, _room.LocalSpeechTimer);
+                        _room.LocalSpeechBubble, _room.LocalSpeechTimer,
+                        localPStar, _room.LocalNirvanaReady, _room.LocalNirvanaCooldown);
 
                     DragonOverheadHudRenderer.DrawFloatingDamageNumbers(g, _room.FloatingTexts, winX, winY, _canvasSize);
                 }
@@ -2999,9 +3022,11 @@ namespace DesktopDragon3D
         private void OnMascotSwitched()
         {
             _dragonForm.OnMascotChanged();
+            _room.RecalculateLocalCombatStats(false);
             RefreshOrbIcon();
             OnAnyStateChanged();
             if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.RefreshRoom();
+            if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.RefreshAllRoomUi();
         }
 
         private void RefreshOrbIcon()
@@ -3049,6 +3074,7 @@ namespace DesktopDragon3D
             {
                 _lobbyForm = new MultiplayerLobbyForm(_state, _room, _appIcon);
                 _lobbyForm.OpenShopRequested += delegate { OpenShopWindow(_state.ShopCompactMode); };
+                _lobbyForm.SwitchMascotRequested += OnMascotSwitched;
                 _lobbyForm.Show();
             }
             else
@@ -3832,28 +3858,27 @@ namespace DesktopDragon3D
                 RemoteDragonPeer rival = new RemoteDragonPeer
                 {
                     Uid = "RIVAL_1",
-                    Nickname = "Hắc Ma Long",
-                    Level = 42,
-                    DragonScale = 0.78f,
-                    CurrentHp = 2140,
-                    Kills = 1,
-                    Deaths = 3,
-                    SpeechBubbleText = "Giáp Hoàng Kim trâu thế! Đỡ Tử Lôi này!",
+                    Nickname = "Chu Tước Đế",
+                    Level = 38,
+                    PhoenixStar = 5,
+                    NirvanaReady = true,
+                    DragonScale = 0.82f,
+                    CurrentHp = 4920,
+                    Kills = 2,
+                    Deaths = 1,
+                    SpeechBubbleText = "Thần Phượng 5★ có Niết Bàn bất tử đây!",
                     SpeechBubbleTimer = 4.0f
                 };
-                rival.EquippedMap[EquipCategory.Skin] = "skin_obsidian";
-                rival.EquippedMap[EquipCategory.Breath] = "breath_lightning";
-                rival.EquippedMap[EquipCategory.Armor] = "armor_thunder";
-                rival.EquippedMap[EquipCategory.Hat] = "hat_sungod";
-                rival.VisualLoadout = DragonVisualLoadout.FromDictionary(rival.EquippedMap, CombatStatsCalculator.GetRealmForLevel(42));
-                rival.Stats = CombatStatsCalculator.Compute(42, rival.EquippedMap);
+                rival.EquippedMap[EquipCategory.Breath] = "breath_crimson";
+                rival.VisualLoadout = DragonVisualLoadout.FromDictionary(rival.EquippedMap, CombatStatsCalculator.GetRealmForLevel(38));
+                rival.Stats = CombatStatsCalculator.Compute(38, rival.EquippedMap, 5);
                 rival.MaxHp = rival.Stats.MaxHp;
                 room.Peers[rival.Uid] = rival;
 
-                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ Thống", Text = "★ [Hắc Ma Long] (Cấp 42 • LC 3,920) đã bay vào phòng!", NameColor = Color.FromArgb(255, 215, 90), IsSystemOrKillFeed = true });
-                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hoàng Kim Long", Text = "Vào solo thử sức mạnh Giáp Hoàng Kim!", NameColor = Color.FromArgb(255, 215, 70), IsSystemOrKillFeed = false });
-                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hắc Ma Long", Text = "Giáp Hoàng Kim trâu thế! Đỡ Tử Lôi này!", NameColor = Color.FromArgb(195, 110, 255), IsSystemOrKillFeed = false });
-                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ Thống", Text = "★ TUYỆT ĐỈNH! [Hoàng Kim Long] vừa hạ gục [Hắc Ma Long]!", NameColor = Color.FromArgb(100, 250, 185), IsSystemOrKillFeed = true });
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ Thống", Text = "★ [Chu Tước Đế] (Phượng Hoàng 5★ • LC " + rival.Stats.CombatPower.ToString("N0") + ") đã bay vào phòng!", NameColor = Color.FromArgb(255, 215, 90), IsSystemOrKillFeed = true });
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hoàng Kim Long", Text = "Long - Phượng Tranh Bá! Xem lửa ai mạnh hơn!", NameColor = Color.FromArgb(255, 215, 70), IsSystemOrKillFeed = false });
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Chu Tước Đế", Text = "Thần Phượng 5★ có Niết Bàn bất tử đây!", NameColor = Color.FromArgb(255, 175, 75), IsSystemOrKillFeed = false });
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ Thống", Text = "★ KỲ TÍCH! Phượng Hoàng 5★ của [Chu Tước Đế] kích hoạt NIẾT BÀN TRÙNG SINH, nổ hỏa hoàn hồi 4,920 HP!", NameColor = Color.FromArgb(100, 250, 185), IsSystemOrKillFeed = true });
 
                 using (Bitmap qa = new Bitmap(1464, 640, PixelFormat.Format32bppArgb))
                 using (Graphics g = Graphics.FromImage(qa))
@@ -3865,32 +3890,33 @@ namespace DesktopDragon3D
                         g.FillRectangle(bg, 0, 0, 1464, 640);
                     }
 
-                    // Left 650px: Live Desktop PvP Duel between Golden Emperor Dragon & Black Obsidian Lightning Dragon!
+                    // Left 650px: Live Desktop PvP Duel — Hoàng Kim Đế Long vs 5★ Thần Phượng Niết Bàn!
                     using (Dragon3DRenderer rHero = new Dragon3DRenderer(assets))
-                    using (Dragon3DRenderer rRival = new Dragon3DRenderer(assets))
+                    using (PhoenixRenderer rPhoenix = new PhoenixRenderer(assets))
                     {
-                        rHero.ResetPose(125f, 340f);
+                        rHero.ResetPose(118f, 345f);
                         for (int s = 0; s < 22; s++)
                         {
-                            rHero.StepPreviewPose(0.022f, 155f, 330f, -8f, 0.72f, 34, 0, false, new PointF(155f, 330f));
-                            if (s >= 4) rHero.StreamContinuous3DBreath(0.022f, 1, 0.72f, 0f, 0f, new PointF(475f, 295f));
+                            rHero.StepPreviewPose(0.022f, 148f, 335f, -8f, 0.72f, 34, 0, false, new PointF(148f, 335f));
+                            if (s >= 4) rHero.StreamContinuous3DBreath(0.022f, 4, 0.72f, 0f, 0f, new PointF(475f, 300f));
                         }
-                        rHero.RenderDragon(g, 0, 0, 700, 640, st.GetCurrentRealm(), st.GetActiveLoadout(), 0.72f, 34, 210f, false, 1.0f);
-                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 155f, 330f, 0.72f, st.PlayerNickname, st.GetCurrentLevel(), room.LocalStats.CombatPower, true, true, room.LocalHp, room.LocalMaxHp, 0f, 0f, 0f, "Đỡ Tam Muội Chân Hỏa nè!", 3.5f);
+                        rHero.RenderDragon(g, 0, 0, 700, 640, st.GetCurrentRealm(), new DragonVisualLoadout { PaletteIdx = 2, BreathCode = 4, ArmorCode = 2, HatCode = 3, ClawCode = 4 }, 0.72f, 34, 210f, false, 1.0f);
+                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 148f, 335f, 0.72f, st.PlayerNickname, st.GetCurrentLevel(), room.LocalStats.CombatPower, true, true, room.LocalHp, room.LocalMaxHp, 0f, 0f, 0f, "Đỡ Tử Lôi Thần Điện nè!", 3.5f, 0, false, 0f);
 
-                        rRival.ResetPose(545f, 315f);
-                        rRival.FacingSign = -1.0f;
-                        for (int s = 0; s < 22; s++)
+                        rPhoenix.Star = 5;
+                        rPhoenix.FacingSign = -1.0f;
+                        rPhoenix.ResetPose(495f, 295f);
+                        for (int s = 0; s < 24; s++)
                         {
-                            rRival.FacingSign = -1.0f;
-                            rRival.StepKinematics(0.022f, 515f, 305f, 188f, 0.72f, 36, 210f, 0, new PointF(515f, 305f), CombatStatsCalculator.GetRealmForLevel(42));
-                            if (s >= 5) rRival.StreamContinuous3DBreath(0.022f, 4, 0.72f, 0f, 0f, new PointF(210f, 325f));
+                            rPhoenix.FacingSign = -1.0f;
+                            rPhoenix.StepKinematics(0.025f, 470f, 292f, 186f, 0.74f, PhoenixRenderer.BodyPoints, 220f, 0, new PointF(470f, 292f), PhoenixCatalog.Get(5).Look);
+                            if (s >= 5) rPhoenix.StreamContinuous3DBreath(0.025f, 1, 0.74f, 0f, 0f, new PointF(185f, 332f));
                         }
-                        rRival.RenderDragon(g, 0, 0, 700, 640, CombatStatsCalculator.GetRealmForLevel(42), rival.VisualLoadout, 0.72f, 36, 210f, false, 1.0f);
-                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 515f, 305f, 0.72f, rival.Nickname, rival.Level, rival.Stats.CombatPower, false, true, rival.CurrentHp, rival.MaxHp, 0f, 0.1f, 0f, rival.SpeechBubbleText, 4.0f);
+                        rPhoenix.RenderDragon(g, 0, 0, 700, 640, PhoenixCatalog.Get(5).Look, rival.VisualLoadout, 0.74f, PhoenixRenderer.BodyPoints, 220f, false, 1.0f);
+                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 470f, 292f, 0.74f, rival.Nickname, rival.Level, rival.Stats.CombatPower, false, true, rival.CurrentHp, rival.MaxHp, 0f, 0f, 0.8f, rival.SpeechBubbleText, 4.0f, 5, true, 0f);
 
-                        room.SpawnFloatingText(482f, 368f, "★ BẠO -584!", Color.FromArgb(255, 230, 65), true);
-                        room.SpawnFloatingText(195f, 385f, "-192", Color.FromArgb(255, 115, 80), false);
+                        room.SpawnFloatingText(458f, 365f, "★ NIẾT BÀN +4,920 HP!", Color.FromArgb(255, 226, 85), true);
+                        room.SpawnFloatingText(185f, 392f, "★ BẠO -540!", Color.FromArgb(255, 145, 75), true);
                         DragonOverheadHudRenderer.DrawFloatingDamageNumbers(g, room.FloatingTexts, 0, 0, 1464);
                     }
 

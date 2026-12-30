@@ -18,19 +18,21 @@ namespace DesktopDragon3D
             string nickname, int level, int combatPower,
             bool isLocalPlayer, bool showHpBar,
             int curHp, int maxHp, float respawnTimer, float hitFlashTimer, float invulnTimer,
-            string speechText, float speechTimer)
+            string speechText, float speechTimer,
+            int phoenixStar = 0, bool nirvanaReady = false, float nirvanaCooldown = 0f)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
             float anchorY = headLocalY - Math.Max(46f, 56f * scale);
 
-            // 1. Golden Invulnerability Shield Aura right after Respawn
+            // 1. Golden Invulnerability / Nirvana Fire Shield Aura
             if (invulnTimer > 0.05f)
             {
-                float sr = 56f * Math.Max(0.65f, scale);
-                using (Pen pShield = new Pen(Color.FromArgb(175, 110, 245, 255), 2.4f))
-                using (SolidBrush bShield = new SolidBrush(Color.FromArgb(32, 110, 245, 255)))
+                float sr = 58f * Math.Max(0.65f, scale);
+                Color shCol = (phoenixStar > 0) ? Color.FromArgb(255, 205, 65) : Color.FromArgb(110, 245, 255);
+                using (Pen pShield = new Pen(Color.FromArgb(195, shCol), 2.5f))
+                using (SolidBrush bShield = new SolidBrush(Color.FromArgb(38, shCol)))
                 {
                     pShield.DashStyle = DashStyle.Dash;
                     g.FillEllipse(bShield, headLocalX - sr, headLocalY - sr, sr * 2f, sr * 2f);
@@ -38,19 +40,19 @@ namespace DesktopDragon3D
                 }
             }
 
-            // 2. RPG Segmented 3D Health Bar (when PvP is active)
+            // 2. RPG Segmented 3D Health Bar + Phoenix Nirvana Rebirth Seal (when PvP is active)
             if (showHpBar)
             {
-                float barW = 124f;
-                float barH = 12f;
+                float barW = 126f;
+                float barH = 12.5f;
                 float bx = headLocalX - barW * 0.5f;
                 float by = anchorY;
 
                 using (GraphicsPath bgPath = UiDraw.RoundRect(bx - 1f, by - 1f, barW + 2f, barH + 2f, 5f))
-                using (SolidBrush bgBr = new SolidBrush(Color.FromArgb(215, 14, 11, 22)))
+                using (SolidBrush bgBr = new SolidBrush(Color.FromArgb(218, 14, 11, 22)))
                 using (Pen borderPen = new Pen(hitFlashTimer > 0.01f
                     ? Color.FromArgb(255, 255, 255, 255)
-                    : (isLocalPlayer ? Color.FromArgb(220, 95, 235, 185) : Color.FromArgb(225, 255, 115, 90)), 1.4f))
+                    : (phoenixStar > 0 ? Color.FromArgb(235, 255, 190, 65) : (isLocalPlayer ? Color.FromArgb(220, 95, 235, 185) : Color.FromArgb(225, 255, 115, 90))), 1.4f))
                 {
                     g.FillPath(bgBr, bgPath);
 
@@ -77,6 +79,11 @@ namespace DesktopDragon3D
                             c1 = Color.FromArgb(255, 255, 245);
                             c2 = Color.FromArgb(255, 210, 180);
                         }
+                        else if (phoenixStar > 0 && !isLocalPlayer)
+                        {
+                            c1 = Color.FromArgb(225, 92, 24);
+                            c2 = Color.FromArgb(255, 202, 65);
+                        }
                         else if (isLocalPlayer)
                         {
                             c1 = (hpFrac > 0.35f) ? Color.FromArgb(35, 195, 125) : Color.FromArgb(235, 95, 45);
@@ -95,7 +102,6 @@ namespace DesktopDragon3D
                             g.FillPath(fillBr, fillPath);
                         }
 
-                        // Subtle 25% tick notches + crisp HP readout
                         using (Pen notchPen = new Pen(Color.FromArgb(75, 0, 0, 0), 1f))
                         {
                             for (int k = 1; k <= 3; k++)
@@ -121,11 +127,41 @@ namespace DesktopDragon3D
                     g.DrawPath(borderPen, bgPath);
                 }
 
-                anchorY -= 18f;
+                // Glowing Phoenix Nirvana Rebirth Crest Pill right beside the HP Bar!
+                if (phoenixStar > 0 && respawnTimer <= 0.01f && curHp > 0)
+                {
+                    bool ready = nirvanaReady || (isLocalPlayer && nirvanaCooldown <= 0.01f);
+                    string nbLabel = ready
+                        ? "★Niết Bàn"
+                        : (isLocalPlayer ? string.Format("NB {0:F0}s", Math.Ceiling(nirvanaCooldown)) : "");
+                    if (nbLabel.Length > 0)
+                    {
+                        RectangleF nbRc = new RectangleF(bx + barW + 4f, by - 1f, ready ? 54f : 42f, barH + 2f);
+                        Color nbBg = ready ? Color.FromArgb(225, 165, 76, 14) : Color.FromArgb(195, 42, 36, 56);
+                        Color nbBd = ready ? Color.FromArgb(250, 255, 224, 90) : Color.FromArgb(160, 130, 125, 155);
+                        Color nbFg = ready ? Color.FromArgb(255, 250, 205) : Color.FromArgb(205, 200, 220);
+                        using (GraphicsPath nbp = UiDraw.RoundRect(nbRc.X, nbRc.Y, nbRc.Width, nbRc.Height, 5f))
+                        using (SolidBrush nbb = new SolidBrush(nbBg))
+                        using (Pen nbPen = new Pen(nbBd, 1.1f))
+                        using (Font fNb = new Font("Segoe UI", 6.2f, FontStyle.Bold))
+                        using (SolidBrush nbt = new SolidBrush(nbFg))
+                        {
+                            g.FillPath(nbb, nbp);
+                            g.DrawPath(nbPen, nbp);
+                            StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                            g.DrawString(nbLabel, fNb, nbt, nbRc, sf);
+                        }
+                    }
+                }
+
+                anchorY -= 19f;
             }
 
-            // 3. Name + Level + Combat Power Pill
-            string tagText = string.Format("Lv.{0} {1} • LC {2:N0}", level, nickname, combatPower);
+            // 3. Mascot Star / Level + Name + Combat Power Pill
+            string rankPrefix = (phoenixStar > 0)
+                ? (new string('★', phoenixStar) + new string('☆', Math.Max(0, PhoenixCatalog.MaxStar - phoenixStar)))
+                : ("Long Lv." + level);
+            string tagText = string.Format("{0}  {1} • LC {2:N0}", rankPrefix, nickname, combatPower);
             using (Font fTag = new Font("Segoe UI", 7.6f, FontStyle.Bold))
             {
                 SizeF tsz = g.MeasureString(tagText, fTag);
@@ -134,7 +170,9 @@ namespace DesktopDragon3D
                 float px = headLocalX - pw * 0.5f;
                 float py = anchorY - 3f;
 
-                Color nameCol = isLocalPlayer ? Color.FromArgb(125, 250, 205) : Color.FromArgb(255, 218, 105);
+                Color nameCol = (phoenixStar > 0)
+                    ? Color.FromArgb(255, 205, 85)
+                    : (isLocalPlayer ? Color.FromArgb(125, 250, 205) : Color.FromArgb(255, 218, 105));
                 using (GraphicsPath tagPath = UiDraw.RoundRect(px, py, pw, ph, 7f))
                 using (SolidBrush tagBg = new SolidBrush(Color.FromArgb(198, 18, 14, 28)))
                 using (Pen tagPen = new Pen(Color.FromArgb(175, nameCol), 1.1f))
@@ -242,6 +280,7 @@ namespace DesktopDragon3D
         // Titlebar
         private Panel _headerPanel;
         private Label _lblTitle;
+        private Button _btnSwitchMascot;
         private Button _btnCompactToggle;
         private Button _btnOpenShop;
         private Button _btnClose;
@@ -285,6 +324,7 @@ namespace DesktopDragon3D
         private readonly List<DiscoveredLanRoom> _cachedLanList = new List<DiscoveredLanRoom>();
 
         public event Action OpenShopRequested;
+        public event Action SwitchMascotRequested;
 
         public MultiplayerLobbyForm(DragonStateData state, DragonRoomManager room, Icon appIcon)
         {
@@ -363,7 +403,18 @@ namespace DesktopDragon3D
             _lblTitle.MouseUp += OnHdrUp;
             _headerPanel.Controls.Add(_lblTitle);
 
-            _btnOpenShop = MakeBtn("Bảo Các Đổi Giáp", new Point(0, 5), new Size(124, 28), Color.FromArgb(108, 72, 20));
+            _btnSwitchMascot = MakeBtn("", new Point(0, 5), new Size(128, 28), Color.FromArgb(136, 62, 22));
+            _btnSwitchMascot.Click += delegate
+            {
+                _state.ActiveMascot = (_state.ActiveMascot == MascotKind.Phoenix) ? MascotKind.Dragon : MascotKind.Phoenix;
+                _state.Save();
+                _room.RecalculateLocalCombatStats(false);
+                if (SwitchMascotRequested != null) SwitchMascotRequested();
+                RefreshAllRoomUi();
+            };
+            _headerPanel.Controls.Add(_btnSwitchMascot);
+
+            _btnOpenShop = MakeBtn("Bảo Các Đổi Giáp", new Point(0, 5), new Size(120, 28), Color.FromArgb(108, 72, 20));
             _btnOpenShop.Click += delegate { if (OpenShopRequested != null) OpenShopRequested(); };
             _headerPanel.Controls.Add(_btnOpenShop);
 
@@ -652,6 +703,7 @@ namespace DesktopDragon3D
 
                 _lblTitle.Text = "★ PK & CHAT ONLINE";
                 _btnOpenShop.Visible = false;
+                _btnSwitchMascot.Visible = false;
                 _btnCompactToggle.Text = "» Mở Rộng";
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 36);
                 _btnClose.Location = new Point(W - 40, 4);
@@ -689,14 +741,19 @@ namespace DesktopDragon3D
                     Location = new Point(wa.Left + (wa.Width - W) / 2, wa.Top + (wa.Height - H) / 2);
                 }
 
-                _lblTitle.Text = "★ ĐẤU TRƯỜNG & PHÒNG CHAT THẦN LONG ONLINE";
+                _lblTitle.Text = "★ ĐẤU TRƯỜNG LONG - PHƯỢNG & PHÒNG CHAT";
+                _lblTitle.Font = new Font("Segoe UI", 9.3f, FontStyle.Bold);
                 _btnOpenShop.Visible = true;
+                _btnSwitchMascot.Visible = true;
                 _btnCompactToggle.Text = "« Thu Gọn Góc";
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
                 _btnClose.Location = new Point(W - 42, 5);
-                _btnCompactToggle.Size = new Size(116, 28);
-                _btnCompactToggle.Location = new Point(W - 162, 5);
-                _btnOpenShop.Location = new Point(W - 292, 5);
+                _btnCompactToggle.Size = new Size(112, 28);
+                _btnCompactToggle.Location = new Point(W - 158, 5);
+                _btnOpenShop.Size = new Size(116, 28);
+                _btnOpenShop.Location = new Point(W - 278, 5);
+                _btnSwitchMascot.Size = new Size(126, 28);
+                _btnSwitchMascot.Location = new Point(W - 408, 5);
 
                 _profilePanel.Visible = true;
                 _profilePanel.Bounds = new Rectangle(6, 42, W - 12, 36);
@@ -713,7 +770,7 @@ namespace DesktopDragon3D
 
                 int bodyTop = 222;
                 int bodyH = H - bodyTop - 8;
-                int leftW = 328;
+                int leftW = 344;
                 _rosterContainer.Bounds = new Rectangle(6, bodyTop, leftW, bodyH);
                 _lstRoster.Bounds = new Rectangle(6, 26, leftW - 12, bodyH - 32);
 
@@ -816,10 +873,16 @@ namespace DesktopDragon3D
 
             _btnCopyCode.Text = "Copy Mã";
             _btnLeaveRoom.Enabled = _room.InRoom;
+            _btnSwitchMascot.Text = (_state.ActiveMascot == MascotKind.Phoenix)
+                ? ("Đang: Phượng " + _state.GetPhoenixStar() + "★")
+                : "Đang: Thần Long";
+            _btnSwitchMascot.BackColor = (_state.ActiveMascot == MascotKind.Phoenix)
+                ? Color.FromArgb(156, 68, 18)
+                : Color.FromArgb(38, 88, 72);
 
             int totalDragons = _room.InRoom ? (1 + _room.Peers.Count) : 1;
             _lblConnStatus.Text = _room.InRoom
-                ? string.Format("● MÃ PHÒNG: [{0}]  •  {1}  •  Đang có {2} Rồng trên màn hình",
+                ? string.Format("● MÃ PHÒNG: [{0}]  •  {1}  •  Đang có {2} Linh Thú giao chiến",
                     _room.RoomCode, _room.ConnectionStatus, totalDragons)
                 : "○ Chưa vào phòng — Bấm [+ Tạo Phòng 6 Số] gửi mã cho bạn bè hoặc chọn Phòng LAN!";
             _lblConnStatus.ForeColor = (_room.InRoom && _room.IsTransportConnected)
@@ -854,23 +917,30 @@ namespace DesktopDragon3D
         private void RefreshStatsAndRosterOnly()
         {
             DragonCombatStats s = _room.LocalStats;
+            string nirvSuffix = (_state.ActiveMascot == MascotKind.Phoenix)
+                ? (_room.LocalNirvanaReady
+                    ? "  •  ★Niết Bàn: Sẵn Sàng"
+                    : string.Format("  •  NB: {0:F0}s", Math.Ceiling(_room.LocalNirvanaCooldown)))
+                : "";
             _lblMyCombatStats.Text = string.Format(
-                "★ LC: {0:N0}  •  ❤ Máu: {1:N0}  •  ⚔ Công: {2:N0}  •  ★ Giáp: {3:N0}  •  ⚡ Bạo: {4}%",
-                s.CombatPower, s.MaxHp, s.AttackPower, s.Defense, (int)Math.Round(s.CritChance * 100f));
+                "★ LC: {0:N0}  •  ❤ {1:N0} HP  •  ⚔ {2:N0} Công  •  ★ {3:N0} Giáp  •  ⚡ {4}% Bạo{5}",
+                s.CombatPower, s.MaxHp, s.AttackPower, s.Defense, (int)Math.Round(s.CritChance * 100f), nirvSuffix);
 
-            // Rebuild roster items preserving scroll nicely
+            int myPStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;
             List<RosterRowData> rows = new List<RosterRowData>();
             rows.Add(new RosterRowData
             {
                 IsSelf = true,
                 Name = _state.PlayerNickname + " (Bạn)",
                 Level = _state.GetCurrentLevel(),
+                PhoenixStar = myPStar,
+                NirvanaReady = _room.LocalNirvanaReady,
                 CombatPower = s.CombatPower,
                 CurHp = _room.LocalHp,
                 MaxHp = _room.LocalMaxHp,
                 Kills = _room.LocalKills,
                 Deaths = _room.LocalDeaths,
-                Accent = Color.FromArgb(95, 245, 185)
+                Accent = myPStar > 0 ? Color.FromArgb(255, 205, 85) : Color.FromArgb(95, 245, 185)
             });
 
             foreach (RemoteDragonPeer p in _room.Peers.Values)
@@ -880,12 +950,16 @@ namespace DesktopDragon3D
                     IsSelf = false,
                     Name = p.Nickname,
                     Level = p.Level,
+                    PhoenixStar = p.PhoenixStar,
+                    NirvanaReady = p.NirvanaReady,
                     CombatPower = p.Stats.CombatPower,
                     CurHp = p.CurrentHp,
                     MaxHp = Math.Max(1, p.MaxHp),
                     Kills = p.Kills,
                     Deaths = p.Deaths,
-                    Accent = CombatStatsCalculator.GetRealmForLevel(p.Level).PrimaryColor
+                    Accent = p.PhoenixStar > 0
+                        ? PhoenixCatalog.Get(p.PhoenixStar).Look.PrimaryColor
+                        : CombatStatsCalculator.GetRealmForLevel(p.Level).PrimaryColor
                 });
             }
 
@@ -904,6 +978,8 @@ namespace DesktopDragon3D
             public bool IsSelf;
             public string Name;
             public int Level;
+            public int PhoenixStar;
+            public bool NirvanaReady;
             public int CombatPower;
             public int CurHp;
             public int MaxHp;
@@ -930,17 +1006,23 @@ namespace DesktopDragon3D
                 g.DrawLine(pSep, rc.Left + 4, rc.Bottom - 1, rc.Right - 4, rc.Bottom - 1);
             }
 
-            using (Font fName = new Font("Segoe UI", 8.4f, FontStyle.Bold))
-            using (Font fSub = new Font("Segoe UI", 7.4f, FontStyle.Bold))
+            using (Font fName = new Font("Segoe UI", 7.6f, FontStyle.Bold))
+            using (Font fSub = new Font("Segoe UI", 7.2f, FontStyle.Bold))
             using (SolidBrush bName = new SolidBrush(r.Accent))
             using (SolidBrush bScore = new SolidBrush(Color.FromArgb(255, 220, 110)))
             {
-                g.DrawString(string.Format("Lv.{0} {1} • LC {2:N0}", r.Level, r.Name, r.CombatPower),
-                    fName, bName, rc.Left + 8, rc.Top + 4);
-
                 string kd = string.Format("Hạ {0} / Bại {1}", r.Kills, r.Deaths);
                 SizeF ksz = g.MeasureString(kd, fSub);
-                g.DrawString(kd, fSub, bScore, rc.Right - ksz.Width - 8, rc.Top + 5);
+                float kdLeft = rc.Right - ksz.Width - 8f;
+                g.DrawString(kd, fSub, bScore, kdLeft, rc.Top + 5);
+
+                string rankTag = (r.PhoenixStar > 0)
+                    ? ("Phượng " + r.PhoenixStar + "★" + (r.NirvanaReady ? "•NB" : ""))
+                    : ("Long Lv." + r.Level);
+                StringFormat sfClip = new StringFormat(StringFormatFlags.NoWrap);
+                sfClip.Trimming = StringTrimming.EllipsisCharacter;
+                g.DrawString(string.Format("[{0}] {1} • LC {2:N0}", rankTag, r.Name, r.CombatPower),
+                    fName, bName, new RectangleF(rc.Left + 7f, rc.Top + 4.5f, Math.Max(80f, kdLeft - rc.Left - 12f), 17f), sfClip);
             }
 
             // Mini HP Bar inside Roster Row

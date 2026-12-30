@@ -103,7 +103,7 @@ namespace DesktopDragon3D
 
         private RectangleF GetTile(int star)
         {
-            const float gap = 6f, left = 10f, top = 58f;
+            const float gap = 6f, left = 10f, top = 74f;
             float w = (Width - left * 2f - gap * (PhoenixCatalog.MaxStar - 1)) / PhoenixCatalog.MaxStar;
             return new RectangleF(left + (star - 1) * (w + gap), top, w, Height - top - 9f);
         }
@@ -182,6 +182,12 @@ namespace DesktopDragon3D
 
             if (_kind == MascotKind.Phoenix)
             {
+                string pvpInfo = CombatStatsCalculator.GetPhoenixStarPvpBadge(Math.Max(1, _viewStar), _state);
+                using (Font fPvp = new Font("Segoe UI", 7.6f, FontStyle.Bold))
+                using (SolidBrush bPvp = new SolidBrush(Color.FromArgb(255, 215, 95)))
+                {
+                    g.DrawString(pvpInfo, fPvp, bPvp, 10f, 52f);
+                }
                 for (int s = 1; s <= PhoenixCatalog.MaxStar; s++) DrawStarTile(g, s, _state.GetPhoenixStar());
             }
             else

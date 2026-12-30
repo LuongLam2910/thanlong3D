@@ -62,7 +62,10 @@
 | 5★ | Thần Phượng Niết Bàn | 90.000 |
 
 - **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tận chót đuôi dài.
-- **Dùng chung với Rồng**: Tổ Mây, phun lửa bằng con lăn chuột và các hệ Phun Lửa trong Cửa Hàng. Skin, áo giáp, long bào, mũ, mắt, râu và móng vẫn dành riêng cho Rồng.
+- **Chiến Đấu PvP Long – Phượng Tranh Bá & Tuyệt Kỹ Niết Bàn Trùng Sinh**:
+  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với hệ **Phun Lửa** đang trang bị và cộng hưởng từ tu luyện Rồng.
+  - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long ⇄ Phượng Hoàng** ngay trong Sảnh Đấu Trường.
+  - **Nội tại Niết Bàn Trùng Sinh**: Khi bị đánh cạn máu trong PvP mà ấn `★Niết Bàn` đang sẵn sàng, Phượng Hoàng **không bị hạ gục** mà lập tức hóa **Đại Hỏa Hoàn Niết Bàn 3D**, hồi lại **`32% → 70% Máu`** (tùy bậc sao, hồi chiêu `44s → 28s`), nhận Khiên Lửa Bất Tử `2.5 giây` và nổ sát thương diện rộng ra xung quanh!
 
 ---
 

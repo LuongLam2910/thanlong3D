@@ -31,6 +31,10 @@ namespace DesktopDragon3D
         public float BreathReachBonus;
         public float SlowOnHit;
         public bool HasSplash;
+        public int PhoenixStar;          // 0 = Thần Long, 1..5 = Phượng Hoàng Lửa 1★..5★
+        public float NirvanaHealRatio;   // 0.32 .. 0.70 for Phoenix 1★..5★
+        public float NirvanaCooldownSec; // 44s .. 28s cooldown
+        public int NirvanaNovaDamage;    // AoE Fire Nova explosion damage upon rebirth
         public int CombatPower;
     }
 
@@ -46,7 +50,106 @@ namespace DesktopDragon3D
             return DragonStateData.Realms[0];
         }
 
-        public static DragonCombatStats Compute(int level, Dictionary<EquipCategory, string> equipped)
+        public static DragonCombatStats Compute(int level, Dictionary<EquipCategory, string> equipped, int phoenixStar = 0)
+        {
+            DragonCombatStats dragonBase = ComputeDragonInternal(level, equipped);
+            if (phoenixStar <= 0)
+                return dragonBase;
+
+            int star = Math.Max(1, Math.Min(PhoenixCatalog.MaxStar, phoenixStar));
+            // Phoenix scales strongly by Star (1★ -> 5★), inherits 100% of equipped Breath Weapon,
+            // plus 32% Cultivation & Treasury Resonance from the player's Dragon Level & unlocked Gear!
+            float hpStar = 1480f;
+            float atkBase = 108f;
+            float atkPct = 0f;
+            float defStar = 140f;
+            float crit = 0.12f;
+            float critMult = 1.65f;
+            float pen = 0.04f;
+            float steal = 0.02f;
+            float regen = 14f;
+            float reachBonus = 1.04f;
+            float nirvanaHeal = 0.32f;
+            float nirvanaCd = 44f;
+
+            switch (star)
+            {
+                case 1:
+                    hpStar = 1480f; atkPct = 0.12f; defStar = 140f; crit = 0.12f; regen = 14f;
+                    nirvanaHeal = 0.32f; nirvanaCd = 44f;
+                    break;
+                case 2:
+                    hpStar = 2250f; atkPct = 0.42f; defStar = 290f; crit = 0.17f; pen = 0.08f; regen = 22f;
+                    nirvanaHeal = 0.40f; nirvanaCd = 40f;
+                    break;
+                case 3:
+                    hpStar = 3350f; atkPct = 0.86f; defStar = 510f; crit = 0.23f; critMult = 1.78f; pen = 0.16f; steal = 0.06f; regen = 34f; reachBonus = 1.08f;
+                    nirvanaHeal = 0.48f; nirvanaCd = 36f;
+                    break;
+                case 4:
+                    hpStar = 4800f; atkPct = 1.42f; defStar = 820f; crit = 0.30f; critMult = 1.90f; pen = 0.24f; steal = 0.10f; regen = 48f; reachBonus = 1.13f;
+                    nirvanaHeal = 0.58f; nirvanaCd = 32f;
+                    break;
+                default: // 5★ Thần Phượng Niết Bàn
+                    hpStar = 6650f; atkPct = 2.15f; defStar = 1240f; crit = 0.38f; critMult = 2.08f; pen = 0.32f; steal = 0.14f; regen = 68f; reachBonus = 1.20f;
+                    nirvanaHeal = 0.70f; nirvanaCd = 28f;
+                    break;
+            }
+
+            // Shared Breath Weapon multiplier & elemental PvP effect!
+            float breathMult = 1.0f;
+            float slow = 0f;
+            bool splash = (star >= 5);
+            string breathId = GetId(equipped, EquipCategory.Breath, "breath_ember");
+            switch (breathId)
+            {
+                case "breath_crimson":   breathMult = 1.24f; atkPct += 0.10f; break;
+                case "breath_frost":     breathMult = 1.40f; slow = 0.28f; reachBonus += 0.06f; break;
+                case "breath_jade":      breathMult = 1.58f; steal += 0.12f; reachBonus += 0.10f; break;
+                case "breath_lightning": breathMult = 1.82f; pen += 0.16f; reachBonus += 0.14f; break;
+                case "breath_cosmic":    breathMult = 2.18f; pen += 0.20f; splash = true; reachBonus += 0.20f; break;
+            }
+
+            // 32% Resonance from Dragon cultivation & treasury
+            float resHp = Math.Max(0f, dragonBase.MaxHp - 1388f) * 0.32f;
+            float resAtk = Math.Max(0f, dragonBase.AttackPower - 97f) * 0.28f;
+            float resDef = dragonBase.Defense * 0.30f;
+
+            DragonCombatStats ps = new DragonCombatStats();
+            ps.PhoenixStar = star;
+            ps.MaxHp = Math.Max(800, (int)Math.Round(hpStar + resHp));
+            ps.AttackPower = Math.Max(60, (int)Math.Round(atkBase * (1.0f + atkPct) * breathMult + resAtk));
+            ps.Defense = Math.Max(40, (int)Math.Round(defStar + resDef));
+            ps.CritChance = Math.Min(0.82f, crit);
+            ps.CritMultiplier = critMult;
+            ps.ArmorPen = Math.Min(0.68f, pen);
+            ps.LifeSteal = Math.Min(0.32f, steal);
+            ps.RegenPerSec = regen;
+            ps.BreathReachBonus = reachBonus;
+            ps.SlowOnHit = slow;
+            ps.HasSplash = splash;
+            ps.NirvanaHealRatio = nirvanaHeal;
+            ps.NirvanaCooldownSec = nirvanaCd;
+            ps.NirvanaNovaDamage = (int)Math.Round(ps.AttackPower * (1.15f + star * 0.22f));
+
+            // Effective Combat Power includes Nirvana Rebirth effective HP & Nova value!
+            float effHpWithNirvana = ps.MaxHp * (1.0f + nirvanaHeal * 0.65f) * (1.0f + ps.Defense / 600f);
+            float edps = ps.AttackPower * (1.0f + ps.CritChance * (ps.CritMultiplier - 1.0f)) * (1.0f + ps.ArmorPen * 0.5f);
+            ps.CombatPower = (int)Math.Round(effHpWithNirvana * 0.32f + edps * 4.5f + ps.NirvanaNovaDamage * 0.8f);
+            return ps;
+        }
+
+        public static string GetPhoenixStarPvpBadge(int star, DragonStateData state)
+        {
+            int lv = state != null ? state.GetCurrentLevel() : 1;
+            Dictionary<EquipCategory, string> eq = state != null ? state.Equipped : null;
+            DragonCombatStats s = Compute(lv, eq, star);
+            return string.Format("⚔ PvP {0}★: LC {1:N0} • ❤ {2:N0} HP • ⚔ {3:N0} Công • ★ Niết Bàn hồi {4}% HP (CD {5}s)",
+                star, s.CombatPower, s.MaxHp, s.AttackPower,
+                (int)Math.Round(s.NirvanaHealRatio * 100f), (int)Math.Round(s.NirvanaCooldownSec));
+        }
+
+        private static DragonCombatStats ComputeDragonInternal(int level, Dictionary<EquipCategory, string> equipped)
         {
             int clampedLv = Math.Max(1, Math.Min(200, level));
             RealmInfo realm = GetRealmForLevel(clampedLv);
@@ -1141,9 +1244,12 @@ namespace DesktopDragon3D
         public float HitFlashTimer = 0f;
         public int Kills = 0;
         public int Deaths = 0;
+        public bool NirvanaReady = false;
+        public float NirvanaBurstVisualTimer = 0f;
 
-        // Anti-cheat incoming hit rate-limiter
+        // Anti-cheat incoming hit & Nirvana rate-limiters
         public DateTime LastHitAcceptedUtc = DateTime.MinValue;
+        public DateTime LastNirvanaUtc = DateTime.MinValue;
 
         // Live Speech Bubble above Dragon
         public string SpeechBubbleText = "";
@@ -1213,12 +1319,15 @@ namespace DesktopDragon3D
         public float LocalInvulnTimer = 0f;
         public float LocalSlowTimer = 0f;
         public float LocalHitFlashTimer = 0f;
+        public float LocalNirvanaCooldown = 0f;
         public int LocalKills = 0;
         public int LocalDeaths = 0;
 
         public string LocalSpeechBubble = "";
         public float LocalSpeechTimer = 0f;
 
+        private float _lastLocalHeadX = 500f;
+        private float _lastLocalHeadY = 400f;
         private float _stateBroadcastAccum = 0f;
         private float _combatHitTickAccum = 0f;
         private float _regenAccum = 0f;
@@ -1226,6 +1335,18 @@ namespace DesktopDragon3D
 
         public event Action RoomUiChanged;
         public event Action<RoomChatMessage> ChatMessageAdded;
+        public event Action LocalNirvanaTriggered;
+
+        public bool LocalNirvanaReady
+        {
+            get
+            {
+                return _state.ActiveMascot == MascotKind.Phoenix
+                    && LocalStats.PhoenixStar > 0
+                    && LocalStats.NirvanaHealRatio > 0.01f
+                    && LocalNirvanaCooldown <= 0.01f;
+            }
+        }
 
         public DragonRoomManager(DragonStateData state)
         {
@@ -1242,11 +1363,13 @@ namespace DesktopDragon3D
         public void RecalculateLocalCombatStats(bool refillHp)
         {
             int oldMax = Math.Max(1, LocalMaxHp);
-            LocalStats = CombatStatsCalculator.Compute(_state.GetCurrentLevel(), _state.Equipped);
+            int pStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;
+            LocalStats = CombatStatsCalculator.Compute(_state.GetCurrentLevel(), _state.Equipped, pStar);
             LocalMaxHp = LocalStats.MaxHp;
             if (refillHp || LocalHp > LocalMaxHp)
             {
                 LocalHp = LocalMaxHp;
+                if (refillHp) LocalNirvanaCooldown = 0f;
             }
             else if (LocalHp > 0)
             {
@@ -1464,10 +1587,13 @@ namespace DesktopDragon3D
             bool localSleeping, bool localFiring,
             PointF localMouthPos, float localBreathAimRad)
         {
+            _lastLocalHeadX = localHeadX;
+            _lastLocalHeadY = localHeadY;
             if (LocalSpeechTimer > 0f) LocalSpeechTimer = Math.Max(0f, LocalSpeechTimer - dt);
             if (LocalInvulnTimer > 0f) LocalInvulnTimer = Math.Max(0f, LocalInvulnTimer - dt);
             if (LocalSlowTimer > 0f) LocalSlowTimer = Math.Max(0f, LocalSlowTimer - dt);
             if (LocalHitFlashTimer > 0f) LocalHitFlashTimer = Math.Max(0f, LocalHitFlashTimer - dt);
+            if (LocalNirvanaCooldown > 0f) LocalNirvanaCooldown = Math.Max(0f, LocalNirvanaCooldown - dt);
 
             // Step floating 3D damage numbers
             for (int i = FloatingTexts.Count - 1; i >= 0; i--)
@@ -1524,6 +1650,7 @@ namespace DesktopDragon3D
                 if (p.SpeechBubbleTimer > 0f) p.SpeechBubbleTimer = Math.Max(0f, p.SpeechBubbleTimer - dt);
                 if (p.HitFlashTimer > 0f) p.HitFlashTimer = Math.Max(0f, p.HitFlashTimer - dt);
                 if (p.InvulnTimer > 0f) p.InvulnTimer = Math.Max(0f, p.InvulnTimer - dt);
+                if (p.NirvanaBurstVisualTimer > 0f) p.NirvanaBurstVisualTimer = Math.Max(0f, p.NirvanaBurstVisualTimer - dt);
 
                 p.TargetNormX += p.VelNormX * dt * 0.45f;
                 p.TargetNormY += p.VelNormY * dt * 0.45f;
@@ -1659,7 +1786,7 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
                 _state.GetCurrentLevel(),
@@ -1673,7 +1800,8 @@ namespace DesktopDragon3D
                 LocalHp, LocalMaxHp,
                 LocalRespawnTimer,
                 LocalKills, LocalDeaths,
-                _state.ActiveMascot == MascotKind.Phoenix ? _state.GetPhoenixStar() : 0);
+                _state.ActiveMascot == MascotKind.Phoenix ? _state.GetPhoenixStar() : 0,
+                LocalNirvanaReady ? 1 : 0);
 
             SendEncryptedPacket(pkt);
         }
@@ -1741,9 +1869,16 @@ namespace DesktopDragon3D
                     if (ShopCatalog.Find(gIds[k]) != null)
                         peer.EquippedMap[order[k]] = gIds[k];
                 }
+                int star = 0;
+                if (p.Length >= 22) int.TryParse(p[21], out star);
+                peer.PhoenixStar = Math.Max(0, Math.Min(PhoenixCatalog.MaxStar, star));
+                int nirvFlag = 0;
+                if (p.Length >= 23) int.TryParse(p[22], out nirvFlag);
+                peer.NirvanaReady = (peer.PhoenixStar > 0) && (nirvFlag == 1);
+
                 RealmInfo pr = CombatStatsCalculator.GetRealmForLevel(peer.Level);
                 peer.VisualLoadout = DragonVisualLoadout.FromDictionary(peer.EquippedMap, pr);
-                peer.Stats = CombatStatsCalculator.Compute(peer.Level, peer.EquippedMap);
+                peer.Stats = CombatStatsCalculator.Compute(peer.Level, peer.EquippedMap, peer.PhoenixStar);
                 peer.MaxHp = peer.Stats.MaxHp;
 
                 float nx, ny, vnx, vny, face, hang, anx, any, resp;
@@ -1763,9 +1898,6 @@ namespace DesktopDragon3D
                 if (float.TryParse(p[18], NumberStyles.Float, CultureInfo.InvariantCulture, out resp)) peer.RespawnTimer = Math.Max(0f, resp);
                 if (int.TryParse(p[19], out kl)) peer.Kills = Math.Max(0, kl);
                 if (p.Length >= 21 && int.TryParse(p[20], out dtCount)) peer.Deaths = Math.Max(0, dtCount);
-                int star = 0;
-                if (p.Length >= 22) int.TryParse(p[21], out star);
-                peer.PhoenixStar = Math.Max(0, Math.Min(PhoenixCatalog.MaxStar, star));
 
                 if (!peer.PoseInitialized)
                 {
@@ -1777,7 +1909,10 @@ namespace DesktopDragon3D
 
                 if (isNew)
                 {
-                    AddSystemChat("★ [" + peer.Nickname + "] (Cấp " + peer.Level + " • LC " + peer.Stats.CombatPower.ToString("N0") + ") đã bay vào phòng!");
+                    string species = peer.PhoenixStar > 0
+                        ? ("Phượng Hoàng " + peer.PhoenixStar + "★")
+                        : ("Thần Long Lv." + peer.Level);
+                    AddSystemChat("★ [" + peer.Nickname + "] (" + species + " • LC " + peer.Stats.CombatPower.ToString("N0") + ") đã bay vào phòng!");
                     NotifyUi();
                 }
             }
@@ -1878,14 +2013,106 @@ namespace DesktopDragon3D
 
                 if (LocalHp <= 0)
                 {
-                    LocalDeaths++;
-                    LocalRespawnTimer = 5.0f;
-                    string koId = Guid.NewGuid().ToString("N").Substring(0, 8);
-                    _seenEventIds.Add(koId);
-                    SendEncryptedPacket("KO|" + koId + "|" + attacker.Uid + "|" + SanitizeField(attacker.Nickname) + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname));
-                    AddSystemChat("⚔ Rồng của bạn đã bị [" + attacker.Nickname + "] đánh bại! (Hồi sinh sau 5s)");
-                    NotifyUi();
+                    // PHOENIX SIGNATURE PASSIVE: NIẾT BÀN TRÙNG SINH (Nirvana Rebirth + Fire Nova AoE!)
+                    if (LocalNirvanaReady)
+                    {
+                        int pStar = _state.GetPhoenixStar();
+                        int healHp = Math.Max(1, (int)Math.Round(LocalMaxHp * LocalStats.NirvanaHealRatio));
+                        LocalHp = healHp;
+                        LocalInvulnTimer = 2.5f;
+                        LocalNirvanaCooldown = LocalStats.NirvanaCooldownSec;
+
+                        SpawnFloatingText(_lastLocalHeadX, _lastLocalHeadY - 36f,
+                            "★ NIẾT BÀN +" + healHp.ToString("N0") + " HP!", Color.FromArgb(255, 226, 85), true);
+
+                        if (LocalNirvanaTriggered != null) LocalNirvanaTriggered();
+
+                        string nirvId = Guid.NewGuid().ToString("N").Substring(0, 8);
+                        _seenEventIds.Add(nirvId);
+                        SendEncryptedPacket(string.Format(CultureInfo.InvariantCulture,
+                            "NIRVANA|{0}|{1}|{2}|{3}|{4}|{5}",
+                            nirvId, _state.PlayerUid, SanitizeField(_state.PlayerNickname),
+                            pStar, healHp, LocalStats.NirvanaNovaDamage));
+
+                        // Also show AoE Fire Nova damage numbers on any enemy within 300px!
+                        foreach (RemoteDragonPeer nearE in Peers.Values)
+                        {
+                            if (nearE.RespawnTimer > 0f || nearE.CurrentHp <= 0 || nearE.InvulnTimer > 0f) continue;
+                            float ex = scr.Left + nearE.SmoothNormX * scr.Width;
+                            float ey = scr.Top + nearE.SmoothNormY * scr.Height;
+                            float d2 = (ex - _lastLocalHeadX) * (ex - _lastLocalHeadX) + (ey - _lastLocalHeadY) * (ey - _lastLocalHeadY);
+                            if (d2 <= 305f * 305f)
+                            {
+                                int estNova = Math.Max(25, (int)Math.Round(LocalStats.NirvanaNovaDamage * (600f / (600f + nearE.Stats.Defense))));
+                                nearE.HitFlashTimer = 0.25f;
+                                SpawnFloatingText(ex, ey + 14f, "★ HỎA HOÀN -" + estNova + "!", Color.FromArgb(255, 175, 55), true);
+                            }
+                        }
+
+                        AddSystemChat("★ NIẾT BÀN TRÙNG SINH! Phượng Hoàng " + pStar + "★ của bạn hóa hỏa hoàn bất tử, hồi ngay " + healHp.ToString("N0") + " HP & bùng nổ xung kích!");
+                        NotifyUi();
+                    }
+                    else
+                    {
+                        LocalDeaths++;
+                        LocalRespawnTimer = 5.0f;
+                        string koId = Guid.NewGuid().ToString("N").Substring(0, 8);
+                        _seenEventIds.Add(koId);
+                        SendEncryptedPacket("KO|" + koId + "|" + attacker.Uid + "|" + SanitizeField(attacker.Nickname) + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname));
+                        string myKind = (_state.ActiveMascot == MascotKind.Phoenix) ? "Phượng Hoàng" : "Thần Long";
+                        AddSystemChat("⚔ " + myKind + " của bạn đã bị [" + attacker.Nickname + "] đánh bại! (Hồi sinh sau 5s)");
+                        NotifyUi();
+                    }
                 }
+            }
+            else if (kind == "NIRVANA" && p.Length >= 7)
+            {
+                // NIRVANA|eid|uid|nick|star|healHp|novaDmg
+                string eid = p[1];
+                string uid = p[2];
+                if (uid == _state.PlayerUid || !_seenEventIds.Add(eid)) return;
+
+                RemoteDragonPeer phoenixPeer;
+                if (!Peers.TryGetValue(uid, out phoenixPeer) || phoenixPeer.PhoenixStar <= 0) return;
+
+                // Anti-cheat cooldown validation (minimum 24s between Nirvana triggers!)
+                DateTime now = DateTime.UtcNow;
+                if ((now - phoenixPeer.LastNirvanaUtc).TotalSeconds < 24.0) return;
+                phoenixPeer.LastNirvanaUtc = now;
+
+                int star, healHp, rawNova;
+                int.TryParse(p[4], out star);
+                int.TryParse(p[5], out healHp);
+                int.TryParse(p[6], out rawNova);
+
+                int maxAllowedHeal = (int)Math.Ceiling(phoenixPeer.MaxHp * Math.Max(0.35f, phoenixPeer.Stats.NirvanaHealRatio + 0.05f));
+                healHp = Math.Max(1, Math.Min(maxAllowedHeal, healHp));
+                phoenixPeer.CurrentHp = healHp;
+                phoenixPeer.RespawnTimer = 0f;
+                phoenixPeer.InvulnTimer = 2.5f;
+                phoenixPeer.NirvanaReady = false;
+                phoenixPeer.NirvanaBurstVisualTimer = 1.0f;
+
+                float px = scr.Left + phoenixPeer.SmoothNormX * scr.Width;
+                float py = scr.Top + phoenixPeer.SmoothNormY * scr.Height;
+                SpawnFloatingText(px, py - 34f, "★ NIẾT BÀN +" + healHp.ToString("N0") + " HP!", Color.FromArgb(255, 226, 85), true);
+
+                // Apply AoE Nirvana Fire Nova blast damage if our mascot is within 305px!
+                if (PvpEnabled && LocalRespawnTimer <= 0f && LocalHp > 0 && LocalInvulnTimer <= 0f)
+                {
+                    float d2 = (px - _lastLocalHeadX) * (px - _lastLocalHeadX) + (py - _lastLocalHeadY) * (py - _lastLocalHeadY);
+                    if (d2 <= 305f * 305f)
+                    {
+                        int clampedNova = Math.Max(20, Math.Min(phoenixPeer.Stats.NirvanaNovaDamage + 20, rawNova));
+                        int myDmg = Math.Max(15, (int)Math.Round(clampedNova * (600f / (600f + LocalStats.Defense))));
+                        LocalHp = Math.Max(1, LocalHp - myDmg); // Nova burns heavily down to 1 HP
+                        LocalHitFlashTimer = 0.25f;
+                        SpawnFloatingText(_lastLocalHeadX, _lastLocalHeadY + 16f, "★ HỎA HOÀN -" + myDmg + "!", Color.FromArgb(255, 165, 55), true);
+                    }
+                }
+
+                AddSystemChat("★ KỲ TÍCH! Phượng Hoàng " + phoenixPeer.PhoenixStar + "★ của [" + p[3] + "] kích hoạt NIẾT BÀN TRÙNG SINH, nổ hỏa hoàn hồi " + healHp.ToString("N0") + " HP!");
+                NotifyUi();
             }
             else if (kind == "KO" && p.Length >= 6)
             {
@@ -2001,11 +2228,15 @@ namespace DesktopDragon3D
             sGod.Equipped[EquipCategory.Eyes] = "eye_divine";
             sGod.Equipped[EquipCategory.Claws] = "claw_sovereign";
 
-            DragonCombatStats stNewbie = CombatStatsCalculator.Compute(sNewbie.GetCurrentLevel(), sNewbie.Equipped);
-            DragonCombatStats stGod = CombatStatsCalculator.Compute(sGod.GetCurrentLevel(), sGod.Equipped);
+            DragonCombatStats stNewbie = CombatStatsCalculator.Compute(sNewbie.GetCurrentLevel(), sNewbie.Equipped, 0);
+            DragonCombatStats stGod = CombatStatsCalculator.Compute(sGod.GetCurrentLevel(), sGod.Equipped, 0);
+            DragonCombatStats stPhoenix1 = CombatStatsCalculator.Compute(1, sNewbie.Equipped, 1);
+            DragonCombatStats stPhoenix5 = CombatStatsCalculator.Compute(30, sGod.Equipped, 5);
 
             if (stGod.AttackPower <= stNewbie.AttackPower * 3 || stGod.MaxHp <= stNewbie.MaxHp * 4)
                 return "FAIL: Gear & Skin scaling differential too weak!";
+            if (stPhoenix5.CombatPower <= stPhoenix1.CombatPower * 4 || stPhoenix5.NirvanaHealRatio < 0.65f)
+                return "FAIL: Phoenix Star 1★ -> 5★ PvP & Nirvana scaling invalid!";
 
             // Test AES-256 + HMAC-SHA256 Room Packet Roundtrip & Wrong-Code Rejection
             byte[] pkt = RoomPacketCrypto.EncryptRoomMessage("889922", "CHAT|e1|PEER_A|Ấu Long|Xin chào đại ca!");
