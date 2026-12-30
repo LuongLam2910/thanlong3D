@@ -1,2 +1,4 @@
-- Nút Mang Ra Màn Hình trong cửa hàng: thử món nào ưng thì bấm một cái, linh thú trên màn hình mặc đúng nguyên bộ đang thử.
-- Mã dùng thử 2 tiếng giờ mở mọi trang bị: skin, giáp, vương miện, lụa, mắt, móng vuốt và cả hiệu ứng phun lửa. Hết giờ linh thú tự mặc lại đồ cũ.
+- Mới: Bạn bè & tin nhắn. Kết bạn bằng mã, nhắn tin riêng và tạo nhóm chat mà không cần vào phòng đấu. Mở MENU rồi bấm Bạn bè.
+- Bạn bè đang tắt ứng dụng vẫn nhận được tin khi mở lại. Có thể mời nhau vào phòng đấu ngay trong khung chat. Cả hai cần dùng bản 1.6.0 trở lên.
+- Phòng đấu và MENU được làm lại gọn hơn: mỗi lúc chỉ hiện nút cần dùng, tùy chọn là công tắc bật/tắt.
+- Từ ngữ rõ ràng và dùng chung cho mọi linh thú: Tên, Skin, Mắt, Cửa hàng, Phòng đấu.
