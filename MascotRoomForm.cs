@@ -278,7 +278,12 @@ namespace DesktopDragon3D
         private readonly MascotGrowthControl _growth;
         private readonly Button _btnDeploy;
 
+        private readonly MascotCardControl _cardPikachu = new MascotCardControl(MascotKind.Dragon);
+        private readonly Label _pikachuInfo;
+        private readonly Label _title;
+        public bool LaunchPicker;       // shown at start: choosing a pet closes the window
         private MascotKind _viewKind;
+        private bool _viewPikachu;
         private int _viewStar;
         private int _knownDragonStar;
         private int _knownPhoenixStar;
@@ -302,12 +307,12 @@ namespace DesktopDragon3D
             ForeColor = Color.FromArgb(242, 238, 248);
             Font = new Font("Segoe UI", 9f, FontStyle.Regular);
             DoubleBuffered = true;
-            Size = new Size(700, 506);
+            Size = new Size(700, 580);
 
             Panel header = new Panel();
             header.BackColor = Color.FromArgb(28, 22, 40);
             header.Bounds = new Rectangle(2, 2, Width - 4, 38);
-            Label title = new Label();
+            Label title = _title = new Label();
             title.Text = "★ LINH THÚ — CHỌN VÀ NUÔI LỚN";
             title.Font = new Font("Segoe UI", 9.8f, FontStyle.Bold);
             title.ForeColor = Color.FromArgb(255, 218, 90);
@@ -331,20 +336,23 @@ namespace DesktopDragon3D
             _cardPhoenix.Click += delegate { SetView(MascotKind.Phoenix, _state.GetPhoenixStar()); };
             Controls.Add(_cardDragon);
             Controls.Add(_cardPhoenix);
+            _cardPikachu.Bounds = new Rectangle(12, 258, 214, 98);
+            _cardPikachu.Click += delegate { SetPikachuView(); };
+            Controls.Add(_cardPikachu);
 
-            _btnDeploy = DragonShopForm.MakeFlatBtn("", new Point(12, 262), new Size(214, 42), Color.FromArgb(142, 90, 18));
+            _btnDeploy = DragonShopForm.MakeFlatBtn("", new Point(12, 366), new Size(214, 42), Color.FromArgb(142, 90, 18));
             _btnDeploy.Font = new Font("Segoe UI", 9.6f, FontStyle.Bold);
             _btnDeploy.Click += delegate { Deploy(); };
             Controls.Add(_btnDeploy);
 
             _stage = new DragonFittingStageControl(_state, _assets);
-            _stage.Bounds = new Rectangle(236, 50, Width - 248, 254);
+            _stage.Bounds = new Rectangle(236, 50, Width - 248, 328);
             Controls.Add(_stage);
 
-            Button fire = DragonShopForm.MakeFlatBtn("Phun Lửa Thử", new Point(12, 312), new Size(104, 30), Color.FromArgb(128, 52, 24));
+            Button fire = DragonShopForm.MakeFlatBtn("Phun Lửa Thử", new Point(12, 416), new Size(104, 30), Color.FromArgb(128, 52, 24));
             fire.Click += delegate { _stage.TriggerPreviewBreath(); };
             Controls.Add(fire);
-            Button sleep = DragonShopForm.MakeFlatBtn("Ngủ / Thức", new Point(122, 312), new Size(104, 30), Color.FromArgb(64, 48, 102));
+            Button sleep = DragonShopForm.MakeFlatBtn("Ngủ / Thức", new Point(122, 416), new Size(104, 30), Color.FromArgb(64, 48, 102));
             sleep.Click += delegate { _stage.PreviewSleeping = !_stage.PreviewSleeping; };
             Controls.Add(sleep);
 
@@ -352,21 +360,46 @@ namespace DesktopDragon3D
             hint.Text = "Linh thú đang xuất chiến nhận +1 EXP cho mỗi phím gõ hoặc click chuột (+1 Điểm Đổi Quà).\n\nBấm vào từng mốc 1★ → 5★ bên phải để xem thử hình dáng tiến hóa từ nhỏ đến lớn!";
             hint.ForeColor = Color.FromArgb(190, 184, 210);
             hint.Font = new Font("Segoe UI", 8.2f, FontStyle.Regular);
-            hint.Bounds = new Rectangle(12, 352, 214, 140);
+            hint.Bounds = new Rectangle(12, 454, 214, 118);
             Controls.Add(hint);
 
             _growth = new MascotGrowthControl(_state, _assets);
-            _growth.Bounds = new Rectangle(236, 312, Width - 248, 182);
+            _growth.Bounds = new Rectangle(236, 386, Width - 248, 182);
             _growth.StarClicked += delegate(int star) { SetView(_viewKind, star); };
             Controls.Add(_growth);
 
+            _pikachuInfo = new Label();     // takes the place of the star panel, Pikachu has no stars
+            _pikachuInfo.Bounds = _growth.Bounds;
+            _pikachuInfo.Padding = new Padding(12);
+            _pikachuInfo.BackColor = Color.FromArgb(25, 20, 36);
+            _pikachuInfo.ForeColor = Color.FromArgb(222, 218, 236);
+            _pikachuInfo.Text = "Pikachu không có cấp sao, không cần nuôi EXP.\n\n"
+                + "• Giữ con lăn chuột: 10 Vạn Vôn theo con trỏ\n"
+                + "• Chuột phải vào Pikachu: bảng hành động\n"
+                + "• Menu > Cả Hai: đi cùng Rồng hoặc Phượng";
+            Controls.Add(_pikachuInfo);
+
             Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
             Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
-            SetView(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
+            if (_state.IsPikachuAlone) SetPikachuView();
+            else SetView(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
+        }
+
+        private void SetPikachuView()
+        {
+            _viewPikachu = true;
+            _growth.Visible = false;
+            _pikachuInfo.Visible = true;
+            _stage.PreviewPikachu();
+            _stage.Caption = "Pikachu • Giữ chuột trong khung để phóng điện";
+            RefreshRoom();
         }
 
         private void SetView(MascotKind kind, int star)
         {
+            _viewPikachu = false;
+            _growth.Visible = true;
+            _pikachuInfo.Visible = false;
             _viewKind = kind;
             _viewStar = Math.Max(1, Math.Min(5, star));
             _knownDragonStar = _state.GetDragonStar();
@@ -381,11 +414,24 @@ namespace DesktopDragon3D
 
         private void Deploy()
         {
-            if (_state.ActiveMascot == _viewKind) return;
-            _state.ActiveMascot = _viewKind;
+            if (IsViewedDeployed())
+            {
+                if (LaunchPicker) Hide();
+                return;
+            }
+            if (_viewPikachu) _state.PetMode = PetDisplayMode.PikachuOnly;
+            else _state.DeployMainMascot(_viewKind);
             _state.Save();
-            SetView(_viewKind, _state.GetMascotStar(_viewKind));
+            if (_viewPikachu) RefreshRoom();
+            else SetView(_viewKind, _state.GetMascotStar(_viewKind));
             if (MascotChanged != null) MascotChanged();
+            if (LaunchPicker) Hide();
+        }
+
+        private bool IsViewedDeployed()
+        {
+            if (_viewPikachu) return _state.IsPikachuAlone;
+            return _state.PetMode == PetDisplayMode.DragonOnly && _state.ActiveMascot == _viewKind;
         }
 
         public void RefreshRoom()
@@ -394,8 +440,8 @@ namespace DesktopDragon3D
             int pStar = _state.GetPhoenixStar();
             if (dStar != _knownDragonStar || pStar != _knownPhoenixStar)
             {
-                bool followingDragon = _viewKind == MascotKind.Dragon && _viewStar == _knownDragonStar && dStar != _knownDragonStar;
-                bool followingPhoenix = _viewKind == MascotKind.Phoenix && _viewStar == _knownPhoenixStar && pStar != _knownPhoenixStar;
+                bool followingDragon = !_viewPikachu && _viewKind == MascotKind.Dragon && _viewStar == _knownDragonStar && dStar != _knownDragonStar;
+                bool followingPhoenix = !_viewPikachu && _viewKind == MascotKind.Phoenix && _viewStar == _knownPhoenixStar && pStar != _knownPhoenixStar;
                 _knownDragonStar = dStar;
                 _knownPhoenixStar = pStar;
                 if (followingDragon) { SetView(MascotKind.Dragon, dStar); return; }
@@ -406,12 +452,16 @@ namespace DesktopDragon3D
             RealmInfo pLook = PhoenixCatalog.Get(pStar).Look;
             bool phoenixOut = _state.ActiveMascot == MascotKind.Phoenix;
             _cardDragon.UpdateCard(_assets.GetDragonPortrait(dStar), "Thần Long",
-                string.Format("{0}★ {1}", dStar, dLook.Name), dLook.PrimaryColor, !phoenixOut, _viewKind == MascotKind.Dragon);
+                string.Format("{0}★ {1}", dStar, dLook.Name), dLook.PrimaryColor, !phoenixOut && !_state.IsPikachuAlone, !_viewPikachu && _viewKind == MascotKind.Dragon);
             _cardPhoenix.UpdateCard(_assets.GetPhoenixPortrait(pStar), "Phượng Hoàng Lửa",
-                string.Format("{0}★ {1}", pStar, pLook.Name), pLook.PrimaryColor, phoenixOut, _viewKind == MascotKind.Phoenix);
+                string.Format("{0}★ {1}", pStar, pLook.Name), pLook.PrimaryColor, phoenixOut && !_state.IsPikachuAlone, !_viewPikachu && _viewKind == MascotKind.Phoenix);
+            _cardPikachu.UpdateCard(_assets.PikachuIdle, "Pikachu", "10 Vạn Vôn, chạy theo chuột",
+                Color.FromArgb(255, 224, 52), _state.PetMode != PetDisplayMode.DragonOnly, _viewPikachu);
 
-            bool active = _state.ActiveMascot == _viewKind;
-            _btnDeploy.Text = active ? "✓ Đang Xuất Chiến" : "Xuất Chiến";
+            bool active = IsViewedDeployed();
+            string viewName = _viewPikachu ? "Pikachu" : (_viewKind == MascotKind.Phoenix ? "Phượng Hoàng" : "Thần Long");
+            _btnDeploy.Text = LaunchPicker ? "Chọn " + viewName : (active ? "✓ Đang Xuất Chiến" : "Xuất Chiến");
+            _title.Text = LaunchPicker ? "★ HÔM NAY BẠN CHỌN AI? RỒNG • PHƯỢNG • PIKACHU" : "★ LINH THÚ — CHỌN VÀ NUÔI LỚN";
             _btnDeploy.BackColor = active ? Color.FromArgb(30, 100, 70) : Color.FromArgb(142, 90, 18);
             _growth.Invalidate();
         }

@@ -17,9 +17,11 @@ namespace DesktopDragon3D
         private readonly PhoenixRenderer _phoenixRenderer;
         private Dragon3DRenderer _previewRenderer;
         private MascotKind _mascot = MascotKind.Dragon;
+        private readonly Pikachu25DRenderer _pikachuPreviewRenderer;
 
         private DragonVisualLoadout _previewLoadout;
         private bool _previewSleeping = false;
+        private bool _showPikachu = false;
         private float _previewFireTimer = 0.0f;
         private bool _mouseAiming = false;
         private Point _aimPt;
@@ -34,6 +36,7 @@ namespace DesktopDragon3D
             _dragonRenderer = new Dragon3DRenderer(assets);
             _phoenixRenderer = new PhoenixRenderer(assets);
             _previewRenderer = _dragonRenderer;
+            _pikachuPreviewRenderer = new Pikachu25DRenderer(assets);
 
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             BackColor = Color.FromArgb(16, 13, 24);
@@ -110,9 +113,16 @@ namespace DesktopDragon3D
             {
                 _previewLoadout = activeGear;
             }
+            _showPikachu = false;
             SetMascot(kind, clamped);
             if (kind == MascotKind.Dragon)
                 InitGracefulStagePose(Width * 0.44f + 36f * StageScale, Height * 0.54f, StageScale);
+        }
+
+        public void PreviewPikachu()
+        {
+            _previewSleeping = false;
+            _showPikachu = true;
         }
 
         public string Caption
@@ -171,6 +181,7 @@ namespace DesktopDragon3D
 
         public void SetPreviewLoadout(Dictionary<EquipCategory, string> previewMap, string lastTriedName)
         {
+            _showPikachu = false;       // shop gear is for the dragon
             _previewLoadout = DragonVisualLoadout.FromDictionary(previewMap, _state.GetCurrentRealm());
             if (!string.IsNullOrEmpty(lastTriedName))
                 _tryingLabel = "Đang thử: " + lastTriedName;
@@ -180,6 +191,7 @@ namespace DesktopDragon3D
 
         public void ResetToActualEquipped()
         {
+            _showPikachu = false;
             _previewLoadout = _state.GetActiveLoadout();
             _tryingLabel = "Kéo chuột thử Lửa hoặc bấm thẻ để mặc thử!";
             _previewSleeping = false;
@@ -203,7 +215,7 @@ namespace DesktopDragon3D
         public void TriggerPreviewBreath()
         {
             _previewSleeping = false;
-            _previewFireTimer = 1.25f;
+            _previewFireTimer = _showPikachu ? 2.8f : 1.25f;
         }
 
         public void StepPreview(float dt)
@@ -263,6 +275,28 @@ namespace DesktopDragon3D
                 _previewRenderer.FacingSign = 1.0f;
             }
 
+            if (_showPikachu)
+            {
+                float pScale = (Height < 230) ? 0.84f : 1.08f;
+                float px = Width * 0.5f;
+                float py = _previewSleeping ? (cy + 34f * pScale) : (cy + 46f * pScale);
+                float facing = 1f;
+                PikachuAction act = _previewSleeping ? PikachuAction.Sleep : PikachuAction.WaveHappy;
+                PointF? tgt = null;
+                if (!_previewSleeping && (_mouseAiming || _previewFireTimer > 0f))
+                {
+                    act = PikachuAction.Thunderbolt;
+                    px = Width * 0.36f;
+                    tgt = _mouseAiming
+                        ? (PointF?)new PointF(_aimPt.X, _aimPt.Y)
+                        : new PointF(Width * 0.86f, py - 58f * pScale);
+                    facing = (tgt.Value.X >= px) ? 1f : -1f;
+                }
+                _pikachuPreviewRenderer.StepVisuals(dt, act, px, py, 0f, 0f, facing, pScale, tgt, 2.8f, _mouseAiming);
+                Invalidate();
+                return;
+            }
+
             _previewRenderer.PerchBlend += ((_previewSleeping ? 1f : 0f) - _previewRenderer.PerchBlend) * Math.Min(1f, dt * 5f);
             _previewRenderer.SleepBlend += ((_previewSleeping ? 1f : 0f) - _previewRenderer.SleepBlend) * Math.Min(1f, dt * 5f);
             // Gentle aerial breeze keeps the hovering 3D mannequin dragon gracefully extended in an S-wave!
@@ -314,6 +348,7 @@ namespace DesktopDragon3D
             {
                 _dragonRenderer.Dispose();
                 _phoenixRenderer.Dispose();
+                _pikachuPreviewRenderer.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -364,12 +399,29 @@ namespace DesktopDragon3D
                 g.DrawImage(_assets.CloudNest, cx - cw * 0.5f, cloudY, cw, ch);
             }
 
-            // Render the Live 3D Articulated Dragon wearing the Preview Loadout!
-            _previewRenderer.RenderDragon(
-                g, 0, 0, Width, Height,
-                realm, _previewLoadout, StageScale, StageJoints,
-                _previewSleeping ? 8f : 180f,
-                _previewSleeping, 0.35f);
+            // Render either the Live Anime Pikachu Skin OR the 3D Articulated Dragon!
+            if (_showPikachu)
+            {
+                float pScale = (Height < 230) ? 0.84f : 1.08f;
+                float px = (!_previewSleeping && (_mouseAiming || _previewFireTimer > 0f)) ? (Width * 0.36f) : (Width * 0.5f);
+                float py = _previewSleeping ? (cy + 34f * pScale) : (cy + 46f * pScale);
+                float facing = 1f;
+                PikachuAction act = _previewSleeping ? PikachuAction.Sleep : PikachuAction.WaveHappy;
+                if (!_previewSleeping && (_mouseAiming || _previewFireTimer > 0f))
+                {
+                    act = PikachuAction.Thunderbolt;
+                    if (_mouseAiming && _aimPt.X < px) facing = -1f;
+                }
+                _pikachuPreviewRenderer.RenderPikachuScene(g, 0f, 0f, px, py, facing, pScale, act, 0f, _previewSleeping);
+            }
+            else
+            {
+                _previewRenderer.RenderDragon(
+                    g, 0, 0, Width, Height,
+                    realm, _previewLoadout, StageScale, StageJoints,
+                    _previewSleeping ? 8f : 180f,
+                    _previewSleeping, 0.35f);
+            }
 
             // Stage Frame & Title Banner
             using (Pen borderPen = new Pen(Color.FromArgb(150, 255, 208, 85), 1.4f))
@@ -687,12 +739,15 @@ namespace DesktopDragon3D
         // "Linh Thú" tab: choose the mascot and inspect 1★ -> 5★ forms for BOTH Dragon and Phoenix!
         private bool _mascotTab = true;
         private MascotKind _viewKind;
+        private bool _viewPikachu;
+        private bool _knownPikachuAlone;
         private int _viewStar;
         private int _knownDragonStar;
         private int _knownPhoenixStar;
         private Button _btnMascotTab;
         private VisualShopCardControl _cardDragon;
         private VisualShopCardControl _cardPhoenix;
+        private VisualShopCardControl _cardPikachu;
         private MascotGrowthControl _growth;
 
         // Custom Header & Top Stats
@@ -760,7 +815,8 @@ namespace DesktopDragon3D
 
             BuildAllControls();
             _knownMascot = _state.ActiveMascot;
-            ShowMascot(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
+            _knownPikachuAlone = _state.IsPikachuAlone;
+            ShowDeployed();
             ApplyViewModeLayout(true);
             RefreshHeaderStats();
             PopulateCategoryCards();
@@ -799,8 +855,36 @@ namespace DesktopDragon3D
             PutOnStage(tried);
         }
 
+        private void ShowDeployed()
+        {
+            if (_state.IsPikachuAlone) ShowPikachu();
+            else ShowMascot(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
+        }
+
+        private void ShowPikachu()
+        {
+            _viewPikachu = true;
+            _fittingStage.PreviewPikachu();
+            _fittingStage.Caption = "Pikachu • Giữ chuột trong khung để phóng điện";
+            _growth.Visible = false;    // Pikachu has no star forms
+            RefreshMascotTab();
+        }
+
+        private void DeployPikachu()
+        {
+            bool changed = !_state.IsPikachuAlone;
+            _state.PetMode = PetDisplayMode.PikachuOnly;
+            _knownPikachuAlone = true;
+            ShowPikachu();
+            if (!changed) return;
+            _state.Save();
+            if (MascotChanged != null) MascotChanged();
+        }
+
         private void ShowMascot(MascotKind kind, int star)
         {
+            _viewPikachu = false;
+            _growth.Visible = true;
             _viewKind = kind;
             _viewStar = Math.Max(1, Math.Min(5, star));
             _knownDragonStar = _state.GetDragonStar();
@@ -815,8 +899,9 @@ namespace DesktopDragon3D
 
         private void DeployMascot(MascotKind kind)
         {
-            bool changed = _state.ActiveMascot != kind;
-            _state.ActiveMascot = kind;
+            bool changed = _state.ActiveMascot != kind || _state.PetMode != PetDisplayMode.DragonOnly;
+            _state.DeployMainMascot(kind);
+            _knownPikachuAlone = false;
             _knownMascot = kind;
             ShowMascot(kind, _state.GetMascotStar(kind));
             if (!changed) return;
@@ -830,8 +915,8 @@ namespace DesktopDragon3D
             int pStar = _state.GetPhoenixStar();
             if (dStar != _knownDragonStar || pStar != _knownPhoenixStar)
             {
-                bool followingDragon = _viewKind == MascotKind.Dragon && _viewStar == _knownDragonStar && dStar != _knownDragonStar;
-                bool followingPhoenix = _viewKind == MascotKind.Phoenix && _viewStar == _knownPhoenixStar && pStar != _knownPhoenixStar;
+                bool followingDragon = !_viewPikachu && _viewKind == MascotKind.Dragon && _viewStar == _knownDragonStar && dStar != _knownDragonStar;
+                bool followingPhoenix = !_viewPikachu && _viewKind == MascotKind.Phoenix && _viewStar == _knownPhoenixStar && pStar != _knownPhoenixStar;
                 _knownDragonStar = dStar;
                 _knownPhoenixStar = pStar;
                 if (followingDragon) { ShowMascot(MascotKind.Dragon, dStar); return; }
@@ -844,12 +929,13 @@ namespace DesktopDragon3D
             _cardDragon.Item.Name = string.Format("Thần Long • {0}★ (Lv.{1})", dStar, _state.GetCurrentLevel());
             _cardDragon.Item.AccentColor = dLook.PrimaryColor;
             _cardDragon.Thumb = _assets.GetDragonPortrait(dStar);
-            _cardDragon.UpdateCardState(true, !phoenixOut, _viewKind == MascotKind.Dragon, true);
+            _cardDragon.UpdateCardState(true, !phoenixOut && !_state.IsPikachuAlone, !_viewPikachu && _viewKind == MascotKind.Dragon, true);
 
             _cardPhoenix.Item.Name = string.Format("Phượng Hoàng Lửa • {0}★", pStar);
             _cardPhoenix.Item.AccentColor = pLook.PrimaryColor;
             _cardPhoenix.Thumb = _assets.GetPhoenixPortrait(pStar);
-            _cardPhoenix.UpdateCardState(true, phoenixOut, _viewKind == MascotKind.Phoenix, true);
+            _cardPhoenix.UpdateCardState(true, phoenixOut && !_state.IsPikachuAlone, !_viewPikachu && _viewKind == MascotKind.Phoenix, true);
+            _cardPikachu.UpdateCardState(true, _state.IsPikachuAlone, _viewPikachu, true);
             _growth.Invalidate();
         }
 
@@ -871,6 +957,7 @@ namespace DesktopDragon3D
                 // These leave the card list while another tab is open, so the form does not own them then.
                 _cardDragon.Dispose();
                 _cardPhoenix.Dispose();
+                _cardPikachu.Dispose();
                 _growth.Dispose();
             }
             base.Dispose(disposing);
@@ -990,7 +1077,7 @@ namespace DesktopDragon3D
                 _mascotTab = true;
                 UpdateTabVisuals();
                 PopulateCategoryCards();
-                ShowMascot(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
+                ShowDeployed();
             };
             Array cats = Enum.GetValues(typeof(EquipCategory));
             foreach (EquipCategory cat in cats)
@@ -1016,6 +1103,13 @@ namespace DesktopDragon3D
 
             _cardDragon = MakeMascotCard(MascotKind.Dragon, "Tiến hóa 1★ → 5★, Long Lân PvP & mặc 8 món Bảo Các. Xuất chiến +1 EXP.");
             _cardPhoenix = MakeMascotCard(MascotKind.Phoenix, "Thần điểu tiến hóa 1★ → 5★, có Niết Bàn PvP. Xuất chiến gõ/click +1 EXP.");
+            _cardPikachu = new VisualShopCardControl(new ShopItemDef(0, "mascot_Pikachu", EquipCategory.Skin, "Pikachu",
+                "Chạy theo chuột, phóng 10 Vạn Vôn. Miễn phí, không tính sao. Bật cùng Rồng/Phượng ở Menu > Cả Hai.",
+                0, 0, Color.FromArgb(255, 224, 52)), _assets.PikachuIdle);
+            _cardPikachu.EquipText = "Xuất Chiến";
+            _cardPikachu.EquippedText = "✓ Đang Dùng";
+            _cardPikachu.TryClicked += delegate { ShowPikachu(); };
+            _cardPikachu.ActionClicked += delegate { DeployPikachu(); };
             _growth = new MascotGrowthControl(_state, _assets);
             _growth.Margin = new Padding(5);
             _growth.StarClicked += delegate(int star) { ShowMascot(_viewKind, star); };
@@ -1050,7 +1144,7 @@ namespace DesktopDragon3D
             {
                 CopyEquippedToPreview();
                 _fittingStage.ResetToActualEquipped();
-                if (_mascotTab) ShowMascot(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
+                if (_mascotTab) ShowDeployed();
                 else PutOnStage(null);
                 RefreshCardStates();
             };
@@ -1342,10 +1436,11 @@ namespace DesktopDragon3D
             _btnFollowToggle.BackColor = _state.FollowMouseMode ? Color.FromArgb(28, 95, 68) : Color.FromArgb(72, 50, 110);
             _syncing = false;
 
-            if (_knownMascot != _state.ActiveMascot)
+            if (_knownMascot != _state.ActiveMascot || _knownPikachuAlone != _state.IsPikachuAlone)
             {
                 _knownMascot = _state.ActiveMascot;
-                if (_mascotTab) ShowMascot(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
+                _knownPikachuAlone = _state.IsPikachuAlone;
+                if (_mascotTab) ShowDeployed();
                 else PutOnStage(null);
             }
         }
@@ -1407,6 +1502,7 @@ namespace DesktopDragon3D
                     int wide = Width - 44;
                     _cardDragon.Width = wide;
                     _cardPhoenix.Width = wide;
+                    _cardPikachu.Width = wide;
                     _growth.Size = new Size(wide, 192);
                 }
                 else
@@ -1415,9 +1511,10 @@ namespace DesktopDragon3D
                     // and the full 1★ -> 5★ Phoenix Evolution & Niết Bàn PvP Showcase right below on Row 2 (zero scrolling needed)!
                     _cardDragon.Width = 318;
                     _cardPhoenix.Width = 318;
-                    _growth.Size = new Size(646, 292);
+                    _cardPikachu.Width = 646;
+                    _growth.Size = new Size(646, 184);
                 }
-                _cardsFlow.Controls.AddRange(new Control[] { _cardDragon, _cardPhoenix, _growth });
+                _cardsFlow.Controls.AddRange(new Control[] { _cardDragon, _cardPhoenix, _cardPikachu, _growth });
                 RefreshMascotTab();
                 _cardsFlow.AutoScrollPosition = new Point(0, 0);
                 _cardsFlow.ResumeLayout();

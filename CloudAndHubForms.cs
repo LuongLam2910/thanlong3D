@@ -909,6 +909,10 @@ namespace DesktopDragon3D
         private Button _btnNestVis;
         private Button _btnScoreVis;
         private Button _btnMidFire;
+        private Button _btnPetDragon;
+        private Button _btnPetPikachu;
+        private Button _btnPetBoth;
+        private Button _btnPikachuActions;
         private Button _btnMultiplayer;
         private Button _btnShopCompact;
         private Button _btnShopFull;
@@ -921,6 +925,7 @@ namespace DesktopDragon3D
         public event Action SettingsChanged;
         public event Action<bool> OpenShopRequested;
         public event Action OpenMultiplayerRequested;
+        public event Action OpenPikachuPanelRequested;
         public event Action OpenMascotRoomRequested;
         public event Action ResetPositionsRequested;
         public event Action UpdateRequested;
@@ -933,7 +938,7 @@ namespace DesktopDragon3D
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
-            Size = new Size(304, 610);
+            Size = new Size(304, 690);
             BackColor = Color.FromArgb(20, 16, 28);
             ForeColor = Color.FromArgb(242, 238, 248);
             Font = new Font("Segoe UI", 8.8f, FontStyle.Regular);
@@ -1048,8 +1053,48 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnMascot);
 
+            // Who is on the desktop: the main mascot (dragon or phoenix), Pikachu, or both.
+            _btnPetDragon = MakeMenuBtn("★ Rồng", new Point(14, 170), new Size(88, 32), Color.FromArgb(52, 42, 74));
+            _btnPetDragon.Click += delegate
+            {
+                _state.DeployMainMascot(_state.ActiveMascot);
+                _state.Save();
+                RefreshMenuState();
+                if (SettingsChanged != null) SettingsChanged();
+            };
+            Controls.Add(_btnPetDragon);
+
+            _btnPetPikachu = MakeMenuBtn("⚡ Pikachu", new Point(108, 170), new Size(88, 32), Color.FromArgb(132, 92, 18));
+            _btnPetPikachu.Click += delegate
+            {
+                _state.PetMode = PetDisplayMode.PikachuOnly;
+                _state.Save();
+                RefreshMenuState();
+                if (SettingsChanged != null) SettingsChanged();
+            };
+            Controls.Add(_btnPetPikachu);
+
+            _btnPetBoth = MakeMenuBtn("✦ Cả Hai", new Point(202, 170), new Size(88, 32), Color.FromArgb(32, 94, 72));
+            _btnPetBoth.Click += delegate
+            {
+                _state.PetMode = PetDisplayMode.BothPets;
+                _state.Save();
+                RefreshMenuState();
+                if (SettingsChanged != null) SettingsChanged();
+            };
+            Controls.Add(_btnPetBoth);
+
+            _btnPikachuActions = MakeMenuBtn("⚡ Bảng Hành Động Pikachu (Sét, Ketchup...)", new Point(14, 210), new Size(276, 34), Color.FromArgb(148, 98, 18));
+            _btnPikachuActions.FlatAppearance.BorderColor = Color.FromArgb(245, 255, 224, 75);
+            _btnPikachuActions.Click += delegate
+            {
+                Hide();
+                if (OpenPikachuPanelRequested != null) OpenPikachuPanelRequested();
+            };
+            Controls.Add(_btnPikachuActions);
+
             // Toggle Buttons
-            _btnMode = MakeMenuBtn("", new Point(14, 170), new Size(276, 34), Color.FromArgb(30, 88, 66));
+            _btnMode = MakeMenuBtn("", new Point(14, 250), new Size(276, 34), Color.FromArgb(30, 88, 66));
             _btnMode.Click += delegate
             {
                 _state.FollowMouseMode = !_state.FollowMouseMode;
@@ -1059,7 +1104,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnMode);
 
-            _btnNestVis = MakeMenuBtn("", new Point(14, 210), new Size(276, 34), Color.FromArgb(52, 42, 76));
+            _btnNestVis = MakeMenuBtn("", new Point(14, 290), new Size(276, 34), Color.FromArgb(52, 42, 76));
             _btnNestVis.Click += delegate
             {
                 _state.NestHidden = !_state.NestHidden;
@@ -1069,7 +1114,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnNestVis);
 
-            _btnScoreVis = MakeMenuBtn("", new Point(14, 250), new Size(276, 34), Color.FromArgb(42, 38, 64));
+            _btnScoreVis = MakeMenuBtn("", new Point(14, 330), new Size(276, 34), Color.FromArgb(42, 38, 64));
             _btnScoreVis.Click += delegate
             {
                 _state.ShowHudAlways = !_state.ShowHudAlways;
@@ -1079,7 +1124,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnScoreVis);
 
-            _btnMidFire = MakeMenuBtn("", new Point(14, 290), new Size(276, 34), Color.FromArgb(110, 46, 22));
+            _btnMidFire = MakeMenuBtn("", new Point(14, 370), new Size(276, 34), Color.FromArgb(110, 46, 22));
             _btnMidFire.Click += delegate
             {
                 _state.MiddleDragFireEnabled = !_state.MiddleDragFireEnabled;
@@ -1089,7 +1134,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnMidFire);
 
-            _btnMultiplayer = MakeMenuBtn("⚔ Phòng Bạn Bè • PK & Chat Online", new Point(14, 330), new Size(276, 36), Color.FromArgb(146, 42, 48));
+            _btnMultiplayer = MakeMenuBtn("⚔ Phòng Bạn Bè • PK & Chat Online", new Point(14, 410), new Size(276, 36), Color.FromArgb(146, 42, 48));
             _btnMultiplayer.FlatAppearance.BorderColor = Color.FromArgb(245, 255, 215, 85);
             _btnMultiplayer.Click += delegate
             {
@@ -1103,11 +1148,11 @@ namespace DesktopDragon3D
             lShopHdr.Text = "MỞ CỬA HÀNG ĐỔI ĐIỂM & XEM THỬ RỒNG 3D:";
             lShopHdr.Font = new Font("Segoe UI", 7.6f, FontStyle.Bold);
             lShopHdr.ForeColor = Color.FromArgb(190, 182, 212);
-            lShopHdr.Location = new Point(14, 376);
+            lShopHdr.Location = new Point(14, 456);
             lShopHdr.Size = new Size(276, 16);
             Controls.Add(lShopHdr);
 
-            _btnShopCompact = MakeMenuBtn("« Ô Nhỏ Bên Cạnh", new Point(14, 396), new Size(134, 38), Color.FromArgb(115, 76, 20));
+            _btnShopCompact = MakeMenuBtn("« Ô Nhỏ Bên Cạnh", new Point(14, 476), new Size(134, 38), Color.FromArgb(115, 76, 20));
             _btnShopCompact.Click += delegate
             {
                 Hide();
@@ -1115,7 +1160,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnShopCompact);
 
-            _btnShopFull = MakeMenuBtn("» Mở To Đầy Đủ", new Point(156, 396), new Size(134, 38), Color.FromArgb(135, 88, 22));
+            _btnShopFull = MakeMenuBtn("» Mở To Đầy Đủ", new Point(156, 476), new Size(134, 38), Color.FromArgb(135, 88, 22));
             _btnShopFull.Click += delegate
             {
                 Hide();
@@ -1124,7 +1169,7 @@ namespace DesktopDragon3D
             Controls.Add(_btnShopFull);
 
             // Bottom Utility Row
-            _btnFps = MakeMenuBtn("", new Point(14, 444), new Size(276, 32), Color.FromArgb(24, 70, 96));
+            _btnFps = MakeMenuBtn("", new Point(14, 524), new Size(276, 32), Color.FromArgb(24, 70, 96));
             _btnFps.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
             _btnFps.Click += delegate
             {
@@ -1135,7 +1180,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnFps);
 
-            _btnStartup = MakeMenuBtn("", new Point(14, 484), new Size(276, 30), Color.FromArgb(34, 30, 48));
+            _btnStartup = MakeMenuBtn("", new Point(14, 564), new Size(276, 30), Color.FromArgb(34, 30, 48));
             _btnStartup.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             _btnStartup.Click += delegate
             {
@@ -1144,12 +1189,12 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnStartup);
 
-            _btnUpdate = MakeMenuBtn("", new Point(14, 520), new Size(276, 30), Color.FromArgb(34, 30, 48));
+            _btnUpdate = MakeMenuBtn("", new Point(14, 600), new Size(276, 30), Color.FromArgb(34, 30, 48));
             _btnUpdate.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             _btnUpdate.Click += delegate { if (UpdateRequested != null) UpdateRequested(); };
             Controls.Add(_btnUpdate);
 
-            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 558), new Size(156, 32), Color.FromArgb(40, 36, 56));
+            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 638), new Size(156, 32), Color.FromArgb(40, 36, 56));
             btnReset.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             btnReset.Click += delegate
             {
@@ -1157,7 +1202,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(btnReset);
 
-            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 558), new Size(114, 32), Color.FromArgb(92, 28, 36));
+            Button btnExit = MakeMenuBtn("Thoát Ứng Dụng", new Point(176, 638), new Size(114, 32), Color.FromArgb(92, 28, 36));
             btnExit.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
             btnExit.Click += delegate
             {
@@ -1228,6 +1273,15 @@ namespace DesktopDragon3D
                 ? string.Format("Linh Thú: Phượng Hoàng {0}★ (Click để Đổi)", _state.GetPhoenixStar())
                 : string.Format("Linh Thú: Thần Long {0}★ (Click để Đổi)", _state.GetDragonStar());
 
+            _btnPetDragon.BackColor = (_state.PetMode == PetDisplayMode.DragonOnly) ? Color.FromArgb(148, 52, 34) : Color.FromArgb(42, 36, 58);
+            _btnPetPikachu.BackColor = (_state.PetMode == PetDisplayMode.PikachuOnly) ? Color.FromArgb(178, 122, 16) : Color.FromArgb(42, 36, 58);
+            _btnPetBoth.BackColor = (_state.PetMode == PetDisplayMode.BothPets) ? Color.FromArgb(28, 108, 78) : Color.FromArgb(42, 36, 58);
+
+            string mainName = phoenix ? "Phượng" : "Rồng";
+            _btnPetDragon.Text = (_state.PetMode == PetDisplayMode.DragonOnly) ? "✓ " + mainName : "★ " + mainName;
+            _btnPetPikachu.Text = (_state.PetMode == PetDisplayMode.PikachuOnly) ? "✓ Pikachu" : "⚡ Pikachu";
+            _btnPetBoth.Text = (_state.PetMode == PetDisplayMode.BothPets) ? "✓ Cả Hai" : "✦ Cả Hai";
+
             _btnMode.Text = _state.FollowMouseMode
                 ? "✓ Chế độ: Đang Bay Theo Chuột"
                 : "Chế độ: Đang Ngủ Nghỉ Tại Tổ";
@@ -1244,8 +1298,8 @@ namespace DesktopDragon3D
             _btnScoreVis.BackColor = _state.ShowHudAlways ? Color.FromArgb(42, 62, 82) : Color.FromArgb(56, 44, 72);
 
             _btnMidFire.Text = _state.MiddleDragFireEnabled
-                ? "✓ Dí & Kéo Con Lăn Chuột: Phun Lửa 3D"
-                : "Dí & Kéo Con Lăn Phun Lửa: Đang Tắt";
+                ? "✓ Giữ Con Lăn: Lửa Rồng / Sét Pikachu"
+                : "Giữ Con Lăn Bắn Chiêu: Đang Tắt";
             _btnMidFire.BackColor = _state.MiddleDragFireEnabled ? Color.FromArgb(128, 52, 22) : Color.FromArgb(48, 42, 58);
 
             _btnStartup.Text = IsStartupEnabled()

@@ -28,8 +28,7 @@ namespace DesktopDragon3D
         public bool IsEmberSpark;
         public bool IsIceShard;
         public bool IsLightningBolt;
-        public PointF[] BoltPoints;
-        public PointF[] BoltBranch;
+        public LightningChannel Bolt;
         public bool IsShockwave;
         public bool IsSleepZ;
         public string TextGlyph;
@@ -100,6 +99,7 @@ namespace DesktopDragon3D
         private readonly List<FlameSprite> _flames = new List<FlameSprite>();
         private int _vfxW, _vfxH;
         private float _breathStreamAccum = 0.0f;
+        private double _nextBoltTime = 0.0;
         protected float _muzzleFlashHeat = 0.0f;
         private float _lastBreathAimRad = 0.0f;
         private float _lastBreathReach = 180.0f;
@@ -872,10 +872,12 @@ namespace DesktopDragon3D
             _prevMouthX = mx;
             _prevMouthY = my;
 
-            if ((bCode == 4 || bCode == 5) && _rng.NextDouble() < (bCode == 4 ? 0.88 : 0.48) * chance && Particles.Count < 325)
+            // Few, long-lived channels instead of a new random zigzag every frame.
+            if ((bCode == 4 || bCode == 5) && _animTime >= _nextBoltTime && Particles.Count < 325)
             {
                 Particle3D bolt = BuildFractalLightningParticle(mx, my, aimRad, targetDist, vfxScale, bCode == 5);
                 Particles.Add(bolt);
+                _nextBoltTime = _animTime + (bCode == 4 ? 0.11 : 0.20) + _rng.NextDouble() * 0.06;
             }
 
             if (bCode == 5 && (!isContinuousStream || _rng.NextDouble() < 0.16 * chance))
@@ -894,50 +896,22 @@ namespace DesktopDragon3D
 
         private Particle3D BuildFractalLightningParticle(float mx, float my, float aimRad, float reach, float scale, bool cosmicGold)
         {
-            int segs = 9;
-            PointF[] mainPts = new PointF[segs + 1];
-            mainPts[0] = new PointF(mx, my);
-            float cos = (float)Math.Cos(aimRad);
-            float sin = (float)Math.Sin(aimRad);
-            float px = -sin;
-            float py = cos;
-
-            for (int k = 1; k <= segs; k++)
-            {
-                float frac = k / (float)segs;
-                float env = (float)Math.Sin(frac * Math.PI);
-                float jitter = ((float)_rng.NextDouble() - 0.5f) * 34f * scale * env;
-                mainPts[k] = new PointF(
-                    mx + cos * (reach * frac) + px * jitter,
-                    my + sin * (reach * frac) + py * jitter);
-            }
-
-            // Secondary fork branching off segment 4
-            PointF[] branch = new PointF[5];
-            branch[0] = mainPts[4];
-            float forkAng = aimRad + (_rng.NextDouble() < 0.5 ? 0.45f : -0.45f);
-            float fCos = (float)Math.Cos(forkAng);
-            float fSin = (float)Math.Sin(forkAng);
-            for (int k = 1; k < 5; k++)
-            {
-                float d = (reach * 0.12f) * k;
-                branch[k] = new PointF(
-                    branch[0].X + fCos * d + ((float)_rng.NextDouble() - 0.5f) * 14f * scale,
-                    branch[0].Y + fSin * d + ((float)_rng.NextDouble() - 0.5f) * 14f * scale);
-            }
+            float spread = ((float)_rng.NextDouble() - 0.5f) * 0.16f;
+            PointF from = new PointF(mx, my);
+            PointF to = new PointF(
+                mx + (float)Math.Cos(aimRad + spread) * reach,
+                my + (float)Math.Sin(aimRad + spread) * reach);
 
             Particle3D p = new Particle3D();
             p.X = mx;
             p.Y = my;
             p.IsBreath = true;
             p.IsLightningBolt = true;
-            p.BoltPoints = mainPts;
-            p.BoltBranch = branch;
-            p.MaxLife = 0.14f + (float)_rng.NextDouble() * 0.08f;
-            p.Life = p.MaxLife;
+            p.MainColor = cosmicGold ? Color.FromArgb(255, 190, 70) : Color.FromArgb(138, 84, 255);
+            p.SubColor = cosmicGold ? Color.FromArgb(255, 240, 180) : Color.FromArgb(196, 206, 255);
             p.Size = scale;
-            p.MainColor = cosmicGold ? Color.FromArgb(255, 210, 75) : Color.FromArgb(185, 75, 255);
-            p.SubColor = cosmicGold ? Color.FromArgb(255, 255, 235) : Color.FromArgb(155, 248, 255);
+            p.Bolt = new LightningChannel(_rng, from, to, 4.4f * scale, p.MainColor, p.SubColor, 2, false);
+            p.MaxLife = p.Life = p.Bolt.Duration;
             return p;
         }
 
@@ -2056,38 +2030,11 @@ namespace DesktopDragon3D
 
                 float t = Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife));
 
-                if (p.IsLightningBolt && p.BoltPoints != null)
+                if (p.IsLightningBolt)
                 {
-                    int la = (int)(250 * t);
-                    if (la <= 8) continue;
-                    PointF[] shifted = new PointF[p.BoltPoints.Length];
-                    for (int k = 0; k < shifted.Length; k++)
-                        shifted[k] = new PointF(p.BoltPoints[k].X - winX, p.BoltPoints[k].Y - winY);
-
-                    using (Pen pCorona = new Pen(Color.FromArgb(la / 2, p.MainColor), 8.5f * p.Size))
-                    using (Pen pMid = new Pen(Color.FromArgb(la * 4 / 5, p.SubColor), 4.0f * p.Size))
-                    using (Pen pCore = new Pen(Color.FromArgb(la, 255, 255, 255), 1.8f * p.Size))
-                    {
-                        pCorona.LineJoin = LineJoin.Round;
-                        pMid.LineJoin = LineJoin.Round;
-                        pCore.LineJoin = LineJoin.Round;
-                        g.DrawLines(pCorona, shifted);
-                        g.DrawLines(pMid, shifted);
-                        g.DrawLines(pCore, shifted);
-
-                        if (p.BoltBranch != null)
-                        {
-                            PointF[] br = new PointF[p.BoltBranch.Length];
-                            for (int k = 0; k < br.Length; k++)
-                                br[k] = new PointF(p.BoltBranch[k].X - winX, p.BoltBranch[k].Y - winY);
-                            using (Pen pBrOut = new Pen(Color.FromArgb(la * 2 / 3, p.MainColor), 3.6f * p.Size))
-                            using (Pen pBrIn = new Pen(Color.FromArgb(la, 255, 255, 255), 1.3f * p.Size))
-                            {
-                                g.DrawLines(pBrOut, br);
-                                g.DrawLines(pBrIn, br);
-                            }
-                        }
-                    }
+                    float jawX, jawY;
+                    GetOpenJawsMouthWorldPos(scale, out jawX, out jawY);
+                    p.Bolt.Draw(g, winX, winY, p.MaxLife - p.Life, new PointF(jawX, jawY));
                     continue;
                 }
 
@@ -3178,6 +3125,8 @@ namespace DesktopDragon3D
         private readonly EdgeMenuOrbForm _edgeOrbForm;
         private readonly QuickMenuPopupForm _quickMenuForm;
         private readonly Dragon3DOverlayForm _dragonForm;
+        private readonly PikachuOverlayForm _pikachuForm;
+        private readonly PikachuActionPanelForm _pikachuPanel;
         private readonly Dictionary<string, RemoteDragonOverlayForm> _peerOverlays = new Dictionary<string, RemoteDragonOverlayForm>();
         private DragonShopForm _shopForm;
         private MultiplayerLobbyForm _lobbyForm;
@@ -3212,6 +3161,11 @@ namespace DesktopDragon3D
             _edgeOrbForm = new EdgeMenuOrbForm(_state, _assets.Palettes[1].HeadAwake);
             _quickMenuForm = new QuickMenuPopupForm(_state);
             _dragonForm = new Dragon3DOverlayForm(_state, _nestForm, _assets, _room);
+            _pikachuForm = new PikachuOverlayForm(_state, _nestForm, _assets);
+            _pikachuPanel = new PikachuActionPanelForm(_state, _pikachuForm);
+
+            _pikachuForm.RightClickMenuRequested += delegate(Point pt) { _pikachuPanel.ShowAtPoint(pt); };
+            _pikachuPanel.SettingsChanged += OnAnyStateChanged;
 
             _nestForm.StateChanged += OnAnyStateChanged;
             _nestForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
@@ -3220,7 +3174,8 @@ namespace DesktopDragon3D
             _nestForm.ToggleQuickMenuRequested += ToggleFloatingQuickMenu;
             _nestForm.GlobalInputDetected += delegate(bool isClick, Point pt)
             {
-                _dragonForm.OnUserInputEnergy(isClick, pt);
+                if (_state.PetMode != PetDisplayMode.PikachuOnly) _dragonForm.OnUserInputEnergy(isClick, pt);
+                if (_state.PetMode != PetDisplayMode.DragonOnly) _pikachuForm.OnGlobalUserInput(isClick, pt);
             };
 
             _edgeOrbForm.OrbClicked += ToggleFloatingQuickMenu;
@@ -3228,18 +3183,24 @@ namespace DesktopDragon3D
             _quickMenuForm.SettingsChanged += OnAnyStateChanged;
             _quickMenuForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
             _quickMenuForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
+            _quickMenuForm.OpenPikachuPanelRequested += delegate
+            {
+                Point anchor = new Point(_edgeOrbForm.Left - 8, _edgeOrbForm.Bottom);
+                _pikachuPanel.ShowAtPoint(anchor);
+            };
             _quickMenuForm.OpenMascotRoomRequested += OpenMascotRoom;
             _quickMenuForm.ResetPositionsRequested += delegate
             {
                 _nestForm.ResetToDefaultCorner();
                 _edgeOrbForm.ResetToCorner();
+                _pikachuForm.ResetToTaskbarCorner();
                 OnAnyStateChanged();
             };
             _quickMenuForm.ExitRequested += ExitCleanly;
 
             _trayIcon = new NotifyIcon();
             _trayIcon.Icon = _appIcon;
-            _trayIcon.Text = "Thần Long 3D (Click mở Cửa Hàng / Menu)";
+            _trayIcon.Text = "Thần Long 3D & Pikachu (Click mở Cửa Hàng / Menu)";
             _trayIcon.Visible = true;
             _trayIcon.MouseClick += delegate(object s, MouseEventArgs e)
             {
@@ -3256,7 +3217,8 @@ namespace DesktopDragon3D
             RefreshOrbIcon();
             _nestForm.Show();
             _edgeOrbForm.Show();
-            _dragonForm.Show();
+            if (_state.PetMode != PetDisplayMode.PikachuOnly) _dragonForm.Show();
+            if (_state.PetMode != PetDisplayMode.DragonOnly) _pikachuForm.Show();
 
             UpdateInstaller.CleanUpOldFiles();
             if (UpdateInstaller.JustUpdated)
@@ -3284,11 +3246,17 @@ namespace DesktopDragon3D
 
         private void OpenMascotRoom()
         {
+            ShowMascotRoom(false);
+        }
+
+        private void ShowMascotRoom(bool asLaunchPicker)
+        {
             if (_mascotForm == null || _mascotForm.IsDisposed)
             {
                 _mascotForm = new MascotRoomForm(_state, _assets, _appIcon);
                 _mascotForm.MascotChanged += OnMascotSwitched;
             }
+            _mascotForm.LaunchPicker = asLaunchPicker;
             _mascotForm.RefreshRoom();
             _mascotForm.Show();
             _mascotForm.Activate();
@@ -3297,6 +3265,7 @@ namespace DesktopDragon3D
         private void OnMascotSwitched()
         {
             _dragonForm.OnMascotChanged();
+            if (_state.IsPikachuAlone) _pikachuForm.ShowcaseArrival();
             _room.RecalculateLocalCombatStats(false);
             RefreshOrbIcon();
             OnAnyStateChanged();
@@ -3306,6 +3275,11 @@ namespace DesktopDragon3D
 
         private void RefreshOrbIcon()
         {
+            if (_state.IsPikachuAlone && _assets.PikachuIdle != null)
+            {
+                _edgeOrbForm.SetIcon(_assets.PikachuIdle);
+                return;
+            }
             _edgeOrbForm.SetIcon(_state.ActiveMascot == MascotKind.Phoenix
                 ? _assets.GetPhoenixArt(_state.GetPhoenixStar()).Head
                 : _assets.Palettes[_state.GetActiveLoadout().PaletteIdx].HeadAwake);
@@ -3325,7 +3299,10 @@ namespace DesktopDragon3D
                 {
                     _room.RecalculateLocalCombatStats(false);
                     if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.RefreshAllRoomUi();
-                    _dragonForm.ShowcaseNewlyEquipped(item);
+                    if (_state.PetMode != PetDisplayMode.PikachuOnly)
+                    {
+                        _dragonForm.ShowcaseNewlyEquipped(item);
+                    }
                 };
                 _shopForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
                 _shopForm.Show();
@@ -3349,7 +3326,11 @@ namespace DesktopDragon3D
             {
                 _lobbyForm = new MultiplayerLobbyForm(_state, _room, _appIcon);
                 _lobbyForm.OpenShopRequested += delegate { OpenShopWindow(_state.ShopCompactMode); };
-                _lobbyForm.SwitchMascotRequested += OnMascotSwitched;
+                _lobbyForm.SwitchMascotRequested += delegate
+                {
+                    _state.DeployMainMascot(_state.ActiveMascot);
+                    OnMascotSwitched();
+                };
                 _lobbyForm.Show();
             }
             else
@@ -3414,7 +3395,7 @@ namespace DesktopDragon3D
             if (_pendingOpenHubOnLaunch)
             {
                 _pendingOpenHubOnLaunch = false;
-                OpenShopWindow(false);
+                ShowMascotRoom(true);     // every start by hand begins with: dragon, phoenix or Pikachu?
             }
             else if (_showHubEvent != null && _showHubEvent.WaitOne(0))
             {
@@ -3422,9 +3403,24 @@ namespace DesktopDragon3D
             }
 
             _nestForm.PollFallbackMouseButtons();
-            _dragonForm.StepSimulationAndRender(dt);
+
+            bool showDragon = (_state.PetMode != PetDisplayMode.PikachuOnly);
+            bool showPikachu = (_state.PetMode != PetDisplayMode.DragonOnly);
+
+            if (showDragon)
+            {
+                if (!_dragonForm.Visible) _dragonForm.Show();
+                _dragonForm.StepSimulationAndRender(dt);
+            }
+            else if (_dragonForm.Visible)
+            {
+                _dragonForm.Hide();
+            }
+
+            _pikachuForm.StepAndRender(dt, showPikachu);
             SyncAndStepRemotePeerWindows(dt);
-            _nestForm.UpdateAndRender(dt, _dragonForm.IsSleepingAtNest);
+            bool anySleepingAtNest = (showDragon && _dragonForm.IsSleepingAtNest) || (showPikachu && _pikachuForm.IsSleepingAtNest);
+            _nestForm.UpdateAndRender(dt, anySleepingAtNest);
             _edgeOrbForm.UpdateAndRender(dt, _quickMenuForm.Visible);
 
             if (_shopForm != null && !_shopForm.IsDisposed && _shopForm.Visible)
@@ -3434,7 +3430,8 @@ namespace DesktopDragon3D
             bool mascotRoomOpen = _mascotForm != null && !_mascotForm.IsDisposed && _mascotForm.Visible;
             if (mascotRoomOpen) _mascotForm.StepRoomAnimation(dt);
 
-            _clock.Follow(_dragonForm.MascotPosition, _dragonForm.IsCalm && _peerOverlays.Count == 0, DisplayMonitorHelper.ResolveFpsCap(_state.TargetFpsMode));
+            bool calm = (!showDragon || _dragonForm.IsCalm) && (!showPikachu || _pikachuForm.IsCalm) && _peerOverlays.Count == 0;
+            _clock.Follow(showDragon ? _dragonForm.MascotPosition : _pikachuForm.PetPosition, calm, DisplayMonitorHelper.ResolveFpsCap(_state.TargetFpsMode));
             _state.LiveMeasuredFps = _clock.MeasuredFps;
             _state.LiveMonitorHz = (int)Math.Round(_clock.RefreshRate);
 
@@ -3467,8 +3464,16 @@ namespace DesktopDragon3D
                     NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
                 NativeMethods.SetWindowPos(_edgeOrbForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
                     NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
-                NativeMethods.SetWindowPos(_dragonForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                if (_dragonForm.Visible)
+                {
+                    NativeMethods.SetWindowPos(_dragonForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
+                        NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                }
+                if (_pikachuForm.Visible)
+                {
+                    NativeMethods.SetWindowPos(_pikachuForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
+                        NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                }
             }
         }
 
@@ -3515,7 +3520,9 @@ namespace DesktopDragon3D
             if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.Close();
             if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.Close();
             if (_quickMenuForm != null && !_quickMenuForm.IsDisposed) _quickMenuForm.Close();
+            if (_pikachuPanel != null && !_pikachuPanel.IsDisposed) _pikachuPanel.Close();
             _edgeOrbForm.Close();
+            _pikachuForm.Close();
             _dragonForm.Close();
             _nestForm.Close();
             _assets.Dispose();
@@ -4593,6 +4600,25 @@ namespace DesktopDragon3D
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                     RenderQaPvpArenaSnapshot(args[1]);
+                    return;
+                }
+                if (args[0] == "--qa-pikachu-animation")
+                {
+                    using (DragonAssetBundle assets = new DragonAssetBundle())
+                    {
+                        assets.LoadAll();
+                        PikachuAnimationQa.Run(assets, args[1]);
+                    }
+                    return;
+                }
+                if (args[0] == "--qa-pikachu-snapshot")
+                {
+                    NativeMethods.SetProcessDPIAware();
+                    using (DragonAssetBundle assets = new DragonAssetBundle())
+                    {
+                        assets.LoadAll();
+                        PikachuQaSnapshotRenderer.RenderShowcase(assets, args[1]);
+                    }
                     return;
                 }
             }

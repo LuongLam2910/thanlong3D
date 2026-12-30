@@ -823,7 +823,10 @@ namespace DesktopDragon3D
             l.PaletteIdx = realm.DefaultPaletteIndex;
 
             ShopItemDef sSkin = GetFromMap(map, EquipCategory.Skin);
-            if (sSkin != null && sSkin.VisualCode >= 0 && sSkin.VisualCode <= 8) l.PaletteIdx = sSkin.VisualCode;
+            if (sSkin != null)
+            {
+                if (sSkin.VisualCode >= 0 && sSkin.VisualCode <= 8) l.PaletteIdx = sSkin.VisualCode;
+            }
 
             ShopItemDef sBreath = GetFromMap(map, EquipCategory.Breath);
             l.BreathCode = (sBreath != null) ? sBreath.VisualCode : 0;
@@ -1009,6 +1012,12 @@ namespace DesktopDragon3D
         public int LiveMeasuredFps = 0;         // runtime only: frames shown per second
         public int LiveMonitorHz = 60;          // runtime only: refresh rate of the monitor the mascot is on
 
+        // Pikachu Companion Settings (DragonOnly / PikachuOnly / BothPets)
+        public PetDisplayMode PetMode = PetDisplayMode.DragonOnly;
+        public float PikachuScale = 1.0f;
+        public bool PikachuInteractive = true;
+        public bool PikachuFollowMouse = true;
+
         public int NestX = int.MinValue;
         public int NestY = int.MinValue;
         public int OrbX = int.MinValue;
@@ -1123,6 +1132,15 @@ namespace DesktopDragon3D
         public void AddMascotExp()
         {
             if (ActiveMascot == MascotKind.Phoenix) PhoenixExp++;
+        }
+
+        public bool IsPikachuAlone { get { return PetMode == PetDisplayMode.PikachuOnly; } }
+
+        // Dragon, phoenix and Pikachu are three pets of equal rank: sending one out calls the others back.
+        public void DeployMainMascot(MascotKind kind)
+        {
+            ActiveMascot = kind;
+            PetMode = PetDisplayMode.DragonOnly;
         }
 
         public int GetDragonStar()
@@ -1422,6 +1440,13 @@ namespace DesktopDragon3D
             return _phoenix[star - 1];
         }
 
+        // HD Anime Pikachu Sprites (5 studio-quality transparent PNG poses!)
+        public Bitmap PikachuIdle;
+        public Bitmap PikachuRun;
+        public Bitmap PikachuAttack;
+        public Bitmap PikachuSleep;
+        public Bitmap PikachuKetchup;
+
         public void LoadAll()
         {
             BodyMeta.Load();
@@ -1479,6 +1504,12 @@ namespace DesktopDragon3D
                     BreathSprites[i] = vb;
                 }
             }
+
+            PikachuIdle    = AssetLoader.LoadPng("pikachu_idle.png");
+            PikachuRun     = AssetLoader.LoadPng("pikachu_run.png");
+            PikachuAttack  = AssetLoader.LoadPng("pikachu_attack.png");
+            PikachuSleep   = AssetLoader.LoadPng("pikachu_sleep.png");
+            PikachuKetchup = AssetLoader.LoadPng("pikachu_ketchup.png");
         }
 
         public void Dispose()
@@ -1499,6 +1530,11 @@ namespace DesktopDragon3D
             }
             for (int i = 0; i < BreathSprites.Length; i++)
                 if (BreathSprites[i] != null) BreathSprites[i].Dispose();
+            if (PikachuIdle != null) PikachuIdle.Dispose();
+            if (PikachuRun != null) PikachuRun.Dispose();
+            if (PikachuAttack != null) PikachuAttack.Dispose();
+            if (PikachuSleep != null) PikachuSleep.Dispose();
+            if (PikachuKetchup != null) PikachuKetchup.Dispose();
             for (int i = 0; i < _phoenix.Length; i++)
             {
                 if (_phoenix[i] != null) _phoenix[i].Dispose();

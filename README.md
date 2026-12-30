@@ -1,5 +1,8 @@
 # 🐉 Thần Long 3D Bảo Các & Đấu Trường Online (Desktop Dragon 3D)
 
+> **Bản nâng cấp hoạt ảnh Pikachu 2.5D:** xem hướng dẫn [PIKACHU_ANIMATION_README.md](PIKACHU_ANIMATION_README.md), mở [bản xem trước animation](Pikachu_Animation_Preview.html), và dùng `build.ps1` để tạo lại exe trên Windows.
+
+
 Ứng dụng thú cưng & đấu trường **Rồng Phương Đông 3D Online** sống động ngay trên màn hình Windows Desktop — sử dụng công nghệ **dựng lưới xương sống Spine-3D liền khối (76 trạm Catmull-Rom)**, **Phun Lửa 3D HDR ngẩng đầu há hàm**, **Phòng Bạn Bè Online 6 Số & Mạng LAN**, **Chiến Đấu PvP theo sức mạnh Skin/Giáp**, **Phòng Chat trực tiếp nổi lời thoại trên đầu Rồng**, cùng **Kho Lưu Trữ Mã Hóa Kép Chống Hack (DPAPI + AES-256 + HMAC-SHA256)**.
 
 ![Đấu Trường PvP Online & Phòng Chat Trực Tiếp](docs/preview_pvp.png)

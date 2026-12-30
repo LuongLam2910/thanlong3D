@@ -410,9 +410,32 @@ namespace DesktopDragon3D
                 bw.Write(st.PhoenixExp);
                 bw.Write(st.TargetFpsMode);
 
+                // Optional Pikachu Companion extension trailer ("PIKA"): after the mascot fields, so builds without Pikachu still read those
+                bw.Write(0x50494B41u);
+                bw.Write((int)st.PetMode);
+                bw.Write(st.PikachuScale);
+                bw.Write(st.PikachuInteractive);
+                bw.Write(st.PikachuFollowMouse);
+
                 bw.Flush();
                 return ms.ToArray();
             }
+        }
+
+        private static void TryReadPikachuTrailer(MemoryStream ms, BinaryReader br, DragonStateData st)
+        {
+            if (ms.Length - ms.Position < 14) return;
+            long start = ms.Position;
+            if (br.ReadUInt32() != 0x50494B41u)
+            {
+                ms.Position = start;
+                return;
+            }
+            int pm = br.ReadInt32();
+            if (Enum.IsDefined(typeof(PetDisplayMode), pm)) st.PetMode = (PetDisplayMode)pm;
+            st.PikachuScale = Math.Max(0.45f, Math.Min(2.00f, br.ReadSingle()));
+            st.PikachuInteractive = br.ReadBoolean();
+            st.PikachuFollowMouse = br.ReadBoolean();
         }
 
         private static bool TryDeserializeStateBinary(byte[] raw, DragonStateData st)
@@ -468,6 +491,8 @@ namespace DesktopDragon3D
                         }
                     }
 
+                    // Early Pikachu builds wrote their trailer here, before the mascot fields existed.
+                    TryReadPikachuTrailer(ms, br, st);
                     if (ms.Length - ms.Position >= 12)
                     {
                         st.ActiveMascot = br.ReadInt32() == (int)MascotKind.Phoenix ? MascotKind.Phoenix : MascotKind.Dragon;
@@ -477,6 +502,7 @@ namespace DesktopDragon3D
                     {
                         st.TargetFpsMode = Math.Max(0, Math.Min(3, br.ReadInt32()));
                     }
+                    TryReadPikachuTrailer(ms, br, st);
 
                     st.EnsureTodayDate();
                     EnforceAntiCheatInvariants(st);

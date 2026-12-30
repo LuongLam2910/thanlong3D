@@ -25,7 +25,12 @@ $resArgs = @(
     "/resource:$dir\assets\body_meta.cfg,body_meta.cfg",
     "/resource:$dir\assets\cloud_nest.png,cloud_nest.png",
     "/resource:$dir\assets\shop_icons_atlas.png,shop_icons_atlas.png",
-    "/resource:$dir\assets\breath_vfx_atlas.png,breath_vfx_atlas.png"
+    "/resource:$dir\assets\breath_vfx_atlas.png,breath_vfx_atlas.png",
+    "/resource:$dir\assets\pikachu_idle.png,pikachu_idle.png",
+    "/resource:$dir\assets\pikachu_run.png,pikachu_run.png",
+    "/resource:$dir\assets\pikachu_attack.png,pikachu_attack.png",
+    "/resource:$dir\assets\pikachu_sleep.png,pikachu_sleep.png",
+    "/resource:$dir\assets\pikachu_ketchup.png,pikachu_ketchup.png"
 )
 
 for ($p = 0; $p -lt 9; $p++) {
@@ -56,12 +61,16 @@ $resArgs += "$dir\AppUpdater.cs"
 $resArgs += "$dir\DragonModels.cs"
 $resArgs += "$dir\FrameEngine.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
+$resArgs += "$dir\CinematicLightning.cs"
 $resArgs += "$dir\SecurityVault.cs"
 $resArgs += "$dir\CombatAndMultiplayer.cs"
 $resArgs += "$dir\MultiplayerLobbyForm.cs"
 $resArgs += "$dir\CloudAndHubForms.cs"
 $resArgs += "$dir\ShopFittingRoomForm.cs"
 $resArgs += "$dir\MascotRoomForm.cs"
+$resArgs += "$dir\PikachuMotion.cs"
+$resArgs += "$dir\PikachuAnimationQa.cs"
+$resArgs += "$dir\PikachuPet.cs"
 $resArgs += "$dir\DesktopDragon.cs"
 
 Write-Host "Compiling v5 Pro HD Spine-Mesh DesktopDragon.exe..."
