@@ -42,6 +42,40 @@ namespace DesktopDragon3D
         public readonly int Width;
         public readonly int Height;
         public readonly int[] Pixels;
+        public byte[] Gaps;     // per pixel: how many pixels away the nearest one with something in it is; null = not known
+
+        // Looks for the empty parts once, so that drawing can jump over them. Pixels below "least" count as empty.
+        public PremulTextureBuffer FindGaps(int[] pixels, uint least)
+        {
+            byte[] gaps = new byte[Width * Height];
+            // Down and up again; the edge of the picture counts as empty.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int back = pass == 0 ? -1 : 1;
+                for (int n = 0; n < Height; n++)
+                {
+                    int y = pass == 0 ? n : Height - 1 - n, side = 254;
+                    bool row = y + back >= 0 && y + back < Height;
+                    for (int m = 0; m < Width; m++)
+                    {
+                        int x = pass == 0 ? m : Width - 1 - m, i = y * Width + x;
+                        if ((uint)pixels[i] >= least) { side = 0; continue; }
+                        int near = pass == 0 || gaps[i] > side + 1 ? side : gaps[i] - 1;
+                        if (row)
+                        {
+                            int up = i + back * Width;
+                            if (gaps[up] < near) near = gaps[up];
+                            if (x > 0 && gaps[up - 1] < near) near = gaps[up - 1];
+                            if (x < Width - 1 && gaps[up + 1] < near) near = gaps[up + 1];
+                        }
+                        side = Math.Min(254, near + 1);
+                        gaps[i] = (byte)side;
+                    }
+                }
+            }
+            Gaps = gaps;
+            return this;
+        }
 
         public PremulTextureBuffer(int[] premulPixels, int width, int height)
         {
@@ -1060,7 +1094,7 @@ namespace DesktopDragon3D
                 int s = Math.Min(MeshStations - 1, c * MeshStations / skin.Columns);
                 skin.AimColumn(c, -_upy[s] * FacingSign, _upx[s] * FacingSign, -_upx[s], -_upy[s]);
             }
-            PremulTextureBuffer tex = skin.Light(_style, _animTime, 1f, 1f / Math.Max(0.5f, scale), 3);
+            PremulTextureBuffer tex = skin.Light(Target, _style, _animTime, 1f, 1f / Math.Max(0.5f, scale), 3);
             float twMax = tex.Width - 1.001f;
             float thMax = tex.Height - 1.001f;
 
@@ -1175,9 +1209,24 @@ namespace DesktopDragon3D
         // Narrows [from, to] to the pixels of a row where start + step * n >= 0 can hold (one pixel of slack on each side).
         private static void ClipSpan(float start, float step, ref int from, ref int to)
         {
-            if (step > 1e-7f) from = Math.Max(from, (int)Math.Max(-1f, Math.Floor(-start / step)) - 1);
-            else if (step < -1e-7f) to = Math.Min(to, (int)Math.Min(1e6f, Math.Ceiling(-start / step)) + 1);
-            else if (start < 0f) to = -1;
+            ClipSpan(start, Inverse(step), step, ref from, ref to);
+        }
+
+        private static float Inverse(float step) { return step > 1e-7f || step < -1e-7f ? -1f / step : 0f; }
+
+        // The same with -1 / step worked out beforehand, for many rows of one shape.
+        private static void ClipSpan(float start, float inverse, float step, ref int from, ref int to)
+        {
+            if (inverse == 0f)
+            {
+                if (start < 0f) to = -1;
+                return;
+            }
+            float at = start * inverse;
+            at = at < -8f ? -8f : (at > 1e6f ? 1e6f : at);
+            int n = (int)(at + 8f) - 8;     // rounded down
+            if (step > 0f) { if (n - 1 > from) from = n - 1; }
+            else if (n + 2 < to) to = n + 2;
         }
 
         // One triangle of the mesh with everything needed to fill any of its rows on its own.
@@ -1258,6 +1307,7 @@ namespace DesktopDragon3D
             float dvdx = t.W1X * t.V1 + t.W2X * t.V2;
             int tw = t.Tex.Width;
             int th = t.Tex.Height;
+            float w3x = -t.W1X - t.W2X, i1 = Inverse(t.W1X), i2 = Inverse(t.W2X), i3 = Inverse(w3x);
 
             fixed (int* tp = t.Tex.Pixels, mesh = _meshPixels)
             {
@@ -1272,9 +1322,9 @@ namespace DesktopDragon3D
 
                     // Skip straight to the part of the row that lies inside the triangle
                     int from = 0, to = t.MaxX - t.MinX;
-                    ClipSpan(w1 + 0.0005f, t.W1X, ref from, ref to);
-                    ClipSpan(w2 + 0.0005f, t.W2X, ref from, ref to);
-                    ClipSpan(1.0005f - w1 - w2, -t.W1X - t.W2X, ref from, ref to);
+                    ClipSpan(w1 + 0.0005f, i1, t.W1X, ref from, ref to);
+                    ClipSpan(w2 + 0.0005f, i2, t.W2X, ref from, ref to);
+                    ClipSpan(1.0005f - w1 - w2, i3, w3x, ref from, ref to);
                     if (from > to) continue;
                     w1 += from * t.W1X;
                     w2 += from * t.W2X;
@@ -1338,6 +1388,7 @@ namespace DesktopDragon3D
             float dvdx = t.W1X * t.V1 + t.W2X * t.V2;
             int tw = t.Tex.Width;
             int th = t.Tex.Height;
+            float w3x = -t.W1X - t.W2X, i1 = Inverse(t.W1X), i2 = Inverse(t.W2X), i3 = Inverse(w3x);
 
             fixed (int* tp = t.Tex.Pixels, mesh = _meshPixels)
             fixed (byte* stamp = _shadowStamp)
@@ -1352,9 +1403,9 @@ namespace DesktopDragon3D
                     float tv = t.V0 + w1 * t.V1 + w2 * t.V2;
 
                     int from = 0, to = t.MaxX - t.MinX;
-                    ClipSpan(w1, t.W1X, ref from, ref to);
-                    ClipSpan(w2, t.W2X, ref from, ref to);
-                    ClipSpan(1.0f - w1 - w2, -t.W1X - t.W2X, ref from, ref to);
+                    ClipSpan(w1, i1, t.W1X, ref from, ref to);
+                    ClipSpan(w2, i2, t.W2X, ref from, ref to);
+                    ClipSpan(1.0f - w1 - w2, i3, w3x, ref from, ref to);
                     if (from > to) continue;
                     w1 += from * t.W1X;
                     w2 += from * t.W2X;
@@ -1611,7 +1662,10 @@ namespace DesktopDragon3D
             uint power = f.Intensity;
             int lastRow = Math.Min(toRow - 1, f.MaxY);
 
+            // Pixels on screen per pixel of the picture: how far a gap in it reaches.
+            float stride = 1f / (Math.Max(Math.Abs(f.Dudx), Math.Abs(f.Dvdx)) + 1e-4f);
             fixed (int* tp = f.Tex.Pixels, layer = _vfxPixels)
+            fixed (byte* gaps = f.Tex.Gaps)
             {
                 for (int py = Math.Max(fromRow, f.MinY); py <= lastRow; py++)
                 {
@@ -1636,6 +1690,15 @@ namespace DesktopDragon3D
                         int ix = (int)tu;
                         int iy = (int)tv;
                         if (ix < 0 || iy < 0 || ix >= tw - 1 || iy >= th - 1) continue;
+                        int gap = gaps[iy * tw + ix];
+                        if (gap > 3)
+                        {
+                            int jump = (int)((gap - 3) * stride);
+                            px += jump;
+                            tu += jump * f.Dudx;
+                            tv += jump * f.Dvdx;
+                            continue;
+                        }
                         int* texel = tp + iy * tw + ix;
                         uint c00 = (uint)texel[0];
                         uint c10 = (uint)texel[1];
@@ -1657,19 +1720,28 @@ namespace DesktopDragon3D
                         if (sa <= 2) continue;
                         uint rb = (c00 & 0x00FF00FFu) * w00 + (c10 & 0x00FF00FFu) * w10
                                 + (c01 & 0x00FF00FFu) * w01 + (c11 & 0x00FF00FFu) * w11;
-                        uint sr = ((rb >> 24) * power) >> 8;
+                        rb = (rb >> 8 & 0x00FF00FFu) * power >> 8 & 0x00FF00FFu;
                         uint sg = (((ag >> 8) & 0xFFu) * power) >> 8;
-                        uint sb = (((rb >> 8) & 0xFFu) * power) >> 8;
 
                         // Between covering and adding: overlaps grow hotter, yet every tongue keeps its own shape and colour.
                         uint dst = (uint)*px;
-                        uint da = dst >> 24;
-                        uint keep = 256u - (Math.Min(255u, sa) * 205u >> 8);
-                        uint nr = Math.Min(255u, (((dst >> 16) & 0xFFu) * keep >> 8) + sr);
-                        uint ng = Math.Min(255u, (((dst >> 8) & 0xFFu) * keep >> 8) + sg);
-                        uint nb = Math.Min(255u, ((dst & 0xFFu) * keep >> 8) + sb);
-                        uint na = dst == 0u ? sa : da + (((255u - da) * Math.Min(255u, sa) + 127u) >> 8);
-                        na = Math.Min(255u, Math.Max(na, Math.Max(nr, Math.Max(ng, nb))));
+                        if (sa > 255u) sa = 255u;
+                        uint na = sa, ng = sg;
+                        if (dst != 0u)
+                        {
+                            uint da = dst >> 24, keep = 256u - (sa * 205u >> 8);
+                            rb += (dst & 0x00FF00FFu) * keep >> 8 & 0x00FF00FFu;
+                            ng += ((dst >> 8) & 0xFFu) * keep >> 8;
+                            na = da + (((255u - da) * sa + 127u) >> 8);
+                            // Red and blue stop at 255.
+                            uint full = rb & 0x01000100u;
+                            rb = (rb | full - (full >> 8)) & 0x00FF00FFu;
+                        }
+                        if (ng > 255u) ng = 255u;
+                        uint nr = rb >> 16, nb = rb & 255u;
+                        if (nr > na) na = nr;
+                        if (ng > na) na = ng;
+                        if (nb > na) na = nb;
                         *px = (int)((na << 24) | (nr << 16) | (ng << 8) | nb);
                     }
                 }

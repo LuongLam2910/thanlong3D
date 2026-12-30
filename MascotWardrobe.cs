@@ -544,7 +544,7 @@ namespace DesktopDragon3D
 
             SkinSurface s = GetSurface(slot, art, art.Width * Px * scale, art.Height * Px * scale);
             s.Aim(fs * cos, sin, -fs * sin, cos);
-            PremulTextureBuffer lit = s.Light(_style, _animTime, far ? 0.70f : 1f, 1f / Math.Max(0.5f, scale), slot);
+            PremulTextureBuffer lit = s.Light(Target, _style, _animTime, far ? 0.70f : 1f, 1f / Math.Max(0.5f, scale), slot);
             using (Matrix m = new Matrix(fs * cos, sin, -fs * sin, cos, x, y)) Target.DrawSprite(lit, m, -lit.Width * 0.34f, -lit.Height * 0.22f);
 
             Func<float, float, PointF> at = delegate(float tx, float ty)
@@ -675,7 +675,7 @@ namespace DesktopDragon3D
             Bitmap art = eyesClosed ? sprites.HeadSleep : (roaring ? sprites.HeadRoar : sprites.HeadAwake);
             SkinSurface face = GetSurface(slots + (eyesClosed ? 5 : (roaring ? 6 : 7)), art, art.Width * 0.415f * hs, art.Height * 0.415f * hs);
             face.Aim(cos, sin, -sin * FacingSign, cos * FacingSign);
-            PremulTextureBuffer lit = face.Light(_style, _animTime, 1f, 1f / Math.Max(0.5f, hs), 7);
+            PremulTextureBuffer lit = face.Light(Target, _style, _animTime, 1f, 1f / Math.Max(0.5f, hs), 7);
             using (Matrix m = new Matrix(cos, sin, -sin * FacingSign, cos * FacingSign, headX, headY)) Target.DrawSprite(lit, m, -lit.Width * 0.5f, -lit.Height * 0.5f);
 
             if (hat > 0) DrawHat(brow, hat, 1);
