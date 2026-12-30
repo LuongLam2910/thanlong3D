@@ -155,7 +155,7 @@ namespace DesktopDragon3D
                 Shape = SkillShape.Orbit, Cooldown = 7f, Mana = 0.045f, Power = 0.20f, Range = 250f, Radius = 26f, Count = 3, Hold = 4f, Period = 1.5f,
                 Glow = Flame, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Địa Long Chấn", Info = "Mặt đất nứt ra, hơn nửa giây sau gai đá trồi lên: hất tung và làm choáng 1 giây, mất 10% máu.",
-                Shape = SkillShape.Blast, Cooldown = 7f, Mana = 0.10f, Power = 0.10f, Range = 640f, Radius = 130f, Delay = 0.6f, Stun = 1f, Toss = 120f,
+                Shape = SkillShape.Blast, Cooldown = 8f, Mana = 0.09f, Power = 0.10f, Range = 640f, Radius = 130f, Delay = 0.6f, Stun = 1f, Toss = 120f,
                 Glow = Flame, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Thiên Long Phá Diệt", Info = "Khóa người gần con trỏ nhất, đứng yên ngắm 1 giây rồi bắn luồng sức mạnh khổng lồ đuổi theo tới cùng, mất 50% máu. Đang ngắm mà bị choáng thì hỏng.",
                 Shape = SkillShape.Lock, Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 1500f, Radius = 60f, Speed = 1150f, Delay = 1f,

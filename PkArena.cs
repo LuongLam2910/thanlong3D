@@ -900,6 +900,7 @@ namespace DesktopDragon3D
 
         private void StepShot(PkShot s, float dt)
         {
+            if (s.Done) return;     // a ray that a key or a message has split since the last frame
             float x0 = s.X, y0 = s.Y;
             SkillShape shape = s.Skill.Shape;
             // Breast to breast the mouth is already past the other one: the first bit of the way starts inside the thrower.
@@ -944,10 +945,17 @@ namespace DesktopDragon3D
             if (s.Done && shape == SkillShape.Fork && !s.Half) Split(s, hit);
         }
 
-        // Where one of the circling stars is at an age of the skill: they wind outwards first and are drawn in again at the end.
+        // How far the ring of stars has opened: they wind outwards first and are drawn in again at the end.
+        private static float Opened(PkShot s, float age)
+        {
+            float grow = Math.Max(0f, Math.Min(1f, age / 0.35f));
+            return (0.15f + 0.85f * grow * (2f - grow)) * Math.Max(0f, Math.Min(1f, (s.Life - age) / 0.2f));
+        }
+
+        // Where one of the circling stars is at an age of the skill.
         public static PointF StarAt(PkShot s, int star, float age)
         {
-            float grow = Math.Max(0f, Math.Min(1f, age / 0.35f)), far = s.Skill.Range * (0.15f + 0.85f * grow * (2f - grow)) * Math.Max(0f, Math.Min(1f, (s.Life - age) / 0.2f));
+            float far = s.Skill.Range * Opened(s, age);
             double a = (star / (double)s.Skill.Count + age / s.Skill.Period) * Math.PI * 2.0;
             return new PointF(s.X + (float)Math.Cos(a) * far, s.Y + (float)Math.Sin(a) * far);
         }
@@ -957,6 +965,7 @@ namespace DesktopDragon3D
             s.X = s.Owner.X;
             s.Y = s.Owner.Y;
             if (s.Age >= s.Life || !s.Owner.Alive || s.Owner.Resting) { s.Done = true; return; }
+            if (Opened(s, s.Age) < 0.6f) return;        // on their way out and back in they spare whoever is close to the dragon
             for (int i = 0; i < Fighters.Count; i++)
             {
                 PkFighter f = Fighters[i];
@@ -1361,7 +1370,14 @@ namespace DesktopDragon3D
             float[] v;
             PkShot s = RayOf(f);
             if (s == null || !Numbers(p, 3, 5, out v)) return;
-            if (Math.Abs(v[1] - s.X) < 400f && Math.Abs(v[2] - s.Y) < 400f) { s.X = v[1]; s.Y = v[2]; }
+            if (Math.Abs(v[1] - s.X) < 400f && Math.Abs(v[2] - s.Y) < 400f)
+            {
+                // This may come right behind the cast: whoever is on the bit of its way that has not been flown here is hit all the same.
+                float x0 = s.Age <= 0f ? f.X : s.X, y0 = s.Age <= 0f ? f.Y : s.Y;
+                s.X = v[1];
+                s.Y = v[2];
+                Sweep(s, x0, y0, s.Skill.Radius);
+            }
             Split(s, false);
         }
 

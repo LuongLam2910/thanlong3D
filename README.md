@@ -81,7 +81,7 @@
 |:---:|:---|:---:|:---:|
 | `Q` | **Song Long Phân Ảnh**: bắn một tia sáng; bấm `Q` lần nữa, trúng ai hoặc hết tầm thì tách thành 2 tia vuông góc sang hai bên. Mỗi người chỉ dính một lần, mất 15% máu | 3% | 3 giây |
 | `W` | **Tinh Tú Hoàn Vũ**: 3 ngôi sao (5★: 4 sao) xoay quanh rồng trong 4 giây, đứng trong vòng xoay suốt mất 20% máu, áp sát rồng thì không dính | 4,5% | 7 giây |
-| `E` | **Địa Long Chấn**: đất nứt rồi gai đá trồi lên, hất tung và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 10% | 7 giây |
+| `E` | **Địa Long Chấn**: đất nứt rồi gai đá trồi lên, hất tung và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 9% | 8 giây |
 | `R` | **Thiên Long Phá Diệt**: khóa người gần con trỏ nhất, ngắm 1 giây (5★: 0,8 giây) rồi bắn luồng sức mạnh đuổi theo tới cùng, mất 50% máu; bị choáng lúc đang ngắm thì hỏng | 25% | 22,5 giây |
 
 Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app. Xích Dương và Ngộ Không đang dùng chiêu tạm.
