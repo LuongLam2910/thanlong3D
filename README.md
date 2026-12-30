@@ -125,7 +125,7 @@ Thần Long, Xích Dương và Pikachu đang dùng chiêu tạm.
 | 4★ | Pikachu Vòng Ngọc | 30.000 |
 | 5★ | Pikachu Vương Miện | 90.000 |
 
-- **Đứng yên thì đứng hai chân, di chuyển thì chạy bốn chân** (16 khung hình, mỗi khung 30 ms). Quay sang trái thì lật ảnh.
+- **Đứng yên thì thỉnh thoảng tóe tia điện; di chuyển thì nhún nhảy, chúi người theo tốc độ và để lại vệt sét** vàng và xanh. Sao càng cao sét càng dày. Quay sang trái thì lật ảnh.
 - **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Pikachu sẽ thấy một con rồng cùng sao.
 
 ---
@@ -164,7 +164,7 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `PhoenixMascot.cs`: Bảng sao của Phượng Hoàng Lửa (EXP, kích cỡ) và bộ dựng hình theo khớp: cánh, thân, đuôi.
 
 - `GoatMascot.cs`: Bảng sao của Xích Dương và bộ dựng hình theo khớp: đầu, thân, đuôi, bốn chân biết gập khi chạy.
-- `PikachuMascot.cs`: Bảng sao của Pikachu và bộ phát khung hình: một ảnh đứng và 16 ảnh chạy cho mỗi sao.
+- `PikachuMascot.cs`: Bảng sao của Pikachu và phần chuyển động: nhún, nghiêng người, tia điện; cả năm sao dùng chung một ảnh.
 - `MascotTurn.cs`: Quay đầu trái/phải của rồng, phượng hoàng và dê: đầu vòng qua phía người xem, cổ, thân và đuôi lần lượt theo sau; dựng khối cho ảnh phẳng trong lúc quay.
 - `MascotCatalog.cs`: Danh sách linh thú dùng chung (tên, EXP, kích cỡ, bộ dựng hình). Thêm linh thú mới thì bắt đầu từ đây.
 - `Gear3D.cs`: Bộ dựng khối 3D cho trang bị: lưới tam giác, vật liệu (vàng, thép, đá quý, lụa) và ánh sáng.
@@ -192,4 +192,4 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
 - `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
 - `release.ps1`, `release/`: Phát hành và ký bản mới.
-- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu_idle_{1..5}.png` và 16 khung chạy xếp 4 × 4 trong `pikachu_run_{1..5}.jpg` (màu) cùng `pikachu_run_{1..5}_alpha.png` (độ trong suốt).
+- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có một ảnh `pikachu.png`.

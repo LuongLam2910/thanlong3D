@@ -102,6 +102,8 @@ namespace DesktopDragon3D
         private static readonly Color Jade = Color.FromArgb(60, 235, 170);
         private static readonly Color Flame = Color.FromArgb(255, 150, 45);
         private static readonly Color Crimson = Color.FromArgb(255, 70, 45);
+        private static readonly Color Thunder = Color.FromArgb(255, 224, 70);
+        private static readonly Color VoltCyan = Color.FromArgb(75, 220, 255);
 
         // ------------------------------------------------------------ Phượng Hoàng
 
@@ -136,11 +138,48 @@ namespace DesktopDragon3D
             Phoenix[3].Better(delegate(MascotSkill s) { s.Radius = 58f; s.Range = 900f; })
         };
 
+        // ------------------------------------------------------------ Pikachu (Lôi Hệ)
+
+        private static readonly MascotSkill[] Pikachu = new MascotSkill[]
+        {
+            new MascotSkill { Name = "Điện Cầu Liên Hoàn", Info = "Phóng 3 đợt điện cầu, mỗi đợt 2 quả làm chậm mục tiêu. Trúng hết mất 15% máu.",
+                Shape = SkillShape.Bolt, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 780f, Radius = 24f, Speed = 960f,
+                Count = 2, Spread = 8f, Volleys = 3, VolleyGap = 0.24f, Slow = 0.25f, SlowFor = 1.2f, Glow = Thunder, Flame = 6, WearsBreath = true },
+            new MascotSkill { Name = "Điện Quang Thiểm", Info = "Hóa tia chớp lao nhanh về phía con trỏ: húc trúng mất 12% máu, choáng 0,5 giây và tăng tốc.",
+                Shape = SkillShape.Dash, Cooldown = 6.5f, Mana = 0.06f, Power = 0.12f, Range = 440f, Radius = 46f, Speed = 1420f,
+                Stun = 0.5f, Haste = 0.25f, HasteFor = 2.5f, Glow = VoltCyan, Flame = 6, WearsBreath = true },
+            new MascotSkill { Name = "Lôi Giáp Hộ Thân", Info = "Tụ điện quang quanh thân, tạo khiên bằng 26% máu trong 4 giây và tăng tốc 22%.",
+                Shape = SkillShape.Aura, Cooldown = 9f, Mana = 0.085f, Range = 0f, Shield = 0.26f, ShieldFor = 4f, Haste = 0.22f, HasteFor = 3.5f,
+                Glow = Thunder, Flame = 6, WearsBreath = true },
+            new MascotSkill { Name = "Thập Vạn Vôn Thần Lôi", Info = "Gồng nửa giây rồi phóng luồng Thần Lôi cực dài trong 2 giây, trúng trọn mất 50% máu.",
+                Shape = SkillShape.Beam, Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 860f, Radius = 48f, Delay = 0.45f, Hold = 2f, Turn = 44f,
+                Glow = Thunder, Flame = 6, WearsBreath = true }
+        };
+
+        private static readonly MascotSkill[] PikachuBest = new MascotSkill[]
+        {
+            Pikachu[0].Better(delegate(MascotSkill s)
+            {
+                s.Info = "Phóng 3 đợt điện cầu, mỗi đợt 3 quả bay siêu nhanh, làm chậm 35%. Trúng hết mất 15% máu.";
+                s.Count = 3; s.Spread = 7f; s.Speed = 1050f; s.Slow = 0.35f; s.SlowFor = 1.5f;
+            }),
+            Pikachu[1].Better(delegate(MascotSkill s)
+            {
+                s.Info = "Hóa tia chớp lao cực xa: húc trúng mất 12% máu, choáng 0,75 giây và tăng tốc 35%.";
+                s.Range = 520f; s.Speed = 1580f; s.Stun = 0.75f; s.Haste = 0.35f; s.HasteFor = 3f;
+            }),
+            Pikachu[2].Better(delegate(MascotSkill s)
+            {
+                s.Info = "Tụ điện quang Lục Đạo, tạo khiên bằng 32% máu trong 4,5 giây và tăng tốc 30%.";
+                s.Shield = 0.32f; s.ShieldFor = 4.5f; s.Haste = 0.30f; s.HasteFor = 4f;
+            }),
+            Pikachu[3].Better(delegate(MascotSkill s) { s.Radius = 62f; s.Range = 940f; s.Turn = 50f; })
+        };
+
         // ------------------------------------------------------------ chiêu tạm
 
         private static readonly MascotSkill[] Dragon = Temporary(Jade, 5);
         private static readonly MascotSkill[] Goat = Temporary(Crimson, 1);
-        private static readonly MascotSkill[] Pikachu = Temporary(Flame, 0);
 
         private static MascotSkill[] Temporary(Color glow, int flame)
         {
@@ -163,7 +202,8 @@ namespace DesktopDragon3D
         public static MascotSkill Get(MascotKind kind, int slot, int star)
         {
             if (kind == MascotKind.Phoenix) return (star >= MascotCatalog.MaxStar ? PhoenixBest : Phoenix)[slot];
-            return (kind == MascotKind.Goat ? Goat : kind == MascotKind.Pikachu ? Pikachu : Dragon)[slot];
+            if (kind == MascotKind.Pikachu) return (star >= MascotCatalog.MaxStar ? PikachuBest : Pikachu)[slot];
+            return (kind == MascotKind.Goat ? Goat : Dragon)[slot];
         }
 
         // Máu đầy và mana đầy ở mỗi cấp sao: 10000 và 500, rồi 15000 và 750, 22500 và 1125...
