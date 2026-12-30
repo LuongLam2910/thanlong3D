@@ -19,18 +19,20 @@ namespace DesktopDragon3D
         public readonly int Star;
         public readonly long RequiredExp;   // inputs collected while the phoenix is the active mascot
         public readonly float Scale;        // body size of this star
+        public readonly float TrainLength;  // feathered body trailing behind the torso, in rig units
         public readonly int PlumeCount;     // long tail feathers
         public readonly float PlumeStretch; // how much longer than drawn they are
         public readonly PointF Beak;        // where fire comes out, in the 512 px head picture
         public readonly RectangleF Eye;     // center (X, Y) and radii (Width, Height) in the 512 px head picture
         public readonly RealmInfo Look;     // name and colors, in the shape the rest of the UI already uses
 
-        public PhoenixStage(int star, long requiredExp, float scale, int plumeCount, float plumeStretch,
+        public PhoenixStage(int star, long requiredExp, float scale, float trainLength, int plumeCount, float plumeStretch,
             PointF beak, RectangleF eye, string name, Color primary, Color glow)
         {
             Star = star;
             RequiredExp = requiredExp;
             Scale = scale;
+            TrainLength = trainLength;
             PlumeCount = plumeCount;
             PlumeStretch = plumeStretch;
             Beak = beak;
@@ -55,11 +57,11 @@ namespace DesktopDragon3D
 
         public static readonly PhoenixStage[] Stages = new PhoenixStage[]
         {
-            new PhoenixStage(1, 0,     0.55f, 2, 1.05f, new PointF(434f, 330f), new RectangleF(352f, 266f, 42f, 40f), "Phượng Non",           Color.FromArgb(255, 205, 95),  Color.FromArgb(255, 228, 140)),
-            new PhoenixStage(2, 1500,  0.66f, 3, 1.25f, new PointF(455f, 290f), new RectangleF(366f, 228f, 17f, 12f), "Tiểu Hỏa Phượng",      Color.FromArgb(255, 160, 65),  Color.FromArgb(255, 205, 110)),
-            new PhoenixStage(3, 8000,  0.77f, 3, 1.45f, new PointF(453f, 293f), new RectangleF(387f, 229f, 19f, 12f), "Xích Viêm Phượng",     Color.FromArgb(255, 105, 60),  Color.FromArgb(255, 175, 80)),
-            new PhoenixStage(4, 30000, 0.88f, 4, 1.60f, new PointF(450f, 286f), new RectangleF(379f, 220f, 26f, 15f), "Kim Diễm Phượng",      Color.FromArgb(255, 200, 70),  Color.FromArgb(255, 130, 55)),
-            new PhoenixStage(5, 90000, 1.00f, 5, 1.75f, new PointF(447f, 290f), new RectangleF(395f, 231f, 20f, 11f), "Thần Phượng Niết Bàn", Color.FromArgb(255, 226, 105), Color.FromArgb(255, 110, 60))
+            new PhoenixStage(1, 0,     0.55f, 200f, 2, 1.45f, new PointF(434f, 330f), new RectangleF(352f, 266f, 42f, 40f), "Phượng Non",           Color.FromArgb(255, 205, 95),  Color.FromArgb(255, 228, 140)),
+            new PhoenixStage(2, 1500,  0.66f, 300f, 3, 1.55f, new PointF(455f, 290f), new RectangleF(366f, 228f, 17f, 12f), "Tiểu Hỏa Phượng",      Color.FromArgb(255, 160, 65),  Color.FromArgb(255, 205, 110)),
+            new PhoenixStage(3, 8000,  0.77f, 430f, 3, 1.65f, new PointF(453f, 293f), new RectangleF(387f, 229f, 19f, 12f), "Xích Viêm Phượng",     Color.FromArgb(255, 105, 60),  Color.FromArgb(255, 175, 80)),
+            new PhoenixStage(4, 30000, 0.88f, 570f, 4, 1.75f, new PointF(450f, 286f), new RectangleF(379f, 220f, 26f, 15f), "Kim Diễm Phượng",      Color.FromArgb(255, 200, 70),  Color.FromArgb(255, 130, 55)),
+            new PhoenixStage(5, 90000, 1.00f, 740f, 5, 1.90f, new PointF(447f, 290f), new RectangleF(395f, 231f, 20f, 11f), "Thần Phượng Niết Bàn", Color.FromArgb(255, 226, 105), Color.FromArgb(255, 110, 60))
         };
 
         public static PhoenixStage Get(int star)
@@ -209,7 +211,7 @@ namespace DesktopDragon3D
             }
         }
 
-        private readonly FeatherChain _tail = new FeatherChain(12);
+        private readonly FeatherChain _spine = new FeatherChain(22);    // the train, ending in the tail fan
         private readonly FeatherChain[] _plumes = new FeatherChain[MaxPlumes];
         private bool _feathersReady = false;
 
@@ -254,11 +256,17 @@ namespace DesktopDragon3D
         // Space the bird needs while flying to the right, around its head joint, in pixels at scale 1.
         public RectangleF GetFlightBox()
         {
-            float left = -HeadJoint.X - 80f - 0.80f * _stage.PlumeW;
+            float left = -HeadJoint.X - 80f - 0.97f * _stage.TrainLength - 0.80f * _stage.PlumeW;
             float right = (_stage.Beak.X - HeadPivot.X) * _stage.HeadSize / Tex + 14f;
             float top = 10f - 0.95f * _stage.NearWing;
             float bottom = 10f + 0.56f * _stage.NearWing;
             return RectangleF.FromLTRB(left * UnitPx, top * UnitPx, right * UnitPx, bottom * UnitPx);
+        }
+
+        // The train makes the bird much longer than it is tall, so its window grows with its length (plus room for the fire).
+        public override int GetCanvasSize(float scale)
+        {
+            return Math.Max(760, Math.Min(1860, (int)Math.Round((GetFlightBox().Width + 330f) * scale)));
         }
 
         // Resting: the belly sits on the nest cushion.
@@ -402,11 +410,14 @@ namespace DesktopDragon3D
         private void StepFeathers(float dt, float k, float awake)
         {
             PointF root = Place(_bodyX, _bodyY, _bodyPitch, k, -80f, 7f);
-            float tailLen = _stage.TailW * TailPivot.X / Tex * k;
-            StepChain(_tail, dt, root, tailLen, 0.04f, 0.10f * awake + 0.45f * PerchBlend,
-                15f, 7f, 0.15f * awake + 0.02f, 3.2f, 1.0f);
+            float spineLen = (_stage.TrainLength + FanLength) * k;
+            StepChain(_spine, dt, root, spineLen, 0.04f, 0.12f * awake + 1.05f * PerchBlend, _bodyPitch * 1.3f,
+                14f, 4.5f, 2.6f, 0.52f * awake + 0.03f, 6.6f, 0.6f);
 
-            root = Place(_bodyX, _bodyY, _bodyPitch, k, -77f, 10f);
+            // The long feathers grow out of the end of the train and follow its swing.
+            PointF before = SampleChain(_spine, FanNode - 1f), after = SampleChain(_spine, FanNode + 1f);
+            root = SampleChain(_spine, FanNode);
+            float tilt = Clamp((float)Math.Atan2(after.Y - before.Y, Math.Abs(after.X - before.X)), -0.9f, 0.9f);
             float plumeLen = _stage.PlumeW * PlumePivot.X / Tex * k;
             int count = _stage.PlumeCount;
             for (int i = 0; i < count; i++)
@@ -414,19 +425,33 @@ namespace DesktopDragon3D
                 float spread = count == 1 ? 0.5f : i / (float)(count - 1);
                 float elevation = 0.30f - 0.48f * spread;       // the lowest feather is drawn first
                 float length = plumeLen * (1f - 0.10f * Math.Abs(spread - 0.45f) * 2f);
-                StepChain(_plumes[i], dt, root, length, elevation, 0.16f * awake + (0.95f - 0.25f * spread) * PerchBlend,
-                    11f, 2.6f + 3f * PerchBlend, 0.40f * awake + 0.07f, 5.6f, 0.4f + i * 0.55f);
+                StepChain(_plumes[i], dt, root, length, elevation, 0.16f * awake + (0.55f - 0.25f * spread) * PerchBlend, -0.8f * tilt,
+                    11f, 2.6f + 3f * PerchBlend, 4.6f, 0.40f * awake + 0.07f, 5.6f, 4.6f + i * 0.55f);
             }
         }
 
-        // elevation: angle below the horizontal at the root; droop: how much further the tip hangs.
+        private float FanLength { get { return _stage.TailW * TailPivot.X / Tex; } }
+
+        // Where on the spine the train ends and the tail fan begins.
+        private float FanNode { get { return _spine.Segments * _stage.TrainLength / (_stage.TrainLength + FanLength); } }
+
+        // Point on a feather as drawn, at a fractional joint; continues straight on beyond both ends.
+        private static PointF SampleChain(FeatherChain c, float node)
+        {
+            int i = Math.Max(0, Math.Min(c.Segments - 1, (int)Math.Floor(node)));
+            float t = node - i;
+            return new PointF(c.DrawX[i] + (c.DrawX[i + 1] - c.DrawX[i]) * t, c.DrawY[i] + (c.DrawY[i + 1] - c.DrawY[i]) * t);
+        }
+
+        // elevation: angle below the horizontal at the root; droop: how much further the tip hangs;
+        // lean: upward tilt of whatever the feather is attached to; bend: how far the whole feather may curl.
         private void StepChain(
-            FeatherChain c, float dt, PointF root, float length, float elevation, float droop,
-            float rootRate, float tipRate, float waveAmp, float waveTurns, float phase)
+            FeatherChain c, float dt, PointF root, float length, float elevation, float droop, float lean,
+            float rootRate, float tipRate, float bend, float waveAmp, float waveTurns, float phase)
         {
             int n = c.Segments;
             float seg = length / n;
-            float maxBend = 4.6f / n;
+            float maxBend = bend / n;
 
             // Air streaming past the bird: carries every movement of the body down the feather as a soft wave,
             // even while it hovers on the spot.
@@ -437,11 +462,11 @@ namespace DesktopDragon3D
             c.DrawX[0] = root.X;
             c.DrawY[0] = root.Y;
 
-            float prev = RestAngle(elevation - _bodyPitch * 1.3f);
+            float prev = RestAngle(elevation - lean);
             for (int i = 1; i <= n; i++)
             {
                 float t = i / (float)n;
-                float rest = RestAngle(elevation - _bodyPitch * 1.3f * (1f - 0.6f * t) + droop * t);
+                float rest = RestAngle(elevation - lean * (1f - 0.6f * t) + droop * t);
                 float ang = rest;
                 if (_feathersReady)
                 {
@@ -520,10 +545,11 @@ namespace DesktopDragon3D
             DrawPart(art.LegFar, 1, Place(bx, by, _bodyPitch, k, 30f, 49f - 14f * PerchBlend), _bodyPitch + 0.57f + legSwing - 0.55f * PerchBlend,
                 k, new PointF(180f, 145f), 116f, 116f, clipW, clipH);
 
-            float plumeH = _stage.PlumeH * k;
+            PremulTextureBuffer plume = GetMip(2, art.Plume, _stage.PlumeW * k, _stage.PlumeH * k);
             for (int i = 0; i < _stage.PlumeCount; i++)
-                DrawFeather(art.Plume, 2, _plumes[i], winX, winY, PlumePivot, _stage.PlumeW * k, plumeH, clipW, clipH);
-            DrawFeather(art.Tail, 3, _tail, winX, winY, TailPivot, _stage.TailW * k, _stage.TailH * k, clipW, clipH);
+                DrawFeather(plume, _plumes[i], 0f, _plumes[i].Segments, winX, winY, PlumePivot, _stage.PlumeH * k,
+                    Clamp(_stage.PlumeStretch / 1.15f, 1f, 1.6f), clipW, clipH);
+            DrawTrain(art, winX, winY, k, clipW, clipH);
 
             DrawPart(art.Body, 4, new PointF(bx, by), _bodyPitch - 0.03f, k, new PointF(256f, 256f), 310f, 296f, clipW, clipH);
             DrawPart(art.Leg, 5, Place(bx, by, _bodyPitch, k, -34f, 51f - 14f * PerchBlend), _bodyPitch + 0.77f + legSwing - 0.60f * PerchBlend,
@@ -602,35 +628,48 @@ namespace DesktopDragon3D
                         clipW, clipH);
         }
 
-        // Lays the feather picture along its chain, from the quill (pivot) out to the tip (left edge of the picture).
-        private void DrawFeather(Bitmap art, int slot, FeatherChain c, int winX, int winY, PointF pivot, float w, float h, int clipW, int clipH)
+        // The long feathered body: tufts laid over each other like roof tiles, thinner towards the tail fan.
+        private void DrawTrain(PhoenixStageArt art, int winX, int winY, float k, int clipW, int clipH)
         {
-            PremulTextureBuffer tex = GetMip(slot, art, w, h);
-            int n = c.Segments;
-            float up = -pivot.Y * h / Tex, down = (Tex - pivot.Y) * h / Tex;
+            float perUnit = _spine.Segments / (_stage.TrainLength + FanLength);     // joints per rig unit
+            float fan = FanNode;
+            PremulTextureBuffer tex = GetMip(3, art.Tail, _stage.TailW * k, _stage.TailH * k);
+            DrawFeather(tex, _spine, fan, _spine.Segments, winX, winY, TailPivot, _stage.TailH * k, 1f, clipW, clipH);
 
-            // The bit of picture behind the pivot lies hidden under the body.
-            float dx = c.DrawX[0] - c.DrawX[1], dy = c.DrawY[0] - c.DrawY[1];
-            float ext = (Tex - pivot.X) / pivot.X * n;
-            float px = c.DrawX[0] + dx * ext - winX, py = c.DrawY[0] + dy * ext - winY;
-            float len = Math.Max(0.001f, (float)Math.Sqrt(dx * dx + dy * dy));
-            float nx = -dy / len, ny = dx / len;
-            float ax = px + nx * up, ay = py + ny * up, bx = px + nx * down, by = py + ny * down;
-            float u = 1f;
-
-            for (int i = 0; i <= n; i++)
+            int tufts = (int)Math.Round(_stage.TrainLength / 66f);
+            for (int i = tufts - 1; i >= 0; i--)
             {
-                int i0 = Math.Max(0, i - 1), i1 = Math.Min(n, i + 1);
-                dx = c.DrawX[i1] - c.DrawX[i0];
-                dy = c.DrawY[i1] - c.DrawY[i0];
-                len = Math.Max(0.001f, (float)Math.Sqrt(dx * dx + dy * dy));
-                nx = dy / len;
-                ny = -dx / len;
-                px = c.DrawX[i] - winX;
-                py = c.DrawY[i] - winY;
+                float t = i / (float)tufts;
+                float length = 220f - 20f * t, height = (240f - 115f * t + (i % 2) * 14f) * (_star == 1 ? 0.85f : 1f);
+                float at = fan * t;
+                tex = GetMip(3, art.Tail, length * k, height * k);
+                DrawFeather(tex, _spine, at, at + length * perUnit, winX, winY, TailPivot, height * k, 1f, clipW, clipH);
+            }
+        }
+
+        // Lays a feather picture along a chain, from its quill (pivot) at joint 'from' out to its tip (left edge) at joint 'to'.
+        // tipKeep > 1 stretches the shaft instead of the tip, so the eye of a long feather keeps its shape.
+        private void DrawFeather(PremulTextureBuffer tex, FeatherChain c, float from, float to, int winX, int winY,
+            PointF pivot, float h, float tipKeep, int clipW, int clipH)
+        {
+            float quill = pivot.X / Tex;
+            float up = -pivot.Y * h / Tex, down = (Tex - pivot.Y) * h / Tex;
+            int steps = Math.Max(4, (int)Math.Ceiling(to - from));
+            float ax = 0f, ay = 0f, bx = 0f, by = 0f, u = 1f;
+
+            // Step -1 is the bit of picture behind the quill; it lies hidden under the body.
+            for (int i = -1; i <= steps; i++)
+            {
+                float left = 1f - Math.Max(0, i) / (float)steps;        // 1 at the quill, 0 at the tip
+                float u2 = i < 0 ? 1f : quill * left * (tipKeep + (1f - tipKeep) * left);
+                float node = i < 0 ? from - (1f - quill) / quill * (to - from) : to - (to - from) * left;
+                PointF p = SampleChain(c, node), p0 = SampleChain(c, node - 0.5f), p1 = SampleChain(c, node + 0.5f);
+                float dx = p1.X - p0.X, dy = p1.Y - p0.Y;
+                float len = Math.Max(0.001f, (float)Math.Sqrt(dx * dx + dy * dy));
+                float nx = dy / len, ny = -dx / len;
+                float px = p.X - winX, py = p.Y - winY;
                 float ax2 = px + nx * up, ay2 = py + ny * up, bx2 = px + nx * down, by2 = py + ny * down;
-                float u2 = pivot.X / Tex * (1f - i / (float)n);
-                DrawQuad(tex, ax2, ay2, ax, ay, bx, by, bx2, by2, u2, u, 0f, 1f, clipW, clipH);
+                if (i >= 0) DrawQuad(tex, ax2, ay2, ax, ay, bx, by, bx2, by2, u2, u, 0f, 1f, clipW, clipH);
                 ax = ax2; ay = ay2; bx = bx2; by = by2; u = u2;
             }
         }

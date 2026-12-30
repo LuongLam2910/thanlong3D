@@ -14,6 +14,7 @@ $resArgs = @(
     "/out:$dir\DesktopDragon.exe",
     "/win32icon:$dir\dragon.ico",
     "/debug-",
+    "/unsafe",
     "/reference:System.dll,System.Core.dll,System.Security.dll,System.Drawing.dll,System.Windows.Forms.dll",
     "/resource:$dir\assets\body_meta.cfg,body_meta.cfg",
     "/resource:$dir\assets\cloud_nest.png,cloud_nest.png",
@@ -41,6 +42,7 @@ for ($s = 1; $s -le 5; $s++) {
 }
 
 $resArgs += "$dir\DragonModels.cs"
+$resArgs += "$dir\FrameEngine.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
 $resArgs += "$dir\SecurityVault.cs"
 $resArgs += "$dir\CombatAndMultiplayer.cs"

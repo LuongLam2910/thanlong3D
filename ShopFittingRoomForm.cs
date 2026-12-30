@@ -92,7 +92,7 @@ namespace DesktopDragon3D
                 if (_mascot != MascotKind.Phoenix) return (Height < 230) ? 0.54f : 0.70f;
                 // Fit the whole bird, tail included, then keep small stars visibly smaller.
                 RectangleF box = _phoenixRenderer.GetFlightBox();
-                float fit = Math.Min(Width * 0.86f / box.Width, (Height - 30f) * 0.96f / box.Height);
+                float fit = Math.Min(Width * 0.93f / box.Width, (Height - 30f) * 0.96f / box.Height);
                 return Math.Min(fit, 1.15f * (float)Math.Sqrt(PhoenixCatalog.Get(_phoenixRenderer.Star).Scale) * Height / 254f);
             }
         }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -71,18 +72,30 @@ namespace DesktopDragon3D
         public const int WhiskerNodes = 11;
         public const int EyeTrailLen = 12;
 
+        // Drag, whiskers and trails were tuned on screen while the app drew about 30 frames a second. They are
+        // converted from that, so everything moves the same on a 60, 75 or 144 Hz screen.
+        private const float TunedFramesPerSecond = 30f;
+
         protected readonly DragonAssetBundle _assets;
         private readonly ScaledSpriteCache _scaleCache = new ScaledSpriteCache();
         private readonly Dictionary<long, PremulTextureBuffer> _bodyMipCache = new Dictionary<long, PremulTextureBuffer>();
         private readonly PremulTextureBuffer[] _breathVfxBufs = new PremulTextureBuffer[8];
 
+        // The surface the frame is drawn on, when there is one: pictures and meshes then go straight into its memory.
+        public LayeredCanvas Target;
+        private readonly ConditionalWeakTable<Bitmap, PremulTextureBuffer> _spriteTextures = new ConditionalWeakTable<Bitmap, PremulTextureBuffer>();
+
         private int[] _meshPixels;
+        private MeshTriangle[] _triangles = new MeshTriangle[512];      // waiting to be filled in, back to front
+        private int _triangleCount;
         private Rectangle _meshUsed;        // part of the layer that holds pixels, so only that part is composited
         private byte[] _shadowStamp;
         private int _meshW, _meshH;
 
         private Bitmap _vfxLayer;
         private int[] _vfxPixels;
+        private Rectangle _vfxUsed;
+        private readonly List<FlameSprite> _flames = new List<FlameSprite>();
         private int _vfxW, _vfxH;
         private float _breathStreamAccum = 0.0f;
         protected float _muzzleFlashHeat = 0.0f;
@@ -123,6 +136,8 @@ namespace DesktopDragon3D
 
         private readonly PointF[] _eyeTrail = new PointF[EyeTrailLen];
         private int _eyeTrailCount = 0;
+        private float _eyeTrailAge = 0f;
+        private float _whiskerDt = 1f / TunedFramesPerSecond;
 
         public float FacingSign = 1.0f;
         public float PerchBlend = 0.0f;
@@ -147,6 +162,12 @@ namespace DesktopDragon3D
         protected virtual float GetNaturalMouthAngleDeg()
         {
             return GetVisualHeadAngleDeg() + 30.5f * FacingSign;
+        }
+
+        // Side of the square window the mascot is drawn in, in pixels.
+        public virtual int GetCanvasSize(float scale)
+        {
+            return Math.Max(760, Math.Min(1400, (int)Math.Round(920f * Math.Max(0.85f, scale))));
         }
 
         // Head position relative to the nest perch point while resting (X = forward, Y = down).
@@ -367,7 +388,7 @@ namespace DesktopDragon3D
                     float followX = Jx[i - 1] + (dx / dist) * segSpacing;
                     float followY = Jy[i - 1] + (dy / dist) * segSpacing;
 
-                    float blend = PerchBlend * 0.35f;
+                    float blend = 1f - (float)Math.Pow(1f - PerchBlend * 0.35f, dt * TunedFramesPerSecond);
                     float tx = followX * (1.0f - blend) + coilX * blend;
                     float ty = followY * (1.0f - blend) + coilY * blend;
 
@@ -416,7 +437,7 @@ namespace DesktopDragon3D
 
             StepSleepBubbles(dt, headX, headY, scale);
             StepWhiskers(dt, headX, headY, scale, whiskerCode);
-            StepEyeTrail(headX, headY, scale);
+            StepEyeTrail(dt, headX, headY, scale);
             StepParticles(dt, realm, scale, speed, jointCount);
         }
 
@@ -473,15 +494,19 @@ namespace DesktopDragon3D
             float segLen = 7.2f * scale * lenMult;
             StepVerlet(_w1x, _w1y, _w1px, _w1py, segLen, dt, 0.0);
             StepVerlet(_w2x, _w2y, _w2px, _w2py, segLen, dt, 1.8);
+            _whiskerDt = dt;
         }
 
         private void StepVerlet(float[] x, float[] y, float[] ox, float[] oy, float segLen, float dt, double phaseOffset)
         {
             float calm = 1.0f - SleepBlend * 0.7f;
+            float frames = dt * TunedFramesPerSecond;
+            float keep = (float)Math.Pow(0.87f, frames) * dt / Math.Max(0.001f, _whiskerDt);
+            dt *= frames;       // from here on: a push per tuned frame, spread over the time that really passed
             for (int i = 1; i < WhiskerNodes; i++)
             {
-                float vx = (x[i] - ox[i]) * 0.87f;
-                float vy = (y[i] - oy[i]) * 0.87f;
+                float vx = (x[i] - ox[i]) * keep;
+                float vy = (y[i] - oy[i]) * keep;
                 ox[i] = x[i];
                 oy[i] = y[i];
 
@@ -515,7 +540,7 @@ namespace DesktopDragon3D
             }
         }
 
-        private void StepEyeTrail(float headX, float headY, float scale)
+        private void StepEyeTrail(float dt, float headX, float headY, float scale)
         {
             float headRad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
@@ -523,9 +548,14 @@ namespace DesktopDragon3D
             float ex = headX + (float)Math.Cos(headRad) * (27f * scale) + perpUpX * (8f * scale);
             float ey = headY + (float)Math.Sin(headRad) * (27f * scale) + perpUpY * (8f * scale);
 
-            for (int i = EyeTrailLen - 1; i > 0; i--) _eyeTrail[i] = _eyeTrail[i - 1];
+            _eyeTrailAge += dt * TunedFramesPerSecond;
+            if (_eyeTrailAge >= 1f || _eyeTrailCount == 0)
+            {
+                _eyeTrailAge = Math.Min(1f, Math.Max(0f, _eyeTrailAge - 1f));
+                for (int i = EyeTrailLen - 1; i > 0; i--) _eyeTrail[i] = _eyeTrail[i - 1];
+                if (_eyeTrailCount < EyeTrailLen) _eyeTrailCount++;
+            }
             _eyeTrail[0] = new PointF(ex, ey);
-            if (_eyeTrailCount < EyeTrailLen) _eyeTrailCount++;
         }
 
         protected void StepParticles(float dt, RealmInfo realm, float scale, float speed, int jointCount)
@@ -555,6 +585,8 @@ namespace DesktopDragon3D
                 }
             }
 
+            float frames = dt * TunedFramesPerSecond;
+            float emberDrag = (float)Math.Pow(0.96, frames), iceDrag = (float)Math.Pow(0.97, frames), flameDrag = (float)Math.Pow(0.945, frames);
             for (int i = Particles.Count - 1; i >= 0; i--)
             {
                 Particle3D p = Particles[i];
@@ -574,7 +606,7 @@ namespace DesktopDragon3D
                     if (p.IsBreath)
                     {
                         // Real fluid expansion & thermal buoyancy as flame jet travels away from muzzle!
-                        float drag = p.IsEmberSpark ? 0.96f : (p.IsIceShard ? 0.97f : 0.945f);
+                        float drag = p.IsEmberSpark ? emberDrag : (p.IsIceShard ? iceDrag : flameDrag);
                         p.VX *= drag;
                         p.VY = p.VY * drag - (p.IsIceShard ? -14f : 38f) * dt;
                         if (p.VfxSpriteIdx >= 0 && !p.IsIceShard)
@@ -586,7 +618,7 @@ namespace DesktopDragon3D
             }
         }
 
-        // Continuous 60-FPS 3D Volumetric Dragon Breath Streamer (for Middle-Mouse Hold & Drag + Fitting Room!)
+        // Continuous 3D Volumetric Dragon Breath Streamer (for Middle-Mouse Hold & Drag + Fitting Room!)
         public void StreamContinuous3DBreath(float dt, int bCode, float scale, float baseVx, float baseVy, PointF? aimTarget)
         {
             _muzzleFlashHeat = 1.0f;
@@ -603,14 +635,14 @@ namespace DesktopDragon3D
             _breathStreamAccum -= toSpawn;
             if (toSpawn > 10) toSpawn = 10;
 
-            SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, toSpawn, aimTarget, true);
+            SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, toSpawn, aimTarget, Math.Min(1f, toSpawn / rate * TunedFramesPerSecond));
         }
 
         public void SpawnBreathBurst(int bCode, float scale, float baseVx, float baseVy, int count)
         {
             _muzzleFlashHeat = 1.0f;
             if (SleepBlend < 0.35f) _roarLiftBlend = 1.0f;
-            SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, count, null, false);
+            SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, count, null, 0f);
         }
 
         public float LastBreathAimRad { get { return _lastBreathAimRad; } }
@@ -659,8 +691,11 @@ namespace DesktopDragon3D
             }
         }
 
-        private void SpawnVolumetricBreathInternal(int bCode, float scale, float baseVx, float baseVy, int count, PointF? aimTarget, bool isContinuousStream)
+        private void SpawnVolumetricBreathInternal(int bCode, float scale, float baseVx, float baseVy, int count, PointF? aimTarget, float streamFrames)
         {
+            // streamFrames: how many tuned frames of a continuous stream this is; 0 for a single burst
+            bool isContinuousStream = streamFrames > 0f;
+            float chance = isContinuousStream ? streamFrames : 1f;
             if (Particles.Count > 320) return;
 
             // Enforce generous minimum visual breath scale so even a 50% mini baby dragon shoots a thick, lush, unbroken 3D flame torrent!
@@ -788,13 +823,13 @@ namespace DesktopDragon3D
             _prevMouthX = mx;
             _prevMouthY = my;
 
-            if ((bCode == 4 || bCode == 5) && _rng.NextDouble() < (bCode == 4 ? 0.88 : 0.48) && Particles.Count < 325)
+            if ((bCode == 4 || bCode == 5) && _rng.NextDouble() < (bCode == 4 ? 0.88 : 0.48) * chance && Particles.Count < 325)
             {
                 Particle3D bolt = BuildFractalLightningParticle(mx, my, aimRad, targetDist, vfxScale, bCode == 5);
                 Particles.Add(bolt);
             }
 
-            if (bCode == 5 && (!isContinuousStream || _rng.NextDouble() < 0.16))
+            if (bCode == 5 && (!isContinuousStream || _rng.NextDouble() < 0.16 * chance))
             {
                 Particle3D sw = new Particle3D();
                 sw.X = mx;
@@ -880,8 +915,14 @@ namespace DesktopDragon3D
         protected void BeginMeshLayer(int w, int h)
         {
             EnsureMeshLayerSize(w, h);
-            Array.Clear(_meshPixels, 0, _meshPixels.Length);
+            ClearPart(_meshPixels, w, _meshUsed);
             _meshUsed = Rectangle.Empty;
+            _triangleCount = 0;
+        }
+
+        private static void ClearPart(int[] pixels, int width, Rectangle used)
+        {
+            for (int y = used.Top; y < used.Bottom; y++) Array.Clear(pixels, y * width + used.Left, used.Width);
         }
 
         private void MarkMeshUsed(int minX, int minY, int maxX, int maxY)
@@ -895,6 +936,7 @@ namespace DesktopDragon3D
             if (_meshPixels != null && _meshW == w && _meshH == h) return;
             _meshW = w;
             _meshH = h;
+            _meshUsed = Rectangle.Empty;
             _meshPixels = new int[w * h];
             _shadowStamp = new byte[w * h];
         }
@@ -1080,6 +1122,17 @@ namespace DesktopDragon3D
         {
             Rectangle rc = _meshUsed;
             if (rc.IsEmpty) return;
+            if (Target != null && Target.Width == _meshW && Target.Height == _meshH)
+            {
+                Target.Add(rc.Top, rc.Bottom, delegate(int from, int to)
+                {
+                    FillTriangleRows(from, to);
+                    Target.BlendRows(_meshPixels, rc, from, to, true);
+                });
+                _meshUsed = Rectangle.Empty;
+                return;
+            }
+            FrameWork.Rows(rc.Top, rc.Bottom, rc.Width * 4, FillTriangleRows);
             GCHandle pin = GCHandle.Alloc(_meshPixels, GCHandleType.Pinned);
             try
             {
@@ -1106,117 +1159,24 @@ namespace DesktopDragon3D
             else if (start < 0f) to = -1;
         }
 
+        // One triangle of the mesh with everything needed to fill any of its rows on its own.
+        private struct MeshTriangle
+        {
+            public float X0, Y0, U0, V0;
+            public float W1X, W1Y, W2X, W2Y;        // how the two weights change per pixel
+            public float U1, V1, U2, V2;            // relative to U0, V0
+            public int MinX, MaxX, MinY, MaxY;
+            public PremulTextureBuffer Tex;
+            public bool Shadow;
+        }
+
         protected void RasterizeTexturedTri(
             float x0, float y0, float u0, float v0,
             float x1, float y1, float u1, float v1,
             float x2, float y2, float u2, float v2,
             PremulTextureBuffer tex, int viewW, int viewH)
         {
-            float denom = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-            if (Math.Abs(denom) < 0.05f) return;
-            float invDenom = 1.0f / denom;
-
-            int minX = Math.Max(0, (int)Math.Floor(Math.Min(x0, Math.Min(x1, x2))));
-            int maxX = Math.Min(viewW - 1, (int)Math.Ceiling(Math.Max(x0, Math.Max(x1, x2))));
-            int minY = Math.Max(0, (int)Math.Floor(Math.Min(y0, Math.Min(y1, y2))));
-            int maxY = Math.Min(viewH - 1, (int)Math.Ceiling(Math.Max(y0, Math.Max(y1, y2))));
-            if (minX > maxX || minY > maxY) return;
-            MarkMeshUsed(minX, minY, maxX, maxY);
-
-            float dw1dx = (y2 - y0) * invDenom;
-            float dw1dy = (x0 - x2) * invDenom;
-            float dw2dx = (y0 - y1) * invDenom;
-            float dw2dy = (x1 - x0) * invDenom;
-
-            float dudx = dw1dx * (u1 - u0) + dw2dx * (u2 - u0);
-            float dvdx = dw1dx * (v1 - v0) + dw2dx * (v2 - v0);
-
-            int tw = tex.Width;
-            int th = tex.Height;
-            int[] tp = tex.Pixels;
-
-            for (int py = minY; py <= maxY; py++)
-            {
-                float cy = py + 0.5f - y0;
-                float cxStart = (minX + 0.5f) - x0;
-                float w1 = cxStart * dw1dx + cy * dw1dy;
-                float w2 = cxStart * dw2dx + cy * dw2dy;
-                float tu = u0 + w1 * (u1 - u0) + w2 * (u2 - u0);
-                float tv = v0 + w1 * (v1 - v0) + w2 * (v2 - v0);
-
-                // Skip straight to the part of the row that lies inside the triangle
-                int from = 0, to = maxX - minX;
-                ClipSpan(w1 + 0.0005f, dw1dx, ref from, ref to);
-                ClipSpan(w2 + 0.0005f, dw2dx, ref from, ref to);
-                ClipSpan(1.0005f - w1 - w2, -dw1dx - dw2dx, ref from, ref to);
-                if (from > to) continue;
-                w1 += from * dw1dx;
-                w2 += from * dw2dx;
-                tu += from * dudx;
-                tv += from * dvdx;
-
-                int rowIdx = py * viewW;
-                int lastX = minX + to;
-                for (int px = minX + from; px <= lastX; px++)
-                {
-                    float w0 = 1.0f - w1 - w2;
-                    if (w0 >= -0.0005f && w1 >= -0.0005f && w2 >= -0.0005f)
-                    {
-                        // Bilinear 2x2 texel fetch in premultiplied ARGB space
-                        int ix = (int)tu;
-                        int iy = (int)tv;
-                        if (ix >= 0 && iy >= 0 && ix < tw - 1 && iy < th - 1)
-                        {
-                            int fx = (int)((tu - ix) * 256f);
-                            int fy = (int)((tv - iy) * 256f);
-                            int ifx = 256 - fx;
-                            int ify = 256 - fy;
-
-                            int idx00 = iy * tw + ix;
-                            uint c00 = (uint)tp[idx00];
-                            uint c10 = (uint)tp[idx00 + 1];
-                            uint c01 = (uint)tp[idx00 + tw];
-                            uint c11 = (uint)tp[idx00 + tw + 1];
-
-                            if ((c00 | c10 | c01 | c11) >= 0x01000000u)
-                            {
-                                int w00 = (ifx * ify) >> 8;
-                                int w10 = (fx * ify) >> 8;
-                                int w01 = (ifx * fy) >> 8;
-                                int w11 = (fx * fy) >> 8;
-
-                                uint sa = (((c00 >> 24) * (uint)w00 + (c10 >> 24) * (uint)w10 + (c01 >> 24) * (uint)w01 + (c11 >> 24) * (uint)w11) >> 8);
-                                if (sa > 1)
-                                {
-                                    uint sr = ((((c00 >> 16) & 0xFFu) * (uint)w00 + ((c10 >> 16) & 0xFFu) * (uint)w10 + ((c01 >> 16) & 0xFFu) * (uint)w01 + ((c11 >> 16) & 0xFFu) * (uint)w11) >> 8);
-                                    uint sg = ((((c00 >> 8) & 0xFFu) * (uint)w00 + ((c10 >> 8) & 0xFFu) * (uint)w10 + ((c01 >> 8) & 0xFFu) * (uint)w01 + ((c11 >> 8) & 0xFFu) * (uint)w11) >> 8);
-                                    uint sb = (((c00 & 0xFFu) * (uint)w00 + (c10 & 0xFFu) * (uint)w10 + (c01 & 0xFFu) * (uint)w01 + (c11 & 0xFFu) * (uint)w11) >> 8);
-
-                                    int dstIdx = rowIdx + px;
-                                    uint dst = (uint)_meshPixels[dstIdx];
-                                    if (sa >= 254 || dst == 0)
-                                    {
-                                        _meshPixels[dstIdx] = (int)((sa << 24) | (sr << 16) | (sg << 8) | sb);
-                                    }
-                                    else
-                                    {
-                                        uint invA = 255u - sa;
-                                        uint da = sa + (((dst >> 24) * invA + 127u) >> 8);
-                                        uint dr = sr + ((((dst >> 16) & 0xFFu) * invA + 127u) >> 8);
-                                        uint dg = sg + ((((dst >> 8) & 0xFFu) * invA + 127u) >> 8);
-                                        uint db = sb + (((dst & 0xFFu) * invA + 127u) >> 8);
-                                        _meshPixels[dstIdx] = (int)((da << 24) | (dr << 16) | (dg << 8) | db);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    w1 += dw1dx;
-                    w2 += dw2dx;
-                    tu += dudx;
-                    tv += dvdx;
-                }
-            }
+            AddTriangle(x0, y0, u0, v0, x1, y1, u1, v1, x2, y2, u2, v2, tex, viewW, viewH, false);
         }
 
         private void RasterizeShadowTri(
@@ -1225,64 +1185,174 @@ namespace DesktopDragon3D
             float x2, float y2, float u2, float v2,
             PremulTextureBuffer tex, int viewW, int viewH)
         {
+            AddTriangle(x0, y0, u0, v0, x1, y1, u1, v1, x2, y2, u2, v2, tex, viewW, viewH, true);
+        }
+
+        private void AddTriangle(
+            float x0, float y0, float u0, float v0,
+            float x1, float y1, float u1, float v1,
+            float x2, float y2, float u2, float v2,
+            PremulTextureBuffer tex, int viewW, int viewH, bool shadow)
+        {
             float denom = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
             if (Math.Abs(denom) < 0.05f) return;
             float invDenom = 1.0f / denom;
 
-            int minX = Math.Max(0, (int)Math.Floor(Math.Min(x0, Math.Min(x1, x2))));
-            int maxX = Math.Min(viewW - 1, (int)Math.Ceiling(Math.Max(x0, Math.Max(x1, x2))));
-            int minY = Math.Max(0, (int)Math.Floor(Math.Min(y0, Math.Min(y1, y2))));
-            int maxY = Math.Min(viewH - 1, (int)Math.Ceiling(Math.Max(y0, Math.Max(y1, y2))));
-            if (minX > maxX || minY > maxY) return;
-            MarkMeshUsed(minX, minY, maxX, maxY);
+            MeshTriangle t = new MeshTriangle();
+            t.MinX = Math.Max(0, (int)Math.Floor(Math.Min(x0, Math.Min(x1, x2))));
+            t.MaxX = Math.Min(viewW - 1, (int)Math.Ceiling(Math.Max(x0, Math.Max(x1, x2))));
+            t.MinY = Math.Max(0, (int)Math.Floor(Math.Min(y0, Math.Min(y1, y2))));
+            t.MaxY = Math.Min(viewH - 1, (int)Math.Ceiling(Math.Max(y0, Math.Max(y1, y2))));
+            if (t.MinX > t.MaxX || t.MinY > t.MaxY) return;
+            MarkMeshUsed(t.MinX, t.MinY, t.MaxX, t.MaxY);
 
-            float dw1dx = (y2 - y0) * invDenom;
-            float dw1dy = (x0 - x2) * invDenom;
-            float dw2dx = (y0 - y1) * invDenom;
-            float dw2dy = (x1 - x0) * invDenom;
-            float dudx = dw1dx * (u1 - u0) + dw2dx * (u2 - u0);
-            float dvdx = dw1dx * (v1 - v0) + dw2dx * (v2 - v0);
+            t.X0 = x0; t.Y0 = y0; t.U0 = u0; t.V0 = v0;
+            t.W1X = (y2 - y0) * invDenom;
+            t.W1Y = (x0 - x2) * invDenom;
+            t.W2X = (y0 - y1) * invDenom;
+            t.W2Y = (x1 - x0) * invDenom;
+            t.U1 = u1 - u0; t.V1 = v1 - v0; t.U2 = u2 - u0; t.V2 = v2 - v0;
+            t.Tex = tex;
+            t.Shadow = shadow;
+            if (_triangleCount == _triangles.Length) Array.Resize(ref _triangles, _triangles.Length * 2);
+            _triangles[_triangleCount++] = t;
+        }
 
-            int tw = tex.Width;
-            int th = tex.Height;
-            int[] tp = tex.Pixels;
-
-            for (int py = minY; py <= maxY; py++)
+        // Fills some rows of the mesh. Every core gets its own rows and goes through all triangles in order, so the
+        // picture is the same as when they are drawn one after another.
+        private void FillTriangleRows(int from, int to)
+        {
+            for (int i = 0; i < _triangleCount; i++)
             {
-                float cy = py + 0.5f - y0;
-                float cxStart = (minX + 0.5f) - x0;
-                float w1 = cxStart * dw1dx + cy * dw1dy;
-                float w2 = cxStart * dw2dx + cy * dw2dy;
-                float tu = u0 + w1 * (u1 - u0) + w2 * (u2 - u0);
-                float tv = v0 + w1 * (v1 - v0) + w2 * (v2 - v0);
+                int y0 = Math.Max(from, _triangles[i].MinY), y1 = Math.Min(to - 1, _triangles[i].MaxY);
+                if (y0 > y1) continue;
+                if (_triangles[i].Shadow) FillShadowRows(ref _triangles[i], y0, y1);
+                else FillTexturedRows(ref _triangles[i], y0, y1);
+            }
+        }
 
-                int rowIdx = py * viewW;
-                for (int px = minX; px <= maxX; px++)
+        private unsafe void FillTexturedRows(ref MeshTriangle t, int y0, int y1)
+        {
+            float dudx = t.W1X * t.U1 + t.W2X * t.U2;
+            float dvdx = t.W1X * t.V1 + t.W2X * t.V2;
+            int tw = t.Tex.Width;
+            int th = t.Tex.Height;
+
+            fixed (int* tp = t.Tex.Pixels, mesh = _meshPixels)
+            {
+                for (int py = y0; py <= y1; py++)
                 {
-                    float w0 = 1.0f - w1 - w2;
-                    if (w0 >= 0f && w1 >= 0f && w2 >= 0f)
+                    float cy = py + 0.5f - t.Y0;
+                    float cx = (t.MinX + 0.5f) - t.X0;
+                    float w1 = cx * t.W1X + cy * t.W1Y;
+                    float w2 = cx * t.W2X + cy * t.W2Y;
+                    float tu = t.U0 + w1 * t.U1 + w2 * t.U2;
+                    float tv = t.V0 + w1 * t.V1 + w2 * t.V2;
+
+                    // Skip straight to the part of the row that lies inside the triangle
+                    int from = 0, to = t.MaxX - t.MinX;
+                    ClipSpan(w1 + 0.0005f, t.W1X, ref from, ref to);
+                    ClipSpan(w2 + 0.0005f, t.W2X, ref from, ref to);
+                    ClipSpan(1.0005f - w1 - w2, -t.W1X - t.W2X, ref from, ref to);
+                    if (from > to) continue;
+                    w1 += from * t.W1X;
+                    w2 += from * t.W2X;
+                    tu += from * dudx;
+                    tv += from * dvdx;
+
+                    int* px = mesh + py * _meshW + t.MinX + from;
+                    int* last = mesh + py * _meshW + t.MinX + to;
+                    for (; px <= last; px++, w1 += t.W1X, w2 += t.W2X, tu += dudx, tv += dvdx)
                     {
-                        int dstIdx = rowIdx + px;
-                        if (_shadowStamp[dstIdx] == 0)
+                        if (1.0f - w1 - w2 < -0.0005f || w1 < -0.0005f || w2 < -0.0005f) continue;
+
+                        // Bilinear 2x2 texel fetch in premultiplied ARGB space
+                        int ix = (int)tu;
+                        int iy = (int)tv;
+                        if (ix < 0 || iy < 0 || ix >= tw - 1 || iy >= th - 1) continue;
+                        int* texel = tp + iy * tw + ix;
+                        uint c00 = (uint)texel[0];
+                        uint c10 = (uint)texel[1];
+                        uint c01 = (uint)texel[tw];
+                        uint c11 = (uint)texel[tw + 1];
+                        if ((c00 | c10 | c01 | c11) < 0x01000000u) continue;
+
+                        // Just outside the edge tu and tv can be slightly negative
+                        uint fx = (uint)Math.Max(0, (int)((tu - ix) * 256f));
+                        uint fy = (uint)Math.Max(0, (int)((tv - iy) * 256f));
+                        uint w00 = ((256 - fx) * (256 - fy)) >> 8;
+                        uint w10 = (fx * (256 - fy)) >> 8;
+                        uint w01 = ((256 - fx) * fy) >> 8;
+                        uint w11 = (fx * fy) >> 8;
+
+                        // Two channels at a time: alpha + green, red + blue
+                        uint ag = ((c00 >> 8) & 0x00FF00FFu) * w00 + ((c10 >> 8) & 0x00FF00FFu) * w10
+                                + ((c01 >> 8) & 0x00FF00FFu) * w01 + ((c11 >> 8) & 0x00FF00FFu) * w11;
+                        uint sa = ag >> 24;
+                        if (sa <= 1) continue;
+                        uint rb = (c00 & 0x00FF00FFu) * w00 + (c10 & 0x00FF00FFu) * w10
+                                + (c01 & 0x00FF00FFu) * w01 + (c11 & 0x00FF00FFu) * w11;
+                        uint src = (ag & 0xFF00FF00u) | ((rb >> 8) & 0x00FF00FFu);
+
+                        uint dst = (uint)*px;
+                        if (sa >= 254 || dst == 0)
                         {
-                            int ix = (int)tu;
-                            int iy = (int)tv;
-                            if (ix >= 0 && iy >= 0 && ix < tw && iy < th)
-                            {
-                                uint texA = ((uint)tp[iy * tw + ix]) >> 24;
-                                if (texA > 32)
-                                {
-                                    _shadowStamp[dstIdx] = 1;
-                                    uint sa = (texA * 52u) >> 8; // ~20% soft ambient shadow
-                                    _meshPixels[dstIdx] = (int)((sa << 24) | (3u << 16) | (2u << 8) | 5u);
-                                }
-                            }
+                            *px = (int)src;
+                        }
+                        else
+                        {
+                            uint inv = 255u - sa;
+                            uint under = ((((dst >> 8) & 0x00FF00FFu) * inv + 0x007F007Fu) & 0xFF00FF00u)
+                                       | ((((dst & 0x00FF00FFu) * inv + 0x007F007Fu) >> 8) & 0x00FF00FFu);
+                            *px = (int)(src + under);
                         }
                     }
-                    w1 += dw1dx;
-                    w2 += dw2dx;
-                    tu += dudx;
-                    tv += dvdx;
+                }
+            }
+        }
+
+        private unsafe void FillShadowRows(ref MeshTriangle t, int y0, int y1)
+        {
+            float dudx = t.W1X * t.U1 + t.W2X * t.U2;
+            float dvdx = t.W1X * t.V1 + t.W2X * t.V2;
+            int tw = t.Tex.Width;
+            int th = t.Tex.Height;
+
+            fixed (int* tp = t.Tex.Pixels, mesh = _meshPixels)
+            fixed (byte* stamp = _shadowStamp)
+            {
+                for (int py = y0; py <= y1; py++)
+                {
+                    float cy = py + 0.5f - t.Y0;
+                    float cx = (t.MinX + 0.5f) - t.X0;
+                    float w1 = cx * t.W1X + cy * t.W1Y;
+                    float w2 = cx * t.W2X + cy * t.W2Y;
+                    float tu = t.U0 + w1 * t.U1 + w2 * t.U2;
+                    float tv = t.V0 + w1 * t.V1 + w2 * t.V2;
+
+                    int from = 0, to = t.MaxX - t.MinX;
+                    ClipSpan(w1, t.W1X, ref from, ref to);
+                    ClipSpan(w2, t.W2X, ref from, ref to);
+                    ClipSpan(1.0f - w1 - w2, -t.W1X - t.W2X, ref from, ref to);
+                    if (from > to) continue;
+                    w1 += from * t.W1X;
+                    w2 += from * t.W2X;
+                    tu += from * dudx;
+                    tv += from * dvdx;
+
+                    int at = py * _meshW + t.MinX + from, last = py * _meshW + t.MinX + to;
+                    for (; at <= last; at++, w1 += t.W1X, w2 += t.W2X, tu += dudx, tv += dvdx)
+                    {
+                        if (1.0f - w1 - w2 < 0f || w1 < 0f || w2 < 0f || stamp[at] != 0) continue;
+                        int ix = (int)tu;
+                        int iy = (int)tv;
+                        if (ix < 0 || iy < 0 || ix >= tw || iy >= th) continue;
+                        uint texA = ((uint)tp[iy * tw + ix]) >> 24;
+                        if (texA <= 32) continue;
+                        stamp[at] = 1;
+                        uint sa = (texA * 52u) >> 8; // ~20% soft ambient shadow
+                        mesh[at] = (int)((sa << 24) | (3u << 16) | (2u << 8) | 5u);
+                    }
                 }
             }
         }
@@ -1405,7 +1475,7 @@ namespace DesktopDragon3D
                 GraphicsState hst = g.Save();
                 g.TranslateTransform(hatX, hatY);
                 g.RotateTransform(hatRot);
-                g.DrawImage(hatPre, -hPx * 0.5f, -hPx * 0.5f, hPx, hPx);
+                DrawScaledSprite(g, hatPre, -hPx * 0.5f, -hPx * 0.5f);
                 g.Restore(hst);
             }
 
@@ -1421,6 +1491,7 @@ namespace DesktopDragon3D
             // 14. Floating Dragon Pearl below the lower jaw (never blocking the snout!) & Front Orbiting Pearls
             if (realm.RealmIndex >= 3 && SleepBlend < 0.6f)
             {
+                BeforeInk(g);
                 float pearlDrop = (44f + _roarLiftBlend * 14f) * scale;
                 float px = (Jx[0] - winX) + (float)Math.Cos(headRad) * (66f * scale) - perpUpX * pearlDrop;
                 float py = (Jy[0] - winY) + (float)Math.Sin(headRad) * (66f * scale) - perpUpY * pearlDrop
@@ -1452,8 +1523,31 @@ namespace DesktopDragon3D
             g.TranslateTransform(cx, cy);
             g.RotateTransform(angleDeg);
             if (flipY) g.ScaleTransform(1.0f, -1.0f);
-            g.DrawImage(pre, -pw * 0.5f, -ph * 0.5f, pw, ph);
+            DrawScaledSprite(g, pre, -pw * 0.5f, -ph * 0.5f);
             g.Restore(st);
+        }
+
+        // Call before drawing with g: everything added to the surface so far has to be there first.
+        protected void BeforeInk(Graphics g)
+        {
+            if (Target != null) Target.Finish(g);
+        }
+
+        // Draws a picture that already has its final size through g's current move, turn and mirror.
+        private void DrawScaledSprite(Graphics g, Bitmap pre, float left, float top)
+        {
+            if (Target == null)
+            {
+                g.DrawImage(pre, left, top, pre.Width, pre.Height);
+                return;
+            }
+            using (Matrix m = g.Transform)
+                Target.DrawSprite(_spriteTextures.GetValue(pre, ReadTexture), m, left, top);
+        }
+
+        private static PremulTextureBuffer ReadTexture(Bitmap picture)
+        {
+            return new PremulTextureBuffer(picture);
         }
 
         private void DrawDragonLegWithGear(
@@ -1479,10 +1573,11 @@ namespace DesktopDragon3D
             g.ScaleTransform(FacingSign, 1.0f);
             g.RotateTransform(swingDeg);
 
-            g.DrawImage(legPre, -legW * 0.34f, -legH * 0.22f, legW, legH);
+            DrawScaledSprite(g, legPre, -legW * 0.34f, -legH * 0.22f);
 
             if (clawCode > 0)
             {
+                BeforeInk(g);
                 float cx = legW * 0.40f;
                 float cy = legH * 0.55f;
                 float cr = (11f + (float)Math.Sin(_animTime * 7.0 + jointIdx) * 2.2f) * scale;
@@ -1508,9 +1603,10 @@ namespace DesktopDragon3D
             {
                 int pDim = Math.Max(6, (int)Math.Round(42f * scale));
                 Bitmap armPre = _scaleCache.Get(_assets.Armors[armorCode], pDim, pDim);
-                g.DrawImage(armPre, -pDim * 0.52f, -pDim * 0.48f, pDim, pDim);
+                DrawScaledSprite(g, armPre, -pDim * 0.52f, -pDim * 0.48f);
                 if (armorCode == 3 && SleepBlend < 0.4f)
                 {
+                    BeforeInk(g);
                     using (Pen pBolt = new Pen(Color.FromArgb(190, 155, 245, 255), 1.5f * scale))
                     {
                         float j1 = ((float)_rng.NextDouble() - 0.5f) * 14f * scale;
@@ -1530,6 +1626,7 @@ namespace DesktopDragon3D
 
         private void DrawImperialDragonRobe(Graphics g, int winX, int winY, int jointCount, float scale, int robeCode, bool frontPass)
         {
+            BeforeInk(g);
             Color silkMain, goldTrim;
             switch (robeCode)
             {
@@ -1574,6 +1671,7 @@ namespace DesktopDragon3D
             Graphics g, int winX, int winY, float headRad, float perpUpX, float perpUpY,
             float scale, int eyeCode, RealmInfo realm, float speed, float comboHeat)
         {
+            BeforeInk(g);
             Color eyeCol;
             switch (eyeCode)
             {
@@ -1619,6 +1717,7 @@ namespace DesktopDragon3D
             Graphics g, float[] wx, float[] wy, int winX, int winY,
             RealmInfo realm, float scale, int whiskCode, float alphaScale)
         {
+            BeforeInk(g);
             Color cGlow, cCore;
             switch (whiskCode)
             {
@@ -1657,6 +1756,7 @@ namespace DesktopDragon3D
 
         private void DrawSacred3DHalo(Graphics g, float hx, float hy, RealmInfo realm, float scale, bool sunGod)
         {
+            BeforeInk(g);
             GraphicsState st = g.Save();
             g.TranslateTransform(hx - FacingSign * 14f * scale, hy - 8f * scale);
             g.RotateTransform(GetVisualHeadAngleDeg() * 0.3f);
@@ -1678,6 +1778,7 @@ namespace DesktopDragon3D
 
         private void DrawOrbitingDragonPearls(Graphics g, int winX, int winY, RealmInfo realm, float scale, bool frontPass)
         {
+            BeforeInk(g);
             int orbCount = (realm.RealmIndex >= 7) ? 3 : 2;
             float cx = Jx[3] - winX;
             float cy = Jy[3] - winY;
@@ -1711,12 +1812,13 @@ namespace DesktopDragon3D
 
         private void EnsureVfxLayerSize(int w, int h)
         {
-            if (_vfxLayer != null && _vfxW == w && _vfxH == h) return;
+            if (_vfxPixels != null && _vfxW == w && _vfxH == h) return;
             if (_vfxLayer != null) _vfxLayer.Dispose();
+            _vfxLayer = null;
             _vfxW = w;
             _vfxH = h;
-            _vfxLayer = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
             _vfxPixels = new int[w * h];
+            _vfxUsed = Rectangle.Empty;
         }
 
         private int GetPrimaryBreathSpriteIdx(int bCode, int variant)
@@ -1747,8 +1849,10 @@ namespace DesktopDragon3D
             if (hasVolumetric)
             {
                 EnsureVfxLayerSize(clipW, clipH);
-                // CRITICAL FIX: Always clear 100% of _vfxPixels every frame so ZERO stale pixels or diagonal ghost artifacts can ever remain!
-                Array.Clear(_vfxPixels, 0, _vfxPixels.Length);
+                // Everything the last frame drew lies inside _vfxUsed, so clearing that leaves no ghost trails.
+                ClearPart(_vfxPixels, clipW, _vfxUsed);
+                _vfxUsed = Rectangle.Empty;
+                _flames.Clear();
 
                 float vfxScale = Math.Max(0.62f, scale);
 
@@ -1813,24 +1917,23 @@ namespace DesktopDragon3D
                         clipW, clipH);
                 }
 
-                BitmapData vbd = _vfxLayer.LockBits(
-                    new Rectangle(0, 0, clipW, clipH),
-                    ImageLockMode.WriteOnly,
-                    PixelFormat.Format32bppPArgb);
-                try
+                Rectangle fire = _vfxUsed;
+                if (Target != null && Target.Width == clipW && Target.Height == clipH)
                 {
-                    Marshal.Copy(_vfxPixels, 0, vbd.Scan0, _vfxPixels.Length);
+                    Target.Add(fire.Top, fire.Bottom, delegate(int from, int to)
+                    {
+                        FillAllFlameRows(from, to);
+                        Target.BlendRows(_vfxPixels, fire, from, to, true);
+                    });
+                    _vfxUsed = Rectangle.Empty;
                 }
-                finally
+                else
                 {
-                    _vfxLayer.UnlockBits(vbd);
+                    FrameWork.Rows(fire.Top, fire.Bottom, fire.Width * 4, FillAllFlameRows);
+                    DrawFlameLayer(g, clipW, clipH);
                 }
-
-                InterpolationMode prev = g.InterpolationMode;
-                g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                g.DrawImageUnscaled(_vfxLayer, 0, 0);
-                g.InterpolationMode = prev;
             }
+            BeforeInk(g);
 
             // Pass B: Incandescent Roaring Throat Illumination Glow right inside the wide-open jaws!
             if (_muzzleFlashHeat > 0.05f && SleepBlend < 0.3f)
@@ -1960,6 +2063,33 @@ namespace DesktopDragon3D
             }
         }
 
+        private void DrawFlameLayer(Graphics g, int clipW, int clipH)
+        {
+            if (_vfxLayer == null) _vfxLayer = new Bitmap(clipW, clipH, PixelFormat.Format32bppPArgb);
+            BitmapData vbd = _vfxLayer.LockBits(new Rectangle(0, 0, clipW, clipH), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+            try
+            {
+                Marshal.Copy(_vfxPixels, 0, vbd.Scan0, _vfxPixels.Length);
+            }
+            finally
+            {
+                _vfxLayer.UnlockBits(vbd);
+            }
+            InterpolationMode prev = g.InterpolationMode;
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.DrawImageUnscaled(_vfxLayer, 0, 0);
+            g.InterpolationMode = prev;
+        }
+
+        // One glowing flame tongue, turned around its center.
+        private sealed class FlameSprite
+        {
+            public PremulTextureBuffer Tex;
+            public float Cx, Cy, Dudx, Dudy, Dvdx, Dvdy;
+            public uint Intensity;
+            public int MinX, MaxX, MinY, MaxY;
+        }
+
         private void BlitAdditiveRotatedSprite(
             PremulTextureBuffer tex, float cx, float cy, float drawW, float drawH,
             float angleRad, int intensity256, int clipW, int clipH)
@@ -1973,97 +2103,102 @@ namespace DesktopDragon3D
             float extX = Math.Abs(cos) * halfW + Math.Abs(sin) * halfH;
             float extY = Math.Abs(sin) * halfW + Math.Abs(cos) * halfH;
 
-            int minX = Math.Max(0, (int)Math.Floor(cx - extX));
-            int maxX = Math.Min(clipW - 1, (int)Math.Ceiling(cx + extX));
-            int minY = Math.Max(0, (int)Math.Floor(cy - extY));
-            int maxY = Math.Min(clipH - 1, (int)Math.Ceiling(cy + extY));
-            if (minX > maxX || minY > maxY) return;
+            FlameSprite f = new FlameSprite();
+            f.MinX = Math.Max(0, (int)Math.Floor(cx - extX));
+            f.MaxX = Math.Min(clipW - 1, (int)Math.Ceiling(cx + extX));
+            f.MinY = Math.Max(0, (int)Math.Floor(cy - extY));
+            f.MaxY = Math.Min(clipH - 1, (int)Math.Ceiling(cy + extY));
+            if (f.MinX > f.MaxX || f.MinY > f.MaxY) return;
 
-            int tw = tex.Width;
-            int th = tex.Height;
-            int[] tp = tex.Pixels;
+            float invW = (tex.Width - 1.001f) / drawW;
+            float invH = (tex.Height - 1.001f) / drawH;
+            f.Tex = tex;
+            f.Cx = cx;
+            f.Cy = cy;
+            f.Dudx = cos * invW;
+            f.Dudy = sin * invW;
+            f.Dvdx = -sin * invH;
+            f.Dvdy = cos * invH;
+            f.Intensity = (uint)intensity256;
+            _flames.Add(f);
+            Rectangle rc = Rectangle.FromLTRB(f.MinX, f.MinY, f.MaxX + 1, f.MaxY + 1);
+            _vfxUsed = _vfxUsed.IsEmpty ? rc : Rectangle.Union(_vfxUsed, rc);
+        }
 
-            float invW = (tw - 1.001f) / drawW;
-            float invH = (th - 1.001f) / drawH;
-            float dudx = cos * invW;
-            float dudy = sin * invW;
-            float dvdx = -sin * invH;
-            float dvdy = cos * invH;
+        private void FillAllFlameRows(int from, int to)
+        {
+            for (int i = 0; i < _flames.Count; i++) FillFlameRows(_flames[i], from, to);
+        }
 
+        private unsafe void FillFlameRows(FlameSprite f, int fromRow, int toRow)
+        {
+            int tw = f.Tex.Width;
+            int th = f.Tex.Height;
             float midU = (tw - 1.001f) * 0.5f;
             float midV = (th - 1.001f) * 0.5f;
+            uint power = f.Intensity;
+            int lastRow = Math.Min(toRow - 1, f.MaxY);
 
-            for (int py = minY; py <= maxY; py++)
+            fixed (int* tp = f.Tex.Pixels, layer = _vfxPixels)
             {
-                float dy = (py + 0.5f) - cy;
-                float dx0 = (minX + 0.5f) - cx;
-                float tu = midU + dx0 * dudx + dy * dudy;
-                float tv = midV + dx0 * dvdx + dy * dvdy;
-
-                int rowOffset = py * clipW;
-                for (int px = minX; px <= maxX; px++)
+                for (int py = Math.Max(fromRow, f.MinY); py <= lastRow; py++)
                 {
-                    int ix = (int)tu;
-                    int iy = (int)tv;
-                    if (ix >= 0 && iy >= 0 && ix < tw - 1 && iy < th - 1)
+                    float dy = (py + 0.5f) - f.Cy;
+                    float dx0 = (f.MinX + 0.5f) - f.Cx;
+                    float tu = midU + dx0 * f.Dudx + dy * f.Dudy;
+                    float tv = midV + dx0 * f.Dvdx + dy * f.Dvdy;
+
+                    int from = 0, to = f.MaxX - f.MinX;
+                    ClipSpan(tu, f.Dudx, ref from, ref to);
+                    ClipSpan(tw - 1 - tu, -f.Dudx, ref from, ref to);
+                    ClipSpan(tv, f.Dvdx, ref from, ref to);
+                    ClipSpan(th - 1 - tv, -f.Dvdx, ref from, ref to);
+                    if (from > to) continue;
+                    tu += from * f.Dudx;
+                    tv += from * f.Dvdx;
+
+                    int* px = layer + py * _vfxW + f.MinX + from;
+                    int* last = layer + py * _vfxW + f.MinX + to;
+                    for (; px <= last; px++, tu += f.Dudx, tv += f.Dvdx)
                     {
-                        int idx00 = iy * tw + ix;
-                        uint c00 = (uint)tp[idx00];
-                        uint c10 = (uint)tp[idx00 + 1];
-                        uint c01 = (uint)tp[idx00 + tw];
-                        uint c11 = (uint)tp[idx00 + tw + 1];
+                        int ix = (int)tu;
+                        int iy = (int)tv;
+                        if (ix < 0 || iy < 0 || ix >= tw - 1 || iy >= th - 1) continue;
+                        int* texel = tp + iy * tw + ix;
+                        uint c00 = (uint)texel[0];
+                        uint c10 = (uint)texel[1];
+                        uint c01 = (uint)texel[tw];
+                        uint c11 = (uint)texel[tw + 1];
+                        if ((c00 | c10 | c01 | c11) < 0x02000000u) continue;
 
-                        if ((c00 | c10 | c01 | c11) >= 0x02000000u)
-                        {
-                            int fx = (int)((tu - ix) * 256f);
-                            int fy = (int)((tv - iy) * 256f);
-                            int ifx = 256 - fx;
-                            int ify = 256 - fy;
+                        // Just outside the edge tu and tv can be slightly negative
+                        uint fx = (uint)Math.Max(0, (int)((tu - ix) * 256f));
+                        uint fy = (uint)Math.Max(0, (int)((tv - iy) * 256f));
+                        uint w00 = ((256 - fx) * (256 - fy)) >> 8;
+                        uint w10 = (fx * (256 - fy)) >> 8;
+                        uint w01 = ((256 - fx) * fy) >> 8;
+                        uint w11 = (fx * fy) >> 8;
 
-                            int w00 = (ifx * ify) >> 8;
-                            int w10 = (fx * ify) >> 8;
-                            int w01 = (ifx * fy) >> 8;
-                            int w11 = (fx * fy) >> 8;
+                        uint ag = ((c00 >> 8) & 0x00FF00FFu) * w00 + ((c10 >> 8) & 0x00FF00FFu) * w10
+                                + ((c01 >> 8) & 0x00FF00FFu) * w01 + ((c11 >> 8) & 0x00FF00FFu) * w11;
+                        uint sa = ((ag >> 24) * power) >> 8;
+                        if (sa <= 2) continue;
+                        uint rb = (c00 & 0x00FF00FFu) * w00 + (c10 & 0x00FF00FFu) * w10
+                                + (c01 & 0x00FF00FFu) * w01 + (c11 & 0x00FF00FFu) * w11;
+                        uint sr = ((rb >> 24) * power) >> 8;
+                        uint sg = (((ag >> 8) & 0xFFu) * power) >> 8;
+                        uint sb = (((rb >> 8) & 0xFFu) * power) >> 8;
 
-                            uint sa = (((c00 >> 24) * (uint)w00 + (c10 >> 24) * (uint)w10 + (c01 >> 24) * (uint)w01 + (c11 >> 24) * (uint)w11) >> 8);
-                            sa = (sa * (uint)intensity256) >> 8;
-                            if (sa > 2)
-                            {
-                                uint sr = ((((c00 >> 16) & 0xFFu) * (uint)w00 + ((c10 >> 16) & 0xFFu) * (uint)w10 + ((c01 >> 16) & 0xFFu) * (uint)w01 + ((c11 >> 16) & 0xFFu) * (uint)w11) >> 8);
-                                uint sg = ((((c00 >> 8) & 0xFFu) * (uint)w00 + ((c10 >> 8) & 0xFFu) * (uint)w10 + ((c01 >> 8) & 0xFFu) * (uint)w01 + ((c11 >> 8) & 0xFFu) * (uint)w11) >> 8);
-                                uint sb = (((c00 & 0xFFu) * (uint)w00 + (c10 & 0xFFu) * (uint)w10 + (c01 & 0xFFu) * (uint)w01 + (c11 & 0xFFu) * (uint)w11) >> 8);
-
-                                sr = (sr * (uint)intensity256) >> 8;
-                                sg = (sg * (uint)intensity256) >> 8;
-                                sb = (sb * (uint)intensity256) >> 8;
-
-                                int dstIdx = rowOffset + px;
-                                uint dst = (uint)_vfxPixels[dstIdx];
-                                if (dst == 0)
-                                {
-                                    uint na0 = Math.Min(255u, Math.Max(sa, Math.Max(sr, Math.Max(sg, sb))));
-                                    _vfxPixels[dstIdx] = (int)((na0 << 24) | (Math.Min(255u, sr) << 16) | (Math.Min(255u, sg) << 8) | Math.Min(255u, sb));
-                                }
-                                else
-                                {
-                                    uint da = dst >> 24;
-                                    uint dr = (dst >> 16) & 0xFFu;
-                                    uint dg = (dst >> 8) & 0xFFu;
-                                    uint db = dst & 0xFFu;
-
-                                    // HDR Additive-Screen Accumulation: overlaps glow incandescent white-hot while staying opaque on bright windows!
-                                    uint nr = Math.Min(255u, dr + sr);
-                                    uint ng = Math.Min(255u, dg + sg);
-                                    uint nb = Math.Min(255u, db + sb);
-                                    uint screenA = da + (((255u - da) * Math.Min(255u, sa) + 127u) >> 8);
-                                    uint na = Math.Min(255u, Math.Max(screenA, Math.Max(nr, Math.Max(ng, nb))));
-                                    _vfxPixels[dstIdx] = (int)((na << 24) | (nr << 16) | (ng << 8) | nb);
-                                }
-                            }
-                        }
+                        // HDR Additive-Screen Accumulation: overlaps glow incandescent white-hot while staying opaque on bright windows!
+                        uint dst = (uint)*px;
+                        uint da = dst >> 24;
+                        uint nr = Math.Min(255u, ((dst >> 16) & 0xFFu) + sr);
+                        uint ng = Math.Min(255u, ((dst >> 8) & 0xFFu) + sg);
+                        uint nb = Math.Min(255u, (dst & 0xFFu) + sb);
+                        uint na = dst == 0u ? sa : da + (((255u - da) * Math.Min(255u, sa) + 127u) >> 8);
+                        na = Math.Min(255u, Math.Max(na, Math.Max(nr, Math.Max(ng, nb))));
+                        *px = (int)((na << 24) | (nr << 16) | (ng << 8) | nb);
                     }
-                    tu += dudx;
-                    tv += dvdx;
                 }
             }
         }
@@ -2091,15 +2226,14 @@ namespace DesktopDragon3D
     }
 
     // =========================================================================
-    // REMOTE FRIEND'S 3D DRAGON CLICK-THROUGH OVERLAY WINDOW (60 FPS + HP BAR!)
+    // REMOTE FRIEND'S 3D DRAGON CLICK-THROUGH OVERLAY WINDOW (+ HP BAR!)
     // =========================================================================
     internal sealed class RemoteDragonOverlayForm : Form
     {
         private readonly DragonAssetBundle _assets;
         private Dragon3DRenderer _renderer;     // dragon or phoenix, whichever the friend is flying
-        private Bitmap _canvas;
+        private LayeredCanvas _canvas;
         private int _canvasSize = 860;
-        private float _lastScale = -1f;
 
         public RemoteDragonOverlayForm(DragonAssetBundle assets, RemoteDragonPeer initialPeer)
         {
@@ -2109,11 +2243,11 @@ namespace DesktopDragon3D
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
 
-            EnsureCanvas(initialPeer != null ? initialPeer.DragonScale : 0.8f);
             Rectangle scr = Screen.PrimaryScreen.Bounds;
             float sx = scr.Left + (initialPeer != null ? initialPeer.SmoothNormX : 0.5f) * scr.Width;
             float sy = scr.Top + (initialPeer != null ? initialPeer.SmoothNormY : 0.5f) * scr.Height;
             SelectRenderer(initialPeer != null ? initialPeer.PhoenixStar : 0, sx, sy);
+            EnsureCanvas(initialPeer != null ? initialPeer.DragonScale : 0.8f);
         }
 
         private void SelectRenderer(int phoenixStar, float x, float y)
@@ -2148,14 +2282,12 @@ namespace DesktopDragon3D
 
         private void EnsureCanvas(float scale)
         {
-            if (_canvas != null && Math.Abs(scale - _lastScale) < 0.1f) return;
-            _lastScale = scale;
-            int desired = Math.Max(760, Math.Min(1360, (int)Math.Round(900f * Math.Max(0.85f, scale))));
-            if (_canvas == null || _canvasSize != desired)
+            int desired = _renderer.GetCanvasSize(scale);
+            if (_canvas == null || Math.Abs(_canvasSize - desired) >= 64)
             {
                 if (_canvas != null) _canvas.Dispose();
                 _canvasSize = desired;
-                _canvas = new Bitmap(_canvasSize, _canvasSize, PixelFormat.Format32bppArgb);
+                _canvas = new LayeredCanvas(_canvasSize, _canvasSize);
                 Size = new Size(_canvasSize, _canvasSize);
             }
         }
@@ -2164,8 +2296,6 @@ namespace DesktopDragon3D
         {
             if (peer == null) return;
             float scale = Math.Max(0.30f, Math.Min(2.0f, peer.DragonScale));
-            EnsureCanvas(scale);
-
             Rectangle scr = Screen.PrimaryScreen.Bounds;
             float hx = scr.Left + peer.SmoothNormX * scr.Width;
             float hy = scr.Top + peer.SmoothNormY * scr.Height;
@@ -2174,6 +2304,7 @@ namespace DesktopDragon3D
             float speed = (float)Math.Sqrt(vx * vx + vy * vy);
 
             SelectRenderer(peer.PhoenixStar, hx, hy);
+            EnsureCanvas(scale);
             RealmInfo realm = peer.PhoenixStar > 0 ? PhoenixCatalog.Get(peer.PhoenixStar).Look : CombatStatsCalculator.GetRealmForLevel(peer.Level);
             int jointCount = realm.SpineCount;
 
@@ -2210,9 +2341,9 @@ namespace DesktopDragon3D
             int winX = (int)Math.Round((minX + maxX) * 0.5f - _canvasSize * 0.5f);
             int winY = (int)Math.Round((minY + maxY) * 0.5f - _canvasSize * 0.5f);
 
-            using (Graphics g = Graphics.FromImage(_canvas))
+            using (Graphics g = _canvas.BeginFrame())
             {
-                g.Clear(Color.Transparent);
+                _renderer.Target = _canvas;
                 _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, peer.VisualLoadout, scale, jointCount, speed, peer.IsSleeping, peer.IsBreathingFire ? 1.0f : 0.2f);
 
                 DragonOverheadHudRenderer.DrawDragonOverheadHud(
@@ -2225,7 +2356,7 @@ namespace DesktopDragon3D
             }
 
             byte alpha = (peer.RespawnTimer > 0.05f || peer.CurrentHp <= 0) ? (byte)95 : (byte)250;
-            NativeMethods.PushLayeredBitmap(Handle, _canvas, winX, winY, alpha);
+            _canvas.Push(Handle, winX, winY, alpha);
         }
 
         protected override void Dispose(bool disposing)
@@ -2251,9 +2382,8 @@ namespace DesktopDragon3D
         private readonly PhoenixRenderer _phoenixRenderer;
         private Dragon3DRenderer _renderer;     // the one of the active mascot
 
-        private Bitmap _canvas;
+        private LayeredCanvas _canvas;
         private int _canvasSize = 860;
-        private float _lastCanvasScale = -1f;
 
         private float _headX, _headY, _headAng;
         private float _velX, _velY;
@@ -2366,17 +2496,24 @@ namespace DesktopDragon3D
             }
         }
 
+        public Point MascotPosition { get { return new Point((int)_headX, (int)_headY); } }
+
+        // Asleep on the nest or away: only slow breathing moves.
+        public bool IsCalm
+        {
+            get { return _offScreenVisibility <= 0.01f || (IsSleepingAtNest && _renderer.SleepBlend > 0.95f && _renderer.PerchBlend > 0.95f && _bannerTimer <= 0f); }
+        }
+
         private void EnsureCanvasForScale()
         {
             float eff = _state.GetActiveScale();
-            if (_canvas != null && Math.Abs(eff - _lastCanvasScale) < 0.08f) return;
-            _lastCanvasScale = eff;
-            int desired = Math.Max(760, Math.Min(1400, (int)Math.Round(920f * Math.Max(0.85f, eff))));
-            if (_canvas == null || _canvasSize != desired)
+            int desired = _renderer.GetCanvasSize(eff);
+            // Small changes keep the old window; it would flicker while the size slider moves.
+            if (_canvas == null || Math.Abs(_canvasSize - desired) >= 64)
             {
                 if (_canvas != null) _canvas.Dispose();
                 _canvasSize = desired;
-                _canvas = new Bitmap(_canvasSize, _canvasSize, PixelFormat.Format32bppArgb);
+                _canvas = new LayeredCanvas(_canvasSize, _canvasSize);
                 Size = new Size(_canvasSize, _canvasSize);
             }
         }
@@ -2661,7 +2798,7 @@ namespace DesktopDragon3D
 
                 if (_offScreenVisibility <= 0.01f)
                 {
-                    NativeMethods.PushLayeredBitmap(Handle, _canvas, (int)_headX - _canvasSize / 2, (int)_headY - _canvasSize / 2, 0);
+                    _canvas.Push(Handle, (int)_headX - _canvasSize / 2, (int)_headY - _canvasSize / 2, 0);
                     return;
                 }
             }
@@ -2820,9 +2957,9 @@ namespace DesktopDragon3D
             int winX = (int)Math.Round((minX + maxX) * 0.5f - _canvasSize * 0.5f);
             int winY = (int)Math.Round((minY + maxY) * 0.5f - _canvasSize * 0.5f);
 
-            using (Graphics g = Graphics.FromImage(_canvas))
+            using (Graphics g = _canvas.BeginFrame())
             {
-                g.Clear(Color.Transparent);
+                _renderer.Target = _canvas;
                 _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, gear, scale, jointCount, speed, false, _comboHeat);
 
                 if (_room != null && (_room.InRoom || _room.LocalSpeechTimer > 0.05f))
@@ -2863,7 +3000,7 @@ namespace DesktopDragon3D
 
             float respawnDim = (_room != null && _room.InRoom && _room.PvpEnabled && _room.LocalRespawnTimer > 0.05f) ? 0.38f : 1.0f;
             byte finalAlpha = (byte)Math.Round(_state.DragonOpacity * respawnDim * Math.Max(0f, Math.Min(1f, _offScreenVisibility)));
-            NativeMethods.PushLayeredBitmap(Handle, _canvas, winX, winY, finalAlpha);
+            _canvas.Push(Handle, winX, winY, finalAlpha);
         }
 
         private static float LerpAngleDeg(float a, float b, float t)
@@ -2905,12 +3042,11 @@ namespace DesktopDragon3D
 
         private readonly NotifyIcon _trayIcon;
         private readonly Icon _appIcon;
-        private readonly System.Windows.Forms.Timer _frameTimer;
+        private readonly FrameClock _clock;
 
-        private DateTime _lastTickUtc;
         private double _autoSaveAccum = 0.0;
         private double _uiStatsRefreshAccum = 0.0;
-        private int _topmostCounter = 0;
+        private double _topmostAccum = 0.0;
 
         public Dragon3DApplicationContext()
         {
@@ -2965,11 +3101,7 @@ namespace DesktopDragon3D
             _edgeOrbForm.Show();
             _dragonForm.Show();
 
-            _lastTickUtc = DateTime.UtcNow;
-            _frameTimer = new System.Windows.Forms.Timer();
-            _frameTimer.Interval = 16;
-            _frameTimer.Tick += OnMainFrameTick;
-            _frameTimer.Start();
+            _clock = new FrameClock(OnMainFrameTick);
         }
 
         private void ToggleFloatingQuickMenu()
@@ -3107,13 +3239,9 @@ namespace DesktopDragon3D
             }
         }
 
-        private void OnMainFrameTick(object sender, EventArgs e)
+        // Runs once per screen refresh; dt is the time since the last one in seconds.
+        private void OnMainFrameTick(float dt)
         {
-            DateTime now = DateTime.UtcNow;
-            float dt = (float)(now - _lastTickUtc).TotalSeconds;
-            _lastTickUtc = now;
-            if (dt <= 0f || dt > 0.1f) dt = 0.016f;
-
             _nestForm.PollFallbackMouseButtons();
             _dragonForm.StepSimulationAndRender(dt);
             SyncAndStepRemotePeerWindows(dt);
@@ -3126,6 +3254,8 @@ namespace DesktopDragon3D
             }
             bool mascotRoomOpen = _mascotForm != null && !_mascotForm.IsDisposed && _mascotForm.Visible;
             if (mascotRoomOpen) _mascotForm.StepRoomAnimation(dt);
+
+            _clock.Follow(_dragonForm.MascotPosition, _dragonForm.IsCalm && _peerOverlays.Count == 0);
 
             _uiStatsRefreshAccum += dt;
             if (_uiStatsRefreshAccum >= 0.4)
@@ -3145,13 +3275,13 @@ namespace DesktopDragon3D
             if (_autoSaveAccum >= 6.0)
             {
                 _autoSaveAccum = 0.0;
-                _state.Save();
+                _state.SaveInBackground();
             }
 
-            _topmostCounter++;
-            if (_topmostCounter >= 150)
+            _topmostAccum += dt;
+            if (_topmostAccum >= 5.0)
             {
-                _topmostCounter = 0;
+                _topmostAccum = 0.0;
                 NativeMethods.SetWindowPos(_nestForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
                     NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
                 NativeMethods.SetWindowPos(_edgeOrbForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
@@ -3190,7 +3320,7 @@ namespace DesktopDragon3D
 
         private void ExitCleanly()
         {
-            _frameTimer.Stop();
+            _clock.Dispose();
             _state.Save();
             _room.Dispose();
             foreach (RemoteDragonOverlayForm pf in _peerOverlays.Values)
