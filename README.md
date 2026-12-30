@@ -101,6 +101,8 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `CloudAndHubForms.cs`: Tổ Mây Vân Đài 3D, bộ đếm Raw Input toàn cục (Phím + Chuột), Nút `MENU` nổi ở cạnh màn hình.
 - `ShopFittingRoomForm.cs`: Cửa hàng trang bị có ảnh 3D (chế độ Ô Nhỏ / Mở To) và Phòng Mặc Thử Rồng 3D trực tiếp.
 - `PhoenixMascot.cs`: Bảng sao của Phượng Hoàng Lửa (EXP, kích cỡ) và bộ dựng hình theo khớp: cánh, thân, đuôi.
+- `PortalEntrance.cs`: Màn dịch chuyển khi vào phòng PK: thời gian biểu, mây, tia sét, tinh thể và vòng bay quanh cổng.
+- `PortalSurface.cs`: Cổng dịch chuyển 3D dựng bằng chiếu tia: vòng kim loại khắc cổ tự và đường hầm xoáy.
 - `FrameEngine.cs`: Đồng hồ khung hình chạy theo tần số quét của màn hình (60/75/144 Hz…), mặt vẽ trong suốt dùng chung bộ nhớ với Windows và chia việc vẽ cho mọi nhân CPU.
 - `MascotRoomForm.cs`: Phòng Linh Thú để chọn Rồng hoặc Phượng Hoàng và xem trước 5 sao.
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.

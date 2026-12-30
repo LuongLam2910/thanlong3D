@@ -2316,6 +2316,11 @@ namespace DesktopDragon3D
         private LayeredCanvas _canvas;
         private int _canvasSize = 860;
 
+        private PortalEntrance _portal;
+        private bool _portalPending = true;     // a friend who just appeared arrives through a vortex
+        private float _portalWait;
+        private PointF _portalHead;
+
         public RemoteDragonOverlayForm(DragonAssetBundle assets, RemoteDragonPeer initialPeer)
         {
             _assets = assets;
@@ -2372,6 +2377,7 @@ namespace DesktopDragon3D
         private void EnsureCanvas(float scale)
         {
             int desired = _renderer.GetCanvasSize(scale);
+            if (_portal != null) desired = Math.Max(desired, _portal.CanvasSize);
             if (_canvas == null || Math.Abs(_canvasSize - desired) >= 64)
             {
                 if (_canvas != null) _canvas.Dispose();
@@ -2399,11 +2405,42 @@ namespace DesktopDragon3D
             int jointCount = realm.SpineCount;
 
             _renderer.FacingSign = (peer.FacingSign >= 0f) ? 1f : -1f;
+
+            if (_portalPending)
+            {
+                // Wait briefly for the friend's first position, so the vortex opens in the right place.
+                _portalWait += dt;
+                if (!peer.PoseInitialized && _portalWait < 2f) return;
+                _portalPending = false;
+                float face = _renderer.FacingSign;
+                float travel = PortalEntrance.TravelFor(scale, jointCount, peer.PhoenixStar > 0);
+                float px = Math.Max(scr.Left + 110f, Math.Min(scr.Right - 110f, hx - face * travel));
+                _portal = new PortalEntrance(px, hy, face, scale, travel, realm);
+                EnsureCanvas(scale);        // the vortex needs a bigger window
+                _portalHead = _portal.Head(new PointF(hx, hy));
+                PortalEntrance.LayBodyBehind(_renderer, _portalHead.X, _portalHead.Y, face);
+            }
+            if (_portal != null)
+            {
+                _portal.Step(dt);
+                if (_portal.Done) { _portal.Dispose(); _portal = null; EnsureCanvas(scale); }
+                else
+                {
+                    PointF head = _portal.Head(new PointF(hx, hy));
+                    speed = Math.Min(600f, Math.Abs(head.X - _portalHead.X) / Math.Max(0.001f, dt));
+                    _portalHead = head;
+                    hx = head.X;
+                    hy = head.Y;
+                    _renderer.FacingSign = _portal.Facing;
+                }
+            }
+
             float targetSleep = peer.IsSleeping ? 1f : 0f;
             _renderer.PerchBlend += (targetSleep - _renderer.PerchBlend) * Ease(4f, dt);
             _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Ease(4f, dt);
 
-            _renderer.StepKinematics(dt, hx, hy, peer.HeadAngDeg, scale, jointCount, speed, peer.VisualLoadout.WhiskerCode, new PointF(hx, hy), realm);
+            float headAng = _portal == null ? peer.HeadAngDeg : (_portal.Facing > 0f ? 0f : 180f);
+            _renderer.StepKinematics(dt, hx, hy, headAng, scale, jointCount, speed, peer.VisualLoadout.WhiskerCode, new PointF(hx, hy), realm);
 
             if (peer.NirvanaBurstVisualTimer > 0.90f)
             {
@@ -2412,7 +2449,7 @@ namespace DesktopDragon3D
                 if (pr != null) pr.PlayEvolution(scale);
             }
 
-            if (peer.IsBreathingFire && peer.RespawnTimer <= 0f && peer.CurrentHp > 0)
+            if (_portal == null && peer.IsBreathingFire && peer.RespawnTimer <= 0f && peer.CurrentHp > 0)
             {
                 PointF aimScreen = new PointF(scr.Left + peer.AimNormX * scr.Width, scr.Top + peer.AimNormY * scr.Height);
                 _renderer.StreamContinuous3DBreath(dt, peer.VisualLoadout.BreathCode, scale, vx, vy, aimScreen);
@@ -2437,13 +2474,19 @@ namespace DesktopDragon3D
             }
             int winX = (int)Math.Round((minX + maxX) * 0.5f - _canvasSize * 0.5f);
             int winY = (int)Math.Round((minY + maxY) * 0.5f - _canvasSize * 0.5f);
+            if (_portal != null)
+            {
+                winX = (int)Math.Round((_portal.X + hx) * 0.5f - _canvasSize * 0.5f);
+                winY = (int)Math.Round(_portal.Y - _canvasSize * 0.5f);
+            }
 
             using (Graphics g = _canvas.BeginFrame())
             {
                 _renderer.Target = _canvas;
                 _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, peer.VisualLoadout, scale, jointCount, speed, peer.IsSleeping, peer.IsBreathingFire ? 1.0f : 0.2f);
+                if (_portal != null) _portal.Compose(_canvas, g, winX, winY);
 
-                DragonOverheadHudRenderer.DrawDragonOverheadHud(
+                if (_portal == null || _portal.ShowHud) DragonOverheadHudRenderer.DrawDragonOverheadHud(
                     g,
                     hx - winX, hy - winY, scale,
                     peer.Nickname, peer.Level, peer.Stats.CombatPower,
@@ -2463,6 +2506,7 @@ namespace DesktopDragon3D
             if (disposing)
             {
                 _renderer.Dispose();
+                if (_portal != null) _portal.Dispose();
                 if (_canvas != null) _canvas.Dispose();
             }
             base.Dispose(disposing);
@@ -2508,6 +2552,9 @@ namespace DesktopDragon3D
         private float _bannerTimer = 0.0f;
         private string _bannerText = "";
         private readonly Random _rng = new Random();
+
+        private PortalEntrance _portal;         // arriving in a PK room through a vortex
+        private int _seenRoomEntry;
 
         public bool IsSleepingAtNest
         {
@@ -2565,6 +2612,7 @@ namespace DesktopDragon3D
         // Swaps dragon <-> phoenix in place, at the spot where the previous mascot was flying.
         public void OnMascotChanged()
         {
+            EndPortal();
             float facing = _renderer.FacingSign;
             _renderer.Particles.Clear();
             SelectActiveRenderer();
@@ -2619,13 +2667,14 @@ namespace DesktopDragon3D
         // Asleep on the nest or away: only slow breathing moves.
         public bool IsCalm
         {
-            get { return _offScreenVisibility <= 0.01f || (IsSleepingAtNest && _renderer.SleepBlend > 0.95f && _renderer.PerchBlend > 0.95f && _bannerTimer <= 0f); }
+            get { if (_portal != null) return false; return _offScreenVisibility <= 0.01f || (IsSleepingAtNest && _renderer.SleepBlend > 0.95f && _renderer.PerchBlend > 0.95f && _bannerTimer <= 0f); }
         }
 
         private void EnsureCanvasForScale()
         {
             float eff = _state.GetActiveScale();
             int desired = _renderer.GetCanvasSize(eff);
+            if (_portal != null) desired = Math.Max(desired, _portal.CanvasSize);
             // Small changes keep the old window; it would flicker while the size slider moves.
             if (_canvas == null || Math.Abs(_canvasSize - desired) >= 64)
             {
@@ -2763,6 +2812,36 @@ namespace DesktopDragon3D
             return new PointF(curX, b.Top - margin);
         }
 
+        private void EndPortal()
+        {
+            if (_portal == null) return;
+            _portal.Dispose();
+            _portal = null;
+        }
+
+        private void StartPortal(float scale, int jointCount, RealmInfo realm)
+        {
+            EndPortal();
+            Rectangle wb = DisplayMonitorHelper.BattleWorkingArea;
+            // A random spot on either side, so players do not all arrive on top of each other.
+            float face = _rng.Next(2) == 0 ? 1f : -1f;
+            float inset = wb.Width * (0.16f + 0.14f * (float)_rng.NextDouble());
+            float px = face > 0f ? wb.Left + inset : wb.Right - inset;
+            float py = wb.Top + wb.Height * (0.36f + 0.24f * (float)_rng.NextDouble());
+            _portal = new PortalEntrance(px, py, face, scale, PortalEntrance.TravelFor(scale, jointCount, _state.ActiveMascot == MascotKind.Phoenix), realm);
+
+            PointF head = _portal.Head(_portal.Exit);
+            _headX = head.X;
+            _headY = head.Y;
+            _velX = 0f;
+            _velY = 0f;
+            _headAng = face > 0f ? 0f : 180f;
+            _isPerchedOnNest = false;
+            _hasOffScreenTarget = false;
+            _offScreenVisibility = 1.0f;
+            PortalEntrance.LayBodyBehind(_renderer, _headX, _headY, face);
+        }
+
         public void StepSimulationAndRender(float dt)
         {
             _animTime += dt;
@@ -2827,8 +2906,21 @@ namespace DesktopDragon3D
             PointF nestPt = _nestForm.GetPerchScreenPoint();
             DisplayMonitorHelper.BattleBounds = DisplayMonitorHelper.GetMonitorBoundsAt(new Point((int)nestPt.X, (int)nestPt.Y));
             Rectangle priScr = DisplayMonitorHelper.BattleBounds;
+
+            if (_room != null && _seenRoomEntry != _room.RoomEntrySerial)
+            {
+                _seenRoomEntry = _room.RoomEntrySerial;
+                if (_room.InRoom) StartPortal(scale, jointCount, realm);
+            }
+            if (_portal != null)
+            {
+                _portal.Step(dt);
+                if (_portal.Done || !_room.InRoom) EndPortal();
+                else _manualFlameDragging = false;
+            }
+
             RemoteDragonPeer autoPkTarget = null;
-            bool autoPkActive = (!_manualFlameDragging && _room != null && _room.InRoom && _room.PvpEnabled
+            bool autoPkActive = (_portal == null && !_manualFlameDragging && _room != null && _room.InRoom && _room.PvpEnabled
                 && _room.AutoPkEnabled && _room.LocalRespawnTimer <= 0f && _room.LocalHp > 0);
             if (autoPkActive)
             {
@@ -2837,7 +2929,7 @@ namespace DesktopDragon3D
                 else autoPkActive = false;
             }
 
-            bool isIdleOrRest = !_manualFlameDragging && !autoPkActive && (!_state.FollowMouseMode
+            bool isIdleOrRest = _portal == null && !_manualFlameDragging && !autoPkActive && (!_state.FollowMouseMode
                 || (_state.IdleReturnSeconds > 0.1f && _mouseIdleSeconds >= _state.IdleReturnSeconds));
 
             PointF perch = _nestForm.GetPerchScreenPoint();
@@ -3056,6 +3148,20 @@ namespace DesktopDragon3D
                 }
             }
 
+            if (_portal != null)
+            {
+                // The vortex leads the flight until the whole body is out; then steering takes over again.
+                PointF head = _portal.Head(_portal.Exit);
+                _velX = Math.Max(-600f, Math.Min(600f, (head.X - _portal.X) * 0.5f));
+                _velY = 0f;
+                speed = Math.Abs(_velX);
+                _headX = head.X;
+                _headY = head.Y;
+                _headAng = _portal.Facing > 0f ? 0f : 180f;
+                _renderer.FacingSign = _portal.Facing;
+                _offScreenVisibility = 1.0f;
+            }
+
             _renderer.StepKinematics(dt, _headX, _headY, _headAng, scale, jointCount, speed, gear.WhiskerCode, perch, realm);
 
             bool isActivelyFiring = activeBreathTarget.HasValue && (_room == null || _room.LocalRespawnTimer <= 0f);
@@ -3096,13 +3202,19 @@ namespace DesktopDragon3D
             }
             int winX = (int)Math.Round((minX + maxX) * 0.5f - _canvasSize * 0.5f);
             int winY = (int)Math.Round((minY + maxY) * 0.5f - _canvasSize * 0.5f);
+            if (_portal != null)
+            {
+                winX = (int)Math.Round((_portal.X + _headX) * 0.5f - _canvasSize * 0.5f);
+                winY = (int)Math.Round(_portal.Y - _canvasSize * 0.5f);
+            }
 
             using (Graphics g = _canvas.BeginFrame())
             {
                 _renderer.Target = _canvas;
                 _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, gear, scale, jointCount, speed, false, _comboHeat);
+                if (_portal != null) _portal.Compose(_canvas, g, winX, winY);
 
-                if (_room != null && (_room.InRoom || _room.LocalSpeechTimer > 0.05f))
+                if (_room != null && (_portal == null || _portal.ShowHud) && (_room.InRoom || _room.LocalSpeechTimer > 0.05f))
                 {
                     int localPStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;
                     DragonOverheadHudRenderer.DrawDragonOverheadHud(
@@ -3160,6 +3272,7 @@ namespace DesktopDragon3D
             {
                 _dragonRenderer.Dispose();
                 _phoenixRenderer.Dispose();
+                EndPortal();
                 if (_canvas != null) _canvas.Dispose();
             }
             base.Dispose(disposing);
@@ -3207,6 +3320,7 @@ namespace DesktopDragon3D
 
             _appIcon = CreateIconFromBitmap(_assets.Palettes[1].HeadAwake);
             _room = new DragonRoomManager(_state);
+            PortalEntrance.Warm();
 
             _nestForm = new CloudNestForm(_state, _assets.CloudNest);
             _edgeOrbForm = new EdgeMenuOrbForm(_state, _assets.Palettes[1].HeadAwake);
