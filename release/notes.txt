@@ -1,0 +1,3 @@
+- App tự báo khi có bản mới và cập nhật ngay trong app.
+- MENU có thêm nút Kiểm tra cập nhật.
+- PvP Rồng đấu Phượng Hoàng tính theo số sao, Phượng Hoàng có nội tại Niết Bàn.

@@ -40,6 +40,9 @@ for ($s = 1; $s -le 5; $s++) {
     }
 }
 
+$resArgs += "$dir\AppVersion.cs"
+$resArgs += "$dir\UpdateKey.cs"
+$resArgs += "$dir\AppUpdater.cs"
 $resArgs += "$dir\DragonModels.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
 $resArgs += "$dir\SecurityVault.cs"

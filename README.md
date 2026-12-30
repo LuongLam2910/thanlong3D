@@ -81,6 +81,21 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 .\DesktopDragon.exe
 ```
 
+## 🔄 Phát hành bản mới (cập nhật tự động)
+
+App kiểm tra bản mới khi mở máy và mỗi 4 giờ. Có bản mới thì hiện hộp nhỏ ở góc màn hình; người dùng bấm **Cập nhật ngay** là app tải, thay file và tự mở lại. Ảnh không đổi được lấy lại từ bản đang dùng nên chỉ phải tải phần khác biệt.
+
+Mỗi lần phát hành:
+1. Commit code lên nhánh `main` và chạy `git pull` cho mới nhất.
+2. Ghi nội dung thay đổi vào `release/notes.txt`. Người dùng sẽ đọc đúng nội dung này.
+3. Chạy lệnh dưới đây với số phiên bản mới:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\release.ps1 1.2.0
+```
+Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đưa file lên trang Releases sau khoảng một phút. Commit bình thường không gửi cập nhật cho ai.
+
+**Khóa ký** nằm ở `%USERPROFILE%\.thanlong3d\update-signing-key.xml` trên máy phát hành, không nằm trong repo. Hãy sao lưu ra USB hoặc trình quản lý mật khẩu. Mất khóa thì mọi người phải tải tay bản mới; lộ khóa thì người khác có thể phát hành bản giả.
+
 ## 📂 Cấu trúc mã nguồn
 - `DragonModels.cs`: Quản lý dữ liệu tu luyện, lưu trữ, bộ icon vector, thanh trượt vàng RPG và nạp tài nguyên 3D.
 - `CloudAndHubForms.cs`: Tổ Mây Vân Đài 3D, bộ đếm Raw Input toàn cục (Phím + Chuột), Nút `MENU` nổi ở cạnh màn hình.
@@ -88,4 +103,6 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 - `PhoenixMascot.cs`: Bảng sao của Phượng Hoàng Lửa (EXP, kích cỡ, số lông đuôi) và bộ dựng hình theo khớp: cánh, thân, đuôi dài.
 - `MascotRoomForm.cs`: Phòng Linh Thú để chọn Rồng hoặc Phượng Hoàng và xem trước 5 sao.
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
+- `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
+- `release.ps1`, `release/`: Phát hành và ký bản mới.
 - `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|plume|leg|portrait}_{1..5}.png`.

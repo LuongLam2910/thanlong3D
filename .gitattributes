@@ -1,0 +1,3 @@
+# The signature covers these exact bytes, so git must not touch line endings.
+release/update.txt -text
+*.exe binary
