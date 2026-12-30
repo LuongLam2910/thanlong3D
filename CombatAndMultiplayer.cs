@@ -113,13 +113,14 @@ namespace DesktopDragon3D
             float gearHp = 0f, gearDef = 0f;
             switch (GetId(equipped, EquipCategory.PhoenixPlumage, "plume_natural"))
             {
+                case "plume_crimson":  atkPct += 0.05f; gearHp += 90f; break;
                 case "plume_gold":     atkPct += 0.08f; gearHp += 150f; break;
                 case "plume_jade":     atkPct += 0.15f; gearHp += 320f; regen += 8f; break;
                 case "plume_ice":      atkPct += 0.22f; gearHp += 480f; gearDef += 60f; break;
                 case "plume_violet":   atkPct += 0.32f; gearHp += 650f; crit += 0.04f; break;
                 case "plume_snow":     atkPct += 0.42f; gearHp += 900f; gearDef += 120f; break;
-                case "plume_obsidian": atkPct += 0.56f; gearHp += 1200f; pen += 0.06f; break;
-                case "plume_rainbow":  atkPct += 0.75f; gearHp += 1600f; crit += 0.06f; break;
+                case "plume_obsidian": atkPct += 0.60f; gearHp += 1250f; gearDef += 80f; pen += 0.06f; break;
+                case "plume_rainbow":  atkPct += 0.75f; gearHp += 1600f; gearDef += 120f; crit += 0.06f; break;
             }
             switch (GetId(equipped, EquipCategory.PhoenixArmor, "wingarmor_none"))
             {
@@ -395,7 +396,7 @@ namespace DesktopDragon3D
                 case "armor_thunder": return "★ +680 Giáp • +1450 HP • +12% Công";
                 case "armor_supreme": return "★ +1080 Giáp • +2450 HP • +18% Giáp";
                 // Robe
-                case "robe_none":    return "★ Thân rồng tự nhiên";
+                case "robe_none":    return "★ Dáng vẻ tự nhiên";
                 case "robe_red":     return "♥ +280 HP • +95 Giáp";
                 case "robe_emperor": return "♥ +680 HP • +230 Giáp";
                 case "robe_jade":    return "♥ +1180 HP • +360 Giáp • +35 Hồi/s";
@@ -426,13 +427,14 @@ namespace DesktopDragon3D
                 case "claw_sovereign": return "⚔ +85% Công • Hút 10% Máu";
                 // Phoenix feathers
                 case "plume_natural":  return "★ Sức mạnh theo số sao";
+                case "plume_crimson":  return "⚔ +5% Công • +90 HP";
                 case "plume_gold":     return "⚔ +8% Công • +150 HP";
                 case "plume_jade":     return "⚔ +15% Công • +320 HP • +8 Hồi/s";
                 case "plume_ice":      return "⚔ +22% Công • +480 HP • +60 Giáp";
                 case "plume_violet":   return "⚔ +32% Công • +650 HP • +4% Bạo";
                 case "plume_snow":     return "⚔ +42% Công • +900 HP • +120 Giáp";
-                case "plume_obsidian": return "⚔ +56% Công • +1200 HP • +6% Xuyên";
-                case "plume_rainbow":  return "⚔ +75% Công • +1600 HP • +6% Bạo";
+                case "plume_obsidian": return "⚔ +60% Công • +1250 HP • +80 Giáp • +6% Xuyên";
+                case "plume_rainbow":  return "⚔ +75% Công • +1600 HP • +120 Giáp • +6% Bạo";
                 // Phoenix armor
                 case "wingarmor_none":   return "★ Lông tự nhiên (+0 Giáp)";
                 case "wingarmor_silver": return "★ +90 Giáp • +180 HP";
@@ -1334,7 +1336,7 @@ namespace DesktopDragon3D
             get
             {
                 return Kind == MascotKind.Phoenix
-                    ? PhoenixGear.GetLook(FormStar, VisualLoadout.Phoenix.Plumage)
+                    ? PhoenixCatalog.GetLook(FormStar, VisualLoadout.SkinCode)
                     : MascotCatalog.GetLook(Kind, FormStar);
             }
         }
@@ -1421,6 +1423,7 @@ namespace DesktopDragon3D
         public bool IsOnlineRelay = true;
         public bool IsHost = false;
         public string RoomCode = "";
+        public int RoomEntrySerial = 0;     // goes up on every room entry: the mascot then arrives through a vortex
         public string ConnectionStatus = "Chưa vào phòng";
         public bool IsTransportConnected = false;
 
@@ -1507,7 +1510,7 @@ namespace DesktopDragon3D
             RoomCode = RoomPacketCrypto.NormalizeRoomCode(code6);
             IsOnlineRelay = true;
             IsHost = asCreator;
-            InRoom = true;
+            BeginRoomEntry();
             PvpEnabled = true;
             RecalculateLocalCombatStats(true);
             LocalKills = 0;
@@ -1531,7 +1534,7 @@ namespace DesktopDragon3D
             RoomCode = CreateRandom6DigitRoomCode();
             IsOnlineRelay = false;
             IsHost = true;
-            InRoom = true;
+            BeginRoomEntry();
             PvpEnabled = true;
             RecalculateLocalCombatStats(true);
             LocalKills = 0;
@@ -1553,7 +1556,7 @@ namespace DesktopDragon3D
             RoomCode = RoomPacketCrypto.NormalizeRoomCode(roomCode);
             IsOnlineRelay = false;
             IsHost = false;
-            InRoom = true;
+            BeginRoomEntry();
             PvpEnabled = true;
             RecalculateLocalCombatStats(true);
             LocalKills = 0;
@@ -1567,6 +1570,13 @@ namespace DesktopDragon3D
 
             AddSystemChat("★ Đang kết nối Phòng LAN " + hostIp + ":" + port + "...");
             NotifyUi();
+        }
+
+        private void BeginRoomEntry()
+        {
+            InRoom = true;
+            RoomEntrySerial++;
+            LocalInvulnTimer = PortalEntrance.Duration + 0.5f;     // no damage while still coming out of the vortex
         }
 
         private string BuildLanBeaconString()
@@ -2019,7 +2029,7 @@ namespace DesktopDragon3D
                 peer.PickedStar = Math.Max(0, Math.Min(MascotCatalog.MaxStar, picked));
 
                 RealmInfo pr = CombatStatsCalculator.GetRealmForLevel(peer.Level, peer.Kind == MascotKind.Dragon ? peer.FormStar : peer.DragonStar);
-                peer.VisualLoadout = DragonVisualLoadout.FromDictionary(peer.EquippedMap, pr);
+                peer.VisualLoadout = DragonVisualLoadout.FromDictionary(peer.EquippedMap, pr, peer.Kind);
                 peer.Stats = CombatStatsCalculator.Compute(peer.Level, peer.EquippedMap, peer.PhoenixStar, peer.DragonStar);
                 peer.MaxHp = peer.Stats.MaxHp;
 

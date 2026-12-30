@@ -360,11 +360,6 @@ namespace DesktopDragon3D
             return new PointF(neck.X * UnitPx * scale, (neck.Y - _stage.Rig.LyingDepth) * UnitPx * scale);
         }
 
-        // Its horns stand high above the neck joint; names and health bars belong above them.
-        public override float GetHudLift(float scale)
-        {
-            return 114f * scale;
-        }
 
         // It skips up and down in small bounds next to the cursor.
         public override PointF GetHoverSway(double time, float scale)
@@ -652,12 +647,12 @@ namespace DesktopDragon3D
 
         // ---------------------------------------------------------------- drawing
 
-        public override void RenderDragon(
+        protected override void DrawMascot(
             Graphics g, int winX, int winY, int clipW, int clipH,
             RealmInfo realm, DragonVisualLoadout gear, float scale, int jointCount,
             float speed, bool forceEyesClosed, float comboHeat)
         {
-            g.SmoothingMode = SmoothingMode.HighQuality;
+            HeadRoom = 157f * scale;        // its horns stand high above the neck joint
 
             GoatStageArt art = _assets.GetGoatArt(_star);
             GoatRig rig = _stage.Rig;
@@ -666,7 +661,7 @@ namespace DesktopDragon3D
             float awake = 1f - PerchBlend;
 
             if (_evolveGlow > 0.01f)
-                DrawEvolutionGlow(g, body, 520f * k * (1.5f - 0.4f * _evolveGlow), realm);
+                DrawEvolutionBurst(body.X, body.Y, 520f * k * (1.5f - 0.4f * _evolveGlow), _evolveGlow, realm);
 
             BeginMeshLayer(clipW, clipH);
 
@@ -697,7 +692,7 @@ namespace DesktopDragon3D
                 DrawPart(art.Armor, 8, body, rig.Body, 0f, breathing, k, clipW, clipH);
             }
 
-            CompositeMeshLayer(g);
+            CompositeMeshLayer();
 
             RenderHdrVolumetricBreathAndParticles(g, winX, winY, clipW, clipH, gear.BreathCode, scale);
         }
@@ -797,19 +792,6 @@ namespace DesktopDragon3D
             return Math.Max(8, (int)Math.Round(full * Math.Pow(2.0, -level / 4.0)));
         }
 
-        private void DrawEvolutionGlow(Graphics g, PointF c, float radius, RealmInfo realm)
-        {
-            using (GraphicsPath gp = new GraphicsPath())
-            {
-                gp.AddEllipse(c.X - radius, c.Y - radius, radius * 2f, radius * 2f);
-                using (PathGradientBrush pg = new PathGradientBrush(gp))
-                {
-                    pg.CenterColor = Color.FromArgb((int)(235 * _evolveGlow), 255, 250, 215);
-                    pg.SurroundColors = new Color[] { Color.FromArgb(0, realm.PrimaryColor) };
-                    g.FillPath(pg, gp);
-                }
-            }
-        }
 
         private static float Ease(float dt, float rate)
         {

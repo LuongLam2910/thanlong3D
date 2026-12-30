@@ -108,6 +108,12 @@ namespace DesktopDragon3D
             return Graphics.FromImage(Bitmap);
         }
 
+        // For a surface that is copied instead of shown: remembers what the next frame has to clear.
+        public void EndFrame()
+        {
+            _used = FindUsedRect();
+        }
+
         // Shows the surface at this screen position. Only the part that changed is handed to Windows.
         public bool Push(IntPtr hwnd, int x, int y, byte opacity)
         {
@@ -221,6 +227,199 @@ namespace DesktopDragon3D
                     }
                 }
             }
+        }
+
+        // Removes everything on the far side of a vertical line (facing +1: left of it), with a short soft edge.
+        public void ClearBehind(float planeX, float facing)
+        {
+            const float Soft = 14f;
+            uint[] keep = new uint[Width];      // 0..256 per column
+            int first = Width, last = -1;
+            for (int x = 0; x < Width; x++)
+            {
+                float k = ((x + 0.5f - planeX) * facing) / Soft + 0.5f;
+                keep[x] = k >= 1f ? 256u : (k <= 0f ? 0u : (uint)(k * 256f));
+                if (keep[x] == 256u) continue;
+                first = Math.Min(first, x);
+                last = x;
+            }
+            if (last < 0) return;
+            FrameWork.Rows(0, Height, last - first + 1, delegate(int from, int to)
+            {
+                for (int y = from; y < to; y++)
+                {
+                    int* row = Row(y);
+                    for (int x = first; x <= last; x++)
+                    {
+                        uint c = (uint)row[x], k = keep[x];
+                        if (c == 0u || k == 256u) continue;
+                        row[x] = (int)((((c & 0x00FF00FFu) * k >> 8) & 0x00FF00FFu) | ((((c >> 8) & 0x00FF00FFu) * k) & 0xFF00FF00u));
+                    }
+                }
+            });
+        }
+
+        // Tints what is on the surface as if a lamp stood at the line, fading with the distance from it.
+        public void LightFrom(float planeX, float facing, float reach, Color lamp, float strength)
+        {
+            if (strength <= 0.01f) return;
+            int first = Math.Max(0, (int)(facing > 0f ? planeX : planeX - reach)), last = Math.Min(Width, (int)(facing > 0f ? planeX + reach : planeX) + 1);
+            if (first >= last) return;
+            FrameWork.Rows(0, Height, last - first, delegate(int from, int to)
+            {
+                for (int y = from; y < to; y++)
+                {
+                    int* row = Row(y);
+                    for (int x = first; x < last; x++)
+                    {
+                        uint c = (uint)row[x], a = c >> 24;
+                        if (a == 0u) continue;
+                        float k = 1f - Math.Abs(x - planeX) / reach;
+                        if (k <= 0f) continue;
+                        k *= k * strength;
+                        uint r = c >> 16 & 255u, g = c >> 8 & 255u, b = c & 255u;
+                        // Bright parts catch more of the light, so the relief of the scales survives.
+                        float take = k * (0.25f + 0.75f * (r + g + b) / (3f * a)) * a / 255f;
+                        r = Math.Min(a, r + (uint)(lamp.R * take));
+                        g = Math.Min(a, g + (uint)(lamp.G * take));
+                        b = Math.Min(a, b + (uint)(lamp.B * take));
+                        row[x] = (int)(a << 24 | r << 16 | g << 8 | b);
+                    }
+                }
+            });
+        }
+
+        // The premultiplied colour of "above" lying on "below".
+        public static uint Blend(uint above, uint below)
+        {
+            return above == 0u ? below : (uint)Over(above, below);
+        }
+
+        // Lays a half-size premultiplied picture over (or under) the surface at twice its size, smoothly filtered.
+        public void DrawDoubled(Bitmap picture, int left, int top, bool under)
+        {
+            int pw = picture.Width, ph = picture.Height;
+            Rectangle rc = Rectangle.Intersect(new Rectangle(0, 0, Width, Height), new Rectangle(left, top, pw * 2, ph * 2));
+            if (rc.IsEmpty) return;
+            BitmapData data = picture.LockBits(new Rectangle(0, 0, pw, ph), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            try
+            {
+                byte* source = (byte*)data.Scan0;
+                int stride = data.Stride;
+                FrameWork.Rows(rc.Top, rc.Bottom, rc.Width, delegate(int from, int to)
+                {
+                    uint[] line = new uint[pw + 2];     // one source row, blended between two, with empty ends
+                    for (int y = from; y < to; y++)
+                    {
+                        int v = y - top;
+                        int sy = (v - 1) >> 1;
+                        uint fy = (v & 1) != 0 ? 1u : 3u;
+                        uint* a = (uint*)(source + (long)Math.Max(0, sy) * stride);
+                        uint* b = (uint*)(source + (long)Math.Min(ph - 1, sy + 1) * stride);
+                        for (int i = 0; i < pw; i++) line[i + 1] = Quarter(a[i], b[i], fy);
+
+                        int* d = Row(y);
+                        for (int x = rc.Left; x < rc.Right; x++)
+                        {
+                            int u = x - left;
+                            int sx = ((u - 1) >> 1) + 1;
+                            uint c = Quarter(line[sx], line[sx + 1], (u & 1) != 0 ? 1u : 3u);
+                            if (c == 0u) continue;
+                            uint there = (uint)d[x];
+                            if (under) d[x] = there == 0u ? (int)c : (there >= 0xFF000000u ? (int)there : Over(there, c));
+                            else d[x] = Over(c, there);
+                        }
+                    }
+                });
+            }
+            finally { picture.UnlockBits(data); }
+        }
+
+        // Lays turned and stretched cloud pictures onto a picture, one after another, rows shared between the cores.
+        public static void Stamp(Bitmap target, List<CloudStamp> stamps)
+        {
+            if (stamps.Count == 0) return;
+            int width = target.Width, height = target.Height;
+            BitmapData data = target.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
+            try
+            {
+                byte* bits = (byte*)data.Scan0;
+                int stride = data.Stride;
+                FrameWork.Rows(0, height, width * 4, delegate(int from, int to)
+                {
+                    for (int i = 0; i < stamps.Count; i++)
+                    {
+                        CloudStamp s = stamps[i];
+                        float cos = (float)Math.Cos(s.Radians), sin = (float)Math.Sin(s.Radians);
+                        float halfW = (Math.Abs(cos) * s.Width + Math.Abs(sin) * s.Height) * 0.5f;
+                        float halfH = (Math.Abs(sin) * s.Width + Math.Abs(cos) * s.Height) * 0.5f;
+                        int x0 = Math.Max(0, (int)(s.X - halfW)), x1 = Math.Min(width, (int)(s.X + halfW) + 1);
+                        int y0 = Math.Max(from, (int)(s.Y - halfH)), y1 = Math.Min(to, (int)(s.Y + halfH) + 1);
+                        float ux = cos * s.Size / s.Width, uy = sin * s.Size / s.Width;
+                        float vx = -sin * s.Size / s.Height, vy = cos * s.Size / s.Height;
+                        uint strength = (uint)(s.Opacity * 256f);
+                        int limit = s.Size - 1;
+                        fixed (int* texels = s.Pixels)
+                        {
+                            for (int y = y0; y < y1; y++)
+                            {
+                                float dx = x0 + 0.5f - s.X, dy = y + 0.5f - s.Y;
+                                float u = dx * ux + dy * uy + s.Size * 0.5f - 0.5f, v = dx * vx + dy * vy + s.Size * 0.5f - 0.5f;
+                                int* d = (int*)(bits + (long)y * stride);
+                                for (int x = x0; x < x1; x++, u += ux, v += vx)
+                                {
+                                    if (u < 0f || v < 0f || u >= limit || v >= limit) continue;
+                                    int iu = (int)u, iv = (int)v;
+                                    int* t = texels + iv * s.Size + iu;
+                                    uint fx = (uint)((u - iu) * 4f), fy = (uint)((v - iv) * 4f);
+                                    uint c = Quarter(Quarter((uint)t[0], (uint)t[1], fx), Quarter((uint)t[s.Size], (uint)t[s.Size + 1], fx), fy);
+                                    if (c == 0u) continue;
+                                    c = ((((c & 0x00FF00FFu) * strength) >> 8) & 0x00FF00FFu) | ((((c >> 8) & 0x00FF00FFu) * strength) & 0xFF00FF00u);
+                                    d[x] = Over(c, (uint)d[x]);
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+            finally { target.UnlockBits(data); }
+        }
+
+        // a moved f quarters of the way to b, on all four channels at once.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint Quarter(uint a, uint b, uint f)
+        {
+            uint rb = (((a & 0x00FF00FFu) * (4u - f) + (b & 0x00FF00FFu) * f) >> 2) & 0x00FF00FFu;
+            uint ag = ((((a >> 8) & 0x00FF00FFu) * (4u - f) + ((b >> 8) & 0x00FF00FFu) * f) >> 2) & 0x00FF00FFu;
+            return rb | (ag << 8);
+        }
+
+        // Lays a premultiplied picture underneath what is already on the surface.
+        public void DrawUnder(Bitmap picture, int left, int top)
+        {
+            Rectangle rc = Rectangle.Intersect(new Rectangle(0, 0, Width, Height), new Rectangle(left, top, picture.Width, picture.Height));
+            if (rc.IsEmpty) return;
+            BitmapData data = picture.LockBits(new Rectangle(rc.X - left, rc.Y - top, rc.Width, rc.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            try
+            {
+                byte* source = (byte*)data.Scan0;
+                int stride = data.Stride;
+                FrameWork.Rows(0, rc.Height, rc.Width, delegate(int from, int to)
+                {
+                    for (int y = from; y < to; y++)
+                    {
+                        int* s = (int*)(source + (long)y * stride);
+                        int* d = Row(rc.Y + y) + rc.X;
+                        for (int x = 0; x < rc.Width; x++)
+                        {
+                            uint under = (uint)s[x], above = (uint)d[x];
+                            if (under == 0u || above >= 0xFF000000u) continue;
+                            d[x] = above == 0u ? (int)under : Over(above, under);
+                        }
+                    }
+                });
+            }
+            finally { picture.UnlockBits(data); }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -403,6 +602,14 @@ namespace DesktopDragon3D
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool UpdateLayeredWindowIndirect(IntPtr hwnd, ref UPDATELAYEREDWINDOWINFO info);
+    }
+
+    // A cloud picture to lay down: centre, size, turn and strength.
+    internal struct CloudStamp
+    {
+        public int[] Pixels;
+        public int Size;
+        public float X, Y, Width, Height, Radians, Opacity;
     }
 
     // Shares the rows of a picture between the processor cores.
