@@ -405,7 +405,8 @@ namespace DesktopDragon3D
         public delegate void SpinePoint(float t, out V3 centre, out V3 up, out V3 along, out float radius);
 
         // A sash wound around the body: only the near or the far half is added, so it really goes around.
-        public static void Sash(GearBatch batch, GearMat mat, SpinePoint spine, float turns, float phase, float halfWidth, int part)
+        // from, to: the stretch of it that is wanted, 0..1.
+        public static void Sash(GearBatch batch, GearMat mat, SpinePoint spine, float turns, float phase, float halfWidth, int part, float from, float to)
         {
             const int rows = 96;
             V3[] p = new V3[rows * 5];
@@ -419,11 +420,13 @@ namespace DesktopDragon3D
                 float r;
                 spine(t, out c, out up, out along, out r);
                 float cos = (float)Math.Cos(a), sin = (float)Math.Sin(a);
-                V3 mid = c + up * (cos * r) + new V3(0f, 0f, sin * r);
+                V3 flank = V3.Cross(along, up).Unit();
+                if (flank.Z < 0f) flank = flank * -1f;
+                V3 mid = c + up * (cos * r) + flank * (sin * r);
                 float w = halfWidth * (float)Math.Pow(Math.Sin(Math.PI * (0.06 + 0.88 * t)), 0.35);
                 // Lies on the body, leaning along the winding.
-                V3 across = (along + up * (0.38f * sin) - new V3(0f, 0f, 0.38f * cos)).Unit();
-                V3 outward = up * cos + new V3(0f, 0f, sin);
+                V3 across = (along + up * (0.38f * sin) - flank * (0.38f * cos)).Unit();
+                V3 outward = up * cos + flank * sin;
                 if (j > 0) run += (mid - last).Length;
                 last = mid;
                 u[j] = run / Math.Max(1f, halfWidth * 2f) * GearPattern.Size * 0.62f;
@@ -433,7 +436,14 @@ namespace DesktopDragon3D
                     p[j * 5 + i] = mid + across * (q * w) + outward * (halfWidth * 0.30f * (1f - q * q));
                 }
             }
-            batch.AddSheet(mat, p, u, 5, rows, 1f, part, 0f);
+            int first = Math.Max(0, (int)(from * (rows - 1))), count = Math.Min(rows - 1, (int)Math.Ceiling(to * (rows - 1))) - first + 1;
+            if (count < 2) return;
+            if (count < rows)
+            {
+                Array.Copy(p, first * 5, p, 0, count * 5);
+                Array.Copy(u, first, u, 0, count);
+            }
+            batch.AddSheet(mat, p, u, 5, count, 1f, part, 0f);
         }
 
         // A round, tapering strand along a list of points.

@@ -254,6 +254,7 @@ namespace DesktopDragon3D
         public Dragon3DRenderer(DragonAssetBundle assets)
         {
             _assets = assets;
+            ReadSpine();
         }
 
         public void Dispose()
@@ -266,16 +267,17 @@ namespace DesktopDragon3D
         {
             for (int i = 0; i < MaxSpineJoints; i++)
             {
-                Jx[i] = x - i * 8f;
+                Jx[i] = x - i * 8f * FacingSign;
                 Jy[i] = y;
                 Jz[i] = 0f;
-                Jang[i] = 0f;
+                Jang[i] = FacingSign >= 0f ? 0f : 180f;
             }
+            ReadSpine();
             for (int i = 0; i < WhiskerNodes; i++)
             {
-                _w1x[i] = _w1px[i] = x - i * 5f;
+                _w1x[i] = _w1px[i] = x - i * 5f * FacingSign;
                 _w1y[i] = _w1py[i] = y + i * 2f;
-                _w2x[i] = _w2px[i] = x - i * 5f;
+                _w2x[i] = _w2px[i] = x - i * 5f * FacingSign;
                 _w2y[i] = _w2py[i] = y - i * 2f;
             }
             ResetWardrobe();
@@ -319,6 +321,7 @@ namespace DesktopDragon3D
             {
                 Jang[i] = (float)(Math.Atan2(Jy[i - 1] - Jy[i], Jx[i - 1] - Jx[i]) * 180.0 / Math.PI);
             }
+            ReadSpine();
 
             // Sculpt graceful S-flowing 3D whiskers from the snout!
             float hs = GetHeadScale(scale);
@@ -414,78 +417,103 @@ namespace DesktopDragon3D
             float dt, float headX, float headY, float headAng,
             float scale, int jointCount, float speed, int whiskerCode, PointF perch, RealmInfo realm)
         {
+            // How the joint in front moved during this step, in space. Turning around does not count: that only swings the body.
+            V3 pull = new V3(headX - Jx[0], headY - Jy[0], 0f);
             Jx[0] = headX;
             Jy[0] = headY;
             Jz[0] = 0.25f;
             Jang[0] = headAng;
             StepHeadTimers(dt);
+            _turn.Step(dt, FacingSign);
+            _way[0] = _turn.HeadingAt(0f);
+            _pitch[0] = PitchOnScreen(headAng);
 
             float segSpacing = 10.6f * scale;
             float waveSpeed = (SleepBlend > 0.5f) ? 1.8f : 7.0f;
             float moveWaveAmp = ((SleepBlend > 0.5f ? 0.18f : 0.85f) + Math.Min(1.0f, speed / 350f) * 1.35f) * scale;
 
+            // Every joint is moved in the upright plane it points along (S forward, Y down), which itself turns after the head.
+            float alongS = 0f, alongY = 0f;     // the joint in front, seen from the head
+            bool turning = SpineTurning(jointCount);
             for (int i = 1; i < jointCount; i++)
             {
                 float u = (float)i / (float)(jointCount - 1);
+                Heading was = _way[i];
+                float dx = _backS[i] - (pull.X * was.Cos + pull.Z * was.Sin) - (Breeze + TurnGust * scale * was.Sin) * dt;
+                float dy = _backY[i] - pull.Y;
+
+                // A body can be pulled along, not pushed together: backing up moves it as a whole.
+                float length = (float)Math.Sqrt(_backS[i] * _backS[i] + _backY[i] * _backY[i]);
+                if (length > 0.001f)
+                {
+                    float bx = _backS[i] / length, by = _backY[i] / length;
+                    float push = (pull.X * was.Cos + pull.Z * was.Sin) * bx + pull.Y * by - (turning ? 0f : segSpacing * 0.5f);
+                    if (push > 0f) { dx += bx * push; dy += by * push; }
+                }
+                float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+                if (dist < 0.001f) { dx = -1f; dy = 0f; dist = 1f; }
+                float newS, newY;
 
                 if (PerchBlend > 0.02f)
                 {
                     // Smooth, wide, natural S-arch cradling the Cloud Nest cushion (zero accordion bunching!)
                     double archAng = u * Math.PI * 1.18 + Math.Sin(_animTime * 1.25 + u * 2.0) * 0.06;
                     float spanX = 96f * scale;
-                    float coilX = Jx[0] - FacingSign * ((float)Math.Sin(archAng * 0.72) * spanX + u * 48f * scale);
-                    float coilY = Jy[0] + (float)(1.0 - Math.Cos(archAng)) * (22f * scale) + (float)Math.Sin(u * Math.PI) * (14f * scale);
+                    float coilX = -((float)Math.Sin(archAng * 0.72) * spanX + u * 48f * scale);
+                    float coilY = (float)(1.0 - Math.Cos(archAng)) * (22f * scale) + (float)Math.Sin(u * Math.PI) * (14f * scale);
 
-                    float dx = Jx[i] - Jx[i - 1];
-                    float dy = Jy[i] - Jy[i - 1];
-                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
-                    if (dist < 0.001f) { dx = -FacingSign; dy = 0f; dist = 1f; }
-                    float followX = Jx[i - 1] + (dx / dist) * segSpacing;
-                    float followY = Jy[i - 1] + (dy / dist) * segSpacing;
+                    float followX = alongS + (dx / dist) * segSpacing;
+                    float followY = alongY + (dy / dist) * segSpacing;
 
                     float blend = 1f - (float)Math.Pow(1f - PerchBlend * 0.35f, dt * TunedFramesPerSecond);
                     float tx = followX * (1.0f - blend) + coilX * blend;
                     float ty = followY * (1.0f - blend) + coilY * blend;
 
-                    float cdx = tx - Jx[i - 1];
-                    float cdy = ty - Jy[i - 1];
+                    float cdx = tx - alongS;
+                    float cdy = ty - alongY;
                     ClampVertebraDirection(i, ref cdx, ref cdy, 11.5f);
                     float restSpacing = segSpacing * (1.0f - PerchBlend * 0.24f);
-                    Jx[i] = Jx[i - 1] + cdx * restSpacing;
-                    Jy[i] = Jy[i - 1] + cdy * restSpacing;
+                    newS = cdx * restSpacing;
+                    newY = cdy * restSpacing;
                     Jz[i] = (float)Math.Cos(archAng) * 0.45f;
                 }
                 else
                 {
-                    float dx = Jx[i] - Jx[i - 1];
-                    float dy = Jy[i] - Jy[i - 1];
-                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
-                    if (dist < 0.001f) { dx = -FacingSign; dy = 0f; dist = 1f; }
-
                     float perpX = -(dy / dist);
                     float perpY = (dx / dist);
                     float wave = (float)Math.Sin(i * 0.30 - _animTime * waveSpeed) * moveWaveAmp * (0.25f + 0.75f * u);
-                    float tx = Jx[i - 1] + (dx / dist) * segSpacing + perpX * wave * dt * 15f;
-                    float ty = Jy[i - 1] + (dy / dist) * segSpacing + perpY * wave * dt * 15f;
+                    float tx = alongS + (dx / dist) * segSpacing + perpX * wave * dt * 15f;
+                    float ty = alongY + (dy / dist) * segSpacing + perpY * wave * dt * 15f;
 
                     // Proud upright S-neck posture while roaring fire: chest settles below the lifted head (zero hunchback!)
                     if (_roarLiftBlend > 0.02f && i <= 7)
                     {
                         float neckSettle = (8 - i) * 2.4f * _roarLiftBlend * scale;
-                        float desiredMinY = Jy[0] + i * 3.8f * _roarLiftBlend * scale;
+                        float desiredMinY = i * 3.8f * _roarLiftBlend * scale;
                         if (ty < desiredMinY)
                         {
                             ty += Math.Min(desiredMinY - ty, neckSettle * dt * 12f);
                         }
                     }
 
-                    float cdx = tx - Jx[i - 1];
-                    float cdy = ty - Jy[i - 1];
+                    float cdx = tx - alongS;
+                    float cdy = ty - alongY;
                     ClampVertebraDirection(i, ref cdx, ref cdy, 13.0f);
-                    Jx[i] = Jx[i - 1] + cdx * segSpacing;
-                    Jy[i] = Jy[i - 1] + cdy * segSpacing;
+                    newS = cdx * segSpacing;
+                    newY = cdy * segSpacing;
                     Jz[i] = (float)Math.Sin(i * 0.28 - _animTime * 6.2) * 0.45f;
                 }
+
+                pull = pull + new V3((newS - _backS[i]) * was.Cos, newY - _backY[i], (newS - _backS[i]) * was.Sin);
+                _backS[i] = newS;
+                _backY[i] = newY;
+                alongS += newS;
+                alongY += newY;
+                _pitch[i] = (float)(Math.Atan2(-newY, -newS) * 180.0 / Math.PI);
+                _way[i] = _turn.HeadingAt(i * JointLag);
+                Jx[i] = Jx[i - 1] + newS * _way[i].Cos;
+                Jy[i] = Jy[i - 1] + newY;
+                _depth[i] = _depth[i - 1] + newS * _way[i].Sin;
 
                 Jang[i] = (float)(Math.Atan2(Jy[i - 1] - Jy[i], Jx[i - 1] - Jx[i]) * 180.0 / Math.PI);
             }
@@ -500,10 +528,10 @@ namespace DesktopDragon3D
         private void ClampVertebraDirection(int i, ref float dirX, ref float dirY, float maxDeg)
         {
             // Reference backward direction from joint i-1 (when roaring, tilt neck socket exit down-back to match lifted head!)
-            float prevAng = Jang[i - 1];
+            float prevAng = _pitch[i - 1];
             if (i == 1 && _roarLiftBlend > 0.01f && PerchBlend < 0.4f)
             {
-                prevAng -= 21.0f * _roarLiftBlend * FacingSign;
+                prevAng -= 21.0f * _roarLiftBlend;
             }
             float refBackRad = (prevAng + 180.0f) * (float)(Math.PI / 180.0);
             float rx = (float)Math.Cos(refBackRad);
@@ -537,17 +565,13 @@ namespace DesktopDragon3D
             float hs = GetHeadScale(scale);
             float starWhisk = UseStarRegaliaDefaults ? DragonCatalog.Get(_dragonStar).WhiskerRatio : 1.0f;
             float lenMult = starWhisk * ((wCode == 4) ? 1.45f : ((wCode >= 1) ? 1.18f : 1.0f));
-            float rad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
-            float cos = (float)Math.Cos(rad);
-            float sin = (float)Math.Sin(rad);
-            float px = -sin * FacingSign;
-            float py = cos * FacingSign;
-
-            float snoutDist = 52f * hs;
-            _w1x[0] = headX + cos * snoutDist + px * (-6f * hs);
-            _w1y[0] = headY + sin * snoutDist + py * (-6f * hs);
-            _w2x[0] = headX + cos * snoutDist + px * (10f * hs);
-            _w2y[0] = headY + sin * snoutDist + py * (10f * hs);
+            GearFrame head = HeadFrame(headX, headY, hs);
+            float right = _way[0].NearSide * 9f;        // one on each side of the snout
+            V3 far = head.At(52f, 6f, -right), near = head.At(52f, -10f, right);
+            _w1x[0] = far.X;
+            _w1y[0] = far.Y;
+            _w2x[0] = near.X;
+            _w2y[0] = near.Y;
 
             float segLen = 7.2f * scale * lenMult;
             StepVerlet(_w1x, _w1y, _w1px, _w1py, segLen, dt, 0.0, 6f);
@@ -569,7 +593,7 @@ namespace DesktopDragon3D
                 oy[i] = y[i];
 
                 // Gentle backward-swept flow so whiskers trail gracefully along the cheek instead of hanging straight down!
-                float sweepBackX = -FacingSign * 26f * dt;
+                float sweepBackX = -_way[0].Cos * 26f * dt;
                 float bx = (float)Math.Sin(_animTime * 5.0 + i * 0.5 + phaseOffset) * 18f * calm * dt + sweepBackX;
                 float by = ((float)Math.Cos(_animTime * 4.2 + i * 0.4 + phaseOffset) * 14f * calm + weight) * dt;
                 x[i] += vx + bx;
@@ -601,12 +625,8 @@ namespace DesktopDragon3D
         private void StepEyeTrail(float dt, float headX, float headY, float scale)
         {
             float hs = GetHeadScale(scale);
-            float headRad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
-            float perpUpX = (float)Math.Sin(headRad) * FacingSign;
-            float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            _eyeTrail.Step(dt, new PointF(
-                headX + (float)Math.Cos(headRad) * (39f * hs) + perpUpX * (9f * hs),
-                headY + (float)Math.Sin(headRad) * (39f * hs) + perpUpY * (9f * hs)));
+            V3 eye = HeadFrame(headX, headY, hs).At(39f, 9f, 0f);
+            _eyeTrail.Step(dt, new PointF(eye.X, eye.Y));
         }
 
         protected void StepParticles(float dt, RealmInfo realm, float scale, float speed, int jointCount)
@@ -711,11 +731,9 @@ namespace DesktopDragon3D
         {
             // Project from the lifted visual head angle so mouth cavity stays 100% centered between upper & lower roaring fangs!
             float hs = GetHeadScale(scale);
-            float headRad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
-            float perpUpX = (float)Math.Sin(headRad) * FacingSign;
-            float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            mx = Jx[0] + (float)Math.Cos(headRad) * (64f * hs) - perpUpX * (38.5f * hs);
-            my = Jy[0] + (float)Math.Sin(headRad) * (64f * hs) - perpUpY * (38.5f * hs);
+            V3 mouth = HeadFrame(Jx[0], Jy[0], hs).At(64f, -38.5f, 0f);
+            mx = mouth.X;
+            my = mouth.Y;
         }
 
         private void UpdateLiveBreathAim(float scale, PointF? aimTarget)
@@ -1918,6 +1936,7 @@ namespace DesktopDragon3D
         private int _canvasSize = 860;
 
         private float _headX, _headY, _headAng;
+        private float _headFacing = 1f;     // the side _headAng was last given for
         private float _velX, _velY;
         private double _animTime = 0.0;
 
@@ -2214,6 +2233,7 @@ namespace DesktopDragon3D
             _velX = 0f;
             _velY = 0f;
             _headAng = face > 0f ? 0f : 180f;
+            _headFacing = face;
             _isPerchedOnNest = false;
             _hasOffScreenTarget = false;
             _offScreenVisibility = 1.0f;
@@ -2492,6 +2512,12 @@ namespace DesktopDragon3D
             speed = (float)Math.Sqrt(_velX * _velX + _velY * _velY);
 
             float neutralAngle = (_renderer.FacingSign >= 0f) ? 0f : 180f;
+            if (_renderer.FacingSign != _headFacing)
+            {
+                // Looking the other way keeps the nose as high as it was; the renderer swings the head around.
+                _headFacing = _renderer.FacingSign;
+                _headAng = 180f - _headAng;
+            }
             if (activeBreathTarget.HasValue)
             {
                 // Aim 3D Dragon Head proudly toward cursor or Auto-PK enemy while preventing any downward head-droop!
@@ -2514,8 +2540,9 @@ namespace DesktopDragon3D
                 float flightWeight = Math.Min(1.0f, speed / 140f) * (1.0f - _renderer.PerchBlend * 0.85f);
                 if (flightWeight > 0.05f)
                 {
-                    float velAngle = (float)(Math.Atan2(_velY, _velX) * 180.0 / Math.PI);
-                    float flightAng = LerpAngleDeg(neutralAngle, velAngle, flightWeight * 0.72f);
+                    // While it still drifts the old way after turning, the nose stays level instead of pointing backwards.
+                    float climb = (float)(Math.Atan2(_velY, Math.Max(90f, _velX * _renderer.FacingSign)) * 180.0 / Math.PI) * flightWeight * 0.72f;
+                    float flightAng = _renderer.FacingSign >= 0f ? climb : 180f - climb;
                     // Glide the head toward the flight direction instead of snapping to it each frame.
                     _headAng = LerpAngleDeg(_headAng, flightAng, Ease(22f, dt));
                 }
@@ -2537,6 +2564,7 @@ namespace DesktopDragon3D
                 _headY = head.Y;
                 _headAng = _portal.Facing > 0f ? 0f : 180f;
                 _renderer.FacingSign = _portal.Facing;
+                _headFacing = _portal.Facing;
                 _offScreenVisibility = 1.0f;
             }
 

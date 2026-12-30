@@ -274,13 +274,7 @@ namespace DesktopDragon3D
             _previewRenderer.PerchBlend += ((_previewSleeping ? 1f : 0f) - _previewRenderer.PerchBlend) * Math.Min(1f, dt * 5f);
             _previewRenderer.SleepBlend += ((_previewSleeping ? 1f : 0f) - _previewRenderer.SleepBlend) * Math.Min(1f, dt * 5f);
             // Gentle aerial breeze keeps the hovering 3D mannequin dragon gracefully extended in an S-wave!
-            if (!_previewSleeping && _mascot == MascotKind.Dragon)
-            {
-                for (int i = 1; i < joints; i++)
-                {
-                    _previewRenderer.Jx[i] -= _previewRenderer.FacingSign * 42f * scale * dt;
-                }
-            }
+            _previewRenderer.Breeze = !_previewSleeping && _mascot == MascotKind.Dragon ? 42f * scale : 0f;
             _previewRenderer.StepKinematics(dt, headX, headY, headAng, scale, joints, _previewSleeping ? 5f : 180f, _previewLoadout.WhiskerCode, new PointF(Width * 0.5f, cy + 16f * scale), StageLook);
 
             if (!_previewSleeping && (_mouseAiming || _previewFireTimer > 0f))

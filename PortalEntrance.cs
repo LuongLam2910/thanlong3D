@@ -709,7 +709,7 @@ namespace DesktopDragon3D
             return v < 0f ? 0f : (v > 1f ? 1f : v);
         }
 
-        // A renderer lays a fresh body out to the left of the head; this turns it around for a left-facing exit.
+        // Lays a fresh body out behind the head, on the side it comes from.
         public static void LayBodyBehind(Dragon3DRenderer renderer, float headX, float headY, float facing)
         {
             renderer.FacingSign = facing;
@@ -717,8 +717,6 @@ namespace DesktopDragon3D
             renderer.SleepBlend = 0f;
             renderer.Particles.Clear();
             renderer.ResetPose(headX, headY);
-            if (facing >= 0f) return;
-            for (int i = 1; i < Dragon3DRenderer.MaxSpineJoints; i++) renderer.Jx[i] = 2f * headX - renderer.Jx[i];
         }
 
         public void Dispose()

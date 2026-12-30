@@ -25,6 +25,24 @@ namespace DesktopDragon3D
             H = h * 10f;
             Turn = turn;
         }
+
+        private GoatPart(PointF pivot, PointF at, float w, float h, float turn)
+        {
+            Pivot = pivot;
+            At = at;
+            W = w;
+            H = h;
+            Turn = turn;
+        }
+
+        // Something between two parts: t = 0 the first, 1 the second.
+        public static GoatPart Blend(GoatPart a, GoatPart b, float t)
+        {
+            return new GoatPart(
+                new PointF(a.Pivot.X + (b.Pivot.X - a.Pivot.X) * t, a.Pivot.Y + (b.Pivot.Y - a.Pivot.Y) * t),
+                new PointF(a.At.X + (b.At.X - a.At.X) * t, a.At.Y + (b.At.Y - a.At.Y) * t),
+                a.W + (b.W - a.W) * t, a.H + (b.H - a.H) * t, a.Turn + (b.Turn - a.Turn) * t);
+        }
     }
 
     internal sealed class GoatRig
@@ -305,12 +323,14 @@ namespace DesktopDragon3D
         private readonly PointF[] _rowCenter = new PointF[MaxRows];
         private readonly float[] _rowTurn = new float[MaxRows];
         private readonly float[] _rowStretch = new float[MaxRows];
+        private readonly Heading[] _rowWay = new Heading[MaxRows];
 
         private int _star = 1;
         private GoatStage _stage = GoatCatalog.Get(1);
-        private float _yaw = 1f;                // eased FacingSign, so turning looks like a 3D spin
+        private Heading _head = Heading.Of(0f), _body = Heading.Of(0f);     // turning around: the head goes first, the body comes after it
         private float _bodyX, _bodyY;           // middle of the body on screen
         private float _bodyPitch = 0f;
+        private float _lean = 0f;               // _bodyPitch without the rearing up of a turn
         private float _headPitch = 0f;
         private double _gait = 0.0;
         private float _run = 0f;                // 0 = trotting on the spot, 1 = full gallop
@@ -384,8 +404,8 @@ namespace DesktopDragon3D
             PointF[] rows = LayRows(NeckLimb, head);
             // The muzzle lies in the rigid top of the picture, so it follows the first row.
             float x = (_stage.Mouth.X - NeckLimb.BoneX[0]) * head.W, y = _stage.Mouth.Y * head.H;
-            PointF p = Place(0f, 0f, _rowTurn[0], 1f, 1f, x, y);
-            PointF m = Place(Jx[0], Jy[0], 0f, _yaw, k, rows[0].X + p.X, rows[0].Y + p.Y);
+            PointF p = Spin(_rowTurn[0], x, y);
+            PointF m = Place(_head, Jx[0], Jy[0], 0f, k, rows[0].X + p.X, rows[0].Y + p.Y, 0f);
             mx = m.X;
             my = m.Y;
         }
@@ -396,8 +416,9 @@ namespace DesktopDragon3D
         {
             base.ResetPose(x, y);
             for (int i = 1; i < MaxSpineJoints; i++) { Jx[i] = x; Jy[i] = y; }
-            _yaw = FacingSign;
+            _head = _body = _turn.HeadingAt(0f);
             _bodyPitch = 0f;
+            _lean = 0f;
             _headPitch = 0f;
             _velX = 0f;
             _velY = 0f;
@@ -449,17 +470,19 @@ namespace DesktopDragon3D
             float awake = 1f - PerchBlend;
             float k = UnitPx * scale;
             _run += (Math.Min(1f, speed / 620f) * awake - _run) * Ease(dt, 5f);
-            _yaw += (FacingSign - _yaw) * Ease(dt, 11f);
+            _turn.Step(dt, FacingSign);
+            _head = _turn.HeadingAt(0f);
+            _body = _turn.HeadingAt(BodyLag);
 
             // Small goats take quicker steps.
-            _gait += dt * (4.6 + 9.4 * _run) * (1.30 - 0.06 * _star) * awake;
+            _gait += dt * (4.6 + 9.4 * _run + 5.0 * _body.Sin) * (1.30 - 0.06 * _star) * awake;
 
             StepBodyPose(dt, headAng, awake);
 
             Jx[0] = headX;
             Jy[0] = headY;
             Jang[0] = headAng;
-            PointF neck = Place(0f, 0f, _bodyPitch, _yaw, k, _stage.Rig.Head.At.X, _stage.Rig.Head.At.Y);
+            PointF neck = Place(_body, 0f, 0f, _bodyPitch, k, _stage.Rig.Head.At.X, _stage.Rig.Head.At.Y, 0f);
             float trotBob = 5f * (float)Math.Sin(2.0 * _gait), gallopBob = 20f * (float)Math.Sin(_gait + 0.6);
             float bob = (trotBob + (gallopBob - trotBob) * _run) * awake + 2.5f * (float)Math.Sin(_animTime * 1.9) * PerchBlend;
             _bodyX = headX - neck.X;
@@ -489,7 +512,8 @@ namespace DesktopDragon3D
                            + 0.30f * SleepBlend;
             float bodyGoal = climb * (1f - aiming) - 0.12f * _roarLiftBlend * awake;
             _headPitch += (headGoal - _headPitch) * Ease(dt, 13f);
-            _bodyPitch += (bodyGoal - _bodyPitch) * Ease(dt, 6.5f);
+            _lean += (bodyGoal - _lean) * Ease(dt, 6.5f);
+            _bodyPitch = _lean - 0.20f * _body.Sin * awake;     // the front legs leave the ground while it swings around
         }
 
         // Bright embers spring from a hoof while it pushes off, and a trail of them when it gallops.
@@ -523,12 +547,12 @@ namespace DesktopDragon3D
             {
                 if (i == 1) { Jx[i] = Jx[0]; Jy[i] = Jy[0] + box.Top * s; }
                 else if (i == 2) { Jx[i] = Jx[0]; Jy[i] = Jy[0] + box.Bottom * s; }
-                else if (i == 3) { Jx[i] = Jx[0] + _yaw * box.Left * s; Jy[i] = Jy[0]; }
-                else if (i == 4) { Jx[i] = Jx[0] + _yaw * box.Right * s; Jy[i] = Jy[0]; }
+                else if (i == 3) { Jx[i] = Jx[0] + _body.Cos * box.Left * s; Jy[i] = Jy[0]; }
+                else if (i == 4) { Jx[i] = Jx[0] + _body.Cos * box.Right * s; Jy[i] = Jy[0]; }
                 else
                 {
                     // Along the back, from the rump to the neck.
-                    PointF p = Place(_bodyX, _bodyY, _bodyPitch, _yaw, k, -170f + 45f * ((i - 5) % 5), -45f);
+                    PointF p = Place(_body, _bodyX, _bodyY, _bodyPitch, k, -170f + 45f * ((i - 5) % 5), -45f, 0f);
                     Jx[i] = p.X;
                     Jy[i] = p.Y;
                 }
@@ -541,6 +565,21 @@ namespace DesktopDragon3D
         {
             GoatRig rig = _stage.Rig;
             return leg == 0 ? rig.FrontNear : leg == 1 ? rig.FrontFar : leg == 2 ? rig.BackNear : rig.BackFar;
+        }
+
+        // One physical leg: side +1 is on the right of the body, -1 on the left. Which of them is the near one changes
+        // gradually while the goat turns, so its place and its step slide from one to the other.
+        private void GetLeg(bool front, float side, out GoatPart part, out LegPose pose)
+        {
+            int leg = front ? 0 : 2;
+            float t = _body.Nearness(side);
+            part = GoatPart.Blend(LegPart(leg + 1), LegPart(leg), t);
+            LegPose a = GetLegPose(leg + 1), b = GetLegPose(leg);
+            pose = new LegPose();
+            pose.Upper = a.Upper + (b.Upper - a.Upper) * t;
+            pose.Bend = a.Bend + (b.Bend - a.Bend) * t;
+            pose.Shorten = a.Shorten + (b.Shorten - a.Shorten) * t;
+            pose.Lift = a.Lift + (b.Lift - a.Lift) * t;
         }
 
         private LegPose GetLegPose(int leg)
@@ -580,21 +619,23 @@ namespace DesktopDragon3D
         }
 
         // Shoulder and hip on screen. A lying goat pulls its legs up into the body.
-        private PointF LegAnchor(int leg, float k)
+        private PointF LegAnchor(GoatPart part, float side, float k)
         {
-            GoatPart part = LegPart(leg);
-            return Place(_bodyX, _bodyY, _bodyPitch, _yaw, k, part.At.X, part.At.Y - 45f * Smooth(PerchBlend));
+            return Place(_body, _bodyX, _bodyY, _bodyPitch, k, part.At.X, part.At.Y - 45f * Smooth(PerchBlend), side * LegSpread);
         }
 
         private PointF HoofPosition(int leg, float k)
         {
-            GoatPart part = LegPart(leg);
             Limb limb = leg < 2 ? FrontLimb : BackLimb;
-            TurnLeg(limb, part, GetLegPose(leg));
+            float side = (leg & 1) == 0 ? _body.NearSide : -_body.NearSide;
+            GoatPart part;
+            LegPose pose;
+            GetLeg(leg < 2, side, out part, out pose);
+            TurnLeg(limb, part, pose);
             PointF[] rows = LayRows(limb, part);
-            PointF anchor = LegAnchor(leg, k);
+            PointF anchor = LegAnchor(part, side, k);
             PointF hoof = rows[limb.V.Length - 1];
-            return Place(anchor.X, anchor.Y, 0f, _yaw, k, hoof.X, hoof.Y);
+            return Place(_body, anchor.X, anchor.Y, 0f, k, hoof.X, hoof.Y, 0f);
         }
 
         // Angle and length of every row of a leg: straight above and below, a soft bend at the knee.
@@ -642,7 +683,8 @@ namespace DesktopDragon3D
         {
             float dx = (limb.BoneX[to] - limb.BoneX[from]) * part.W;
             float dy = (limb.V[to] - limb.V[from]) * part.H * _rowStretch[Math.Max(from, to)];
-            return Place(_rowCenter[from].X, _rowCenter[from].Y, (_rowTurn[from] + _rowTurn[to]) * 0.5f, 1f, 1f, dx, dy);
+            PointF step = Spin((_rowTurn[from] + _rowTurn[to]) * 0.5f, dx, dy);
+            return new PointF(_rowCenter[from].X + step.X, _rowCenter[from].Y + step.Y);
         }
 
         // ---------------------------------------------------------------- drawing
@@ -665,31 +707,27 @@ namespace DesktopDragon3D
 
             BeginMeshLayer(clipW, clipH);
 
-            DrawLeg(art.LegBackFar, 0, 3, winX, winY, k, clipW, clipH);
-            DrawLeg(art.LegFrontFar, 1, 1, winX, winY, k, clipW, clipH);
-
             float wag = (0.07f + 0.10f * _run) * (float)Math.Sin(_animTime * 6.4) * awake
                       + 0.10f * (float)Math.Sin(_gait - 0.8) * _run + 0.03f * (float)Math.Sin(_animTime * 1.7);
-            DrawPart(art.Tail, 2, body, rig.Tail, wag, 1f, k, clipW, clipH);
-
             float breathing = 1f + (0.008f + 0.012f * PerchBlend) * (float)Math.Sin(_animTime * 1.9);
-            DrawPart(art.Body, 3, body, rig.Body, 0f, breathing, k, clipW, clipH);
-            DrawLeg(art.LegBack, 4, 2, winX, winY, k, clipW, clipH);
-
             bool eyesClosed = forceEyesClosed || SleepBlend > 0.45f || IsBlinking;
             Bitmap head = eyesClosed ? art.HeadAsleep : art.Head;
             int headSlot = eyesClosed ? 5 : 6;
-            // With armor on, the shoulder comes out from under the mane and the gold lies on top of both.
-            if (art.Armor == null)
+
+            SortPieces(art.Armor != null);
+            for (int i = 0; i < _order.Length; i++)
             {
-                DrawLeg(art.LegFront, 7, 0, winX, winY, k, clipW, clipH);
-                DrawNeckAndHead(head, headSlot, winX, winY, k, clipW, clipH);
-            }
-            else
-            {
-                DrawNeckAndHead(head, headSlot, winX, winY, k, clipW, clipH);
-                DrawLeg(art.LegFront, 7, 0, winX, winY, k, clipW, clipH);
-                DrawPart(art.Armor, 8, body, rig.Body, 0f, breathing, k, clipW, clipH);
+                switch (_order[i])
+                {
+                    case Piece.Tail: DrawPart(art.Tail, 2, body, rig.Tail, wag, 1f, k, clipW, clipH); break;
+                    case Piece.Body: DrawPart(art.Body, 3, body, rig.Body, 0f, breathing, k, clipW, clipH); break;
+                    case Piece.Neck: DrawNeckAndHead(head, headSlot, winX, winY, k, clipW, clipH); break;
+                    case Piece.Armor: if (art.Armor != null) DrawPart(art.Armor, 8, body, rig.Body, 0f, breathing, k, clipW, clipH); break;
+                    case Piece.BackRight: DrawLeg(art, false, 1f, winX, winY, k, clipW, clipH); break;
+                    case Piece.BackLeft: DrawLeg(art, false, -1f, winX, winY, k, clipW, clipH); break;
+                    case Piece.FrontRight: DrawLeg(art, true, 1f, winX, winY, k, clipW, clipH); break;
+                    default: DrawLeg(art, true, -1f, winX, winY, k, clipW, clipH); break;
+                }
             }
 
             CompositeMeshLayer();
@@ -697,18 +735,66 @@ namespace DesktopDragon3D
             RenderHdrVolumetricBreathAndParticles(g, winX, winY, clipW, clipH, gear.BreathCode, scale);
         }
 
-        private void DrawLeg(Bitmap art, int slot, int leg, int winX, int winY, float k, int clipW, int clipH)
+        private const float LegSpread = 44f;    // from the middle of the body to a leg, sideways
+        private const float BodyLag = 0.050f;   // seconds the body turns after the head
+
+        private enum Piece { Tail, Body, Neck, Armor, BackRight, BackLeft, FrontRight, FrontLeft }
+        private readonly Piece[] _order = new Piece[8];
+        private readonly float[] _near = new float[8];
+
+        // From back to front: at rest the far legs, the body, the near legs and the neck; seen from the front the rump
+        // lies behind and the head comes first. With armor on, the shoulder comes out from under the mane and the gold
+        // lies on top of both.
+        private void SortPieces(bool armored)
         {
-            GoatPart part = LegPart(leg);
-            Limb limb = leg < 2 ? FrontLimb : BackLimb;
-            PointF anchor = LegAnchor(leg, k);
-            TurnLeg(limb, part, GetLegPose(leg));
-            DrawRows(art, slot, limb, part, new PointF(anchor.X - winX, anchor.Y - winY), k, clipW, clipH);
+            float side = _body.Cos, front = _body.Sin, flat = Math.Abs(side);
+            for (int i = 0; i < _order.Length; i++)
+            {
+                Piece p = (Piece)i;
+                float near;
+                switch (p)
+                {
+                    case Piece.Tail: near = -flat - 60f * front; break;
+                    case Piece.Body: near = 0f; break;
+                    case Piece.Neck: near = (armored ? 1f : 64f) * flat + 90f * front; break;
+                    case Piece.Armor: near = 64f * flat + 21f * front; break;
+                    case Piece.BackRight: near = 61f * side - flat - 56f * front; break;
+                    case Piece.BackLeft: near = -61f * side - flat - 56f * front; break;
+                    case Piece.FrontRight: near = 61f * side + flat + 28f * front; break;
+                    default: near = -61f * side + flat + 28f * front; break;
+                }
+                int at = i;
+                for (; at > 0 && _near[at - 1] > near; at--)
+                {
+                    _near[at] = _near[at - 1];
+                    _order[at] = _order[at - 1];
+                }
+                _near[at] = near;
+                _order[at] = p;
+            }
+        }
+
+        private void DrawLeg(GoatStageArt art, bool front, float side, int winX, int winY, float k, int clipW, int clipH)
+        {
+            bool far = _body.Nearness(side) < 0.5f;
+            Bitmap picture = front ? (far ? art.LegFrontFar : art.LegFront) : (far ? art.LegBackFar : art.LegBack);
+            Limb limb = front ? FrontLimb : BackLimb;
+            GoatPart part;
+            LegPose pose;
+            GetLeg(front, side, out part, out pose);
+            PointF anchor = LegAnchor(part, side, k);
+            TurnLeg(limb, part, pose);
+            for (int i = 0; i < limb.V.Length; i++) _rowWay[i] = _body;
+            DrawRows(picture, front ? (far ? 1 : 7) : (far ? 0 : 4), limb, part, new PointF(anchor.X - winX, anchor.Y - winY), k, clipW, clipH);
         }
 
         private void DrawNeckAndHead(Bitmap art, int slot, int winX, int winY, float k, int clipW, int clipH)
         {
             TurnNeck();
+            // The neck twists: its top looks where the head looks, its foot stays with the body.
+            GoatRig rig = _stage.Rig;
+            for (int i = 0; i < NeckLimb.V.Length; i++)
+                _rowWay[i] = Heading.Of(_head.Angle + (_body.Angle - _head.Angle) * Smooth((NeckLimb.V[i] - rig.NeckTop) / (rig.NeckEnd - rig.NeckTop)));
             DrawRows(art, slot, NeckLimb, _stage.Rig.Head, new PointF(Jx[0] - winX, Jy[0] - winY), k, clipW, clipH);
         }
 
@@ -717,13 +803,18 @@ namespace DesktopDragon3D
         {
             PremulTextureBuffer tex = GetMip(slot, art, part.W * k, part.H * k);
             PointF[] rows = LayRows(limb, part);
+            if (_head.Sin != 0f || _body.Sin != 0f)
+            {
+                DrawSolidRows(tex, Relief.Of(art), limb, part, rows, anchor, k, clipW, clipH);
+                return;
+            }
             PointF left0 = PointF.Empty, middle0 = PointF.Empty, right0 = PointF.Empty;
             for (int i = 0; i < limb.V.Length; i++)
             {
-                PointF l = Place(rows[i].X, rows[i].Y, _rowTurn[i], 1f, 1f, (limb.Left - limb.BoneX[i]) * part.W, 0f);
-                PointF r = Place(rows[i].X, rows[i].Y, _rowTurn[i], 1f, 1f, (limb.Right - limb.BoneX[i]) * part.W, 0f);
-                PointF left = Place(anchor.X, anchor.Y, 0f, _yaw, k, l.X, l.Y);
-                PointF right = Place(anchor.X, anchor.Y, 0f, _yaw, k, r.X, r.Y);
+                PointF l = Spin(_rowTurn[i], (limb.Left - limb.BoneX[i]) * part.W, 0f);
+                PointF r = Spin(_rowTurn[i], (limb.Right - limb.BoneX[i]) * part.W, 0f);
+                PointF left = Place(_body, anchor.X, anchor.Y, 0f, k, rows[i].X + l.X, rows[i].Y + l.Y, 0f);
+                PointF right = Place(_body, anchor.X, anchor.Y, 0f, k, rows[i].X + r.X, rows[i].Y + r.Y, 0f);
                 PointF middle = new PointF((left.X + right.X) * 0.5f, (left.Y + right.Y) * 0.5f);
                 if (i > 0)
                 {
@@ -737,25 +828,65 @@ namespace DesktopDragon3D
             }
         }
 
+        // The same as a solid body, for the moment it turns around.
+        private void DrawSolidRows(PremulTextureBuffer tex, Relief relief, Limb limb, GoatPart part, PointF[] rows, PointF anchor, float k, int clipW, int clipH)
+        {
+            const int columns = 15;
+            int last = limb.V.Length - 1, steps = Math.Max(1, (SolidMost - 1) / last), count = last * steps + 1;
+            for (int r = 0; r < count; r++)
+            {
+                int i = Math.Min(last, r / steps), j = Math.Min(last, i + 1);
+                _sheetV[r] = limb.V[i] + (limb.V[j] - limb.V[i]) * (r % steps) / steps;
+            }
+            for (int r = 0; r < count; r++)
+            {
+                // Between two rows of the limb there are more of these, so the body keeps its outline.
+                int i = Math.Min(last, r / steps), j = Math.Min(last, i + 1);
+                float t = (r % steps) / (float)steps;
+                Heading h = Heading.Of(_rowWay[i].Angle + (_rowWay[j].Angle - _rowWay[i].Angle) * t);
+                _sheetSide[r] = new V3(-h.Sin, 0f, h.Cos);
+                SpreadColumns(relief, r, count, columns, limb.Left, limb.Right);
+                for (int c = 0; c < columns; c++)
+                {
+                    PointF p = Spin(_rowTurn[i], (_sheetU[r, c] - limb.BoneX[i]) * part.W, 0f), q = Spin(_rowTurn[j], (_sheetU[r, c] - limb.BoneX[j]) * part.W, 0f);
+                    float forward = (rows[i].X + p.X + (rows[j].X + q.X - rows[i].X - p.X) * t) * k, down = (rows[i].Y + p.Y + (rows[j].Y + q.Y - rows[i].Y - p.Y) * t) * k;
+                    _sheet[r, c] = new V3(anchor.X + forward * h.Cos, anchor.Y + down, forward * h.Sin);
+                }
+            }
+            DrawSolid(tex, relief, count, columns, part.W * k, anchor, 1900f * k, clipW, clipH);
+        }
+
         // A stiff part that sits on the body.
         private void DrawPart(Bitmap art, int slot, PointF body, GoatPart part, float turn, float stretchY, float k, int clipW, int clipH)
         {
             PremulTextureBuffer tex = GetMip(slot, art, part.W * k, part.H * k);
-            PointF at = Place(body.X, body.Y, _bodyPitch, _yaw, k, part.At.X, part.At.Y);
+            PointF at = Place(_body, body.X, body.Y, _bodyPitch, k, part.At.X, part.At.Y, 0f);
             float angle = _bodyPitch + part.Turn + turn;
             float x0 = -part.Pivot.X * part.W, x1 = (1f - part.Pivot.X) * part.W;
             float y0 = -part.Pivot.Y * part.H * stretchY, y1 = (1f - part.Pivot.Y) * part.H * stretchY;
+            if (_body.Sin != 0f)
+            {
+                LaySolid(Relief.Of(art), TurnedFrame(at.X, at.Y, angle, _body, k), _body, x0, y0, x1 - x0, y1 - y0, 0f, 20);
+                DrawSolid(tex, Relief.Of(art), 21, 21, part.W * k, at, 1900f * k, clipW, clipH);
+                return;
+            }
             DrawQuad(tex,
-                Place(at.X, at.Y, angle, _yaw, k, x0, y0), Place(at.X, at.Y, angle, _yaw, k, x1, y0),
-                Place(at.X, at.Y, angle, _yaw, k, x1, y1), Place(at.X, at.Y, angle, _yaw, k, x0, y1),
+                Place(_body, at.X, at.Y, angle, k, x0, y0, 0f), Place(_body, at.X, at.Y, angle, k, x1, y0, 0f),
+                Place(_body, at.X, at.Y, angle, k, x1, y1, 0f), Place(_body, at.X, at.Y, angle, k, x0, y1, 0f),
                 0f, 1f, 0f, 1f, clipW, clipH);
         }
 
-        // Rotates a rig offset, mirrors it with the facing direction and moves it to an anchor.
-        private static PointF Place(float anchorX, float anchorY, float angle, float yaw, float k, float x, float y)
+        // Rotates a rig offset, turns it with the goat and moves it to an anchor. aside: how far it lies to the right of the middle.
+        private static PointF Place(Heading h, float anchorX, float anchorY, float angle, float k, float x, float y, float aside)
+        {
+            PointF p = Spin(angle, x, y);
+            return new PointF(anchorX + k * (p.X * h.Cos - aside * h.Sin), anchorY + k * p.Y);
+        }
+
+        private static PointF Spin(float angle, float x, float y)
         {
             float cs = (float)Math.Cos(angle), sn = (float)Math.Sin(angle);
-            return new PointF(anchorX + yaw * k * (x * cs - y * sn), anchorY + k * (x * sn + y * cs));
+            return new PointF(x * cs - y * sn, x * sn + y * cs);
         }
 
         // Corners in picture order: top left, top right, bottom right, bottom left. u/v are 0..1.

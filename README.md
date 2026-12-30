@@ -123,6 +123,7 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `PhoenixMascot.cs`: Bảng sao của Phượng Hoàng Lửa (EXP, kích cỡ) và bộ dựng hình theo khớp: cánh, thân, đuôi.
 
 - `GoatMascot.cs`: Bảng sao của Xích Dương và bộ dựng hình theo khớp: đầu, thân, đuôi, bốn chân biết gập khi chạy.
+- `MascotTurn.cs`: Quay đầu trái/phải của cả ba linh thú: đầu vòng qua phía người xem, cổ, thân và đuôi lần lượt theo sau; dựng khối cho ảnh phẳng trong lúc quay.
 - `MascotCatalog.cs`: Danh sách linh thú dùng chung (tên, EXP, kích cỡ, bộ dựng hình). Thêm linh thú mới thì bắt đầu từ đây.
 - `Gear3D.cs`: Bộ dựng khối 3D cho trang bị: lưới tam giác, vật liệu (vàng, thép, đá quý, lụa) và ánh sáng.
 - `GearModels.cs`: Mô hình của từng món: vương miện, hào quang, giáp, cổ áo, long châu.
