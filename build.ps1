@@ -45,6 +45,9 @@ for ($s = 1; $s -le 5; $s++) {
     foreach ($part in "head", "body", "wing", "tail", "leg", "portrait") {
         $resArgs += "/resource:$dir\assets\phoenix_${part}_$s.png,phoenix_${part}_$s.png"
     }
+    if (Test-Path "$dir\assets\dragon_portrait_$s.png") {
+        $resArgs += "/resource:$dir\assets\dragon_portrait_$s.png,dragon_portrait_$s.png"
+    }
 }
 
 $resArgs += "$dir\AppVersion.cs"

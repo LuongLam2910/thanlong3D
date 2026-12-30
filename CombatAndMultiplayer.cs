@@ -31,6 +31,8 @@ namespace DesktopDragon3D
         public float BreathReachBonus;
         public float SlowOnHit;
         public bool HasSplash;
+        public int DragonStar;           // 1..5 = Thần Long 1★..5★ (0 when Phoenix)
+        public float DamageReduction;    // 0.06 .. 0.26 "Long Lân Hộ Thể" passive for Dragon 1★..5★
         public int PhoenixStar;          // 0 = Thần Long, 1..5 = Phượng Hoàng Lửa 1★..5★
         public float NirvanaHealRatio;   // 0.32 .. 0.70 for Phoenix 1★..5★
         public float NirvanaCooldownSec; // 44s .. 28s cooldown
@@ -40,19 +42,16 @@ namespace DesktopDragon3D
 
     internal static class CombatStatsCalculator
     {
-        public static RealmInfo GetRealmForLevel(int lv)
+        public static RealmInfo GetRealmForLevel(int lv, int dragonStar = 0)
         {
-            for (int i = DragonStateData.Realms.Length - 1; i >= 0; i--)
-            {
-                if (lv >= DragonStateData.Realms[i].MinLevel)
-                    return DragonStateData.Realms[i];
-            }
-            return DragonStateData.Realms[0];
+            int star = dragonStar > 0 ? dragonStar : DragonCatalog.StarForLevel(lv);
+            return DragonCatalog.Get(star).Look;
         }
 
-        public static DragonCombatStats Compute(int level, Dictionary<EquipCategory, string> equipped, int phoenixStar = 0)
+        public static DragonCombatStats Compute(int level, Dictionary<EquipCategory, string> equipped, int phoenixStar = 0, int dragonStar = 0)
         {
-            DragonCombatStats dragonBase = ComputeDragonInternal(level, equipped);
+            int effDragonStar = dragonStar > 0 ? Math.Max(1, Math.Min(DragonCatalog.MaxStar, dragonStar)) : DragonCatalog.StarForLevel(level);
+            DragonCombatStats dragonBase = ComputeDragonInternal(level, equipped, effDragonStar);
             if (phoenixStar <= 0)
                 return dragonBase;
 
@@ -143,40 +142,66 @@ namespace DesktopDragon3D
         {
             int lv = state != null ? state.GetCurrentLevel() : 1;
             Dictionary<EquipCategory, string> eq = state != null ? state.Equipped : null;
-            DragonCombatStats s = Compute(lv, eq, star);
+            DragonCombatStats s = Compute(lv, eq, star, state != null ? state.GetDragonStar() : 1);
             return string.Format("⚔ PvP {0}★: LC {1:N0} • ♥ {2:N0} HP • ⚔ {3:N0} Công • ★ Niết Bàn hồi {4}% HP (CD {5}s)",
                 star, s.CombatPower, s.MaxHp, s.AttackPower,
                 (int)Math.Round(s.NirvanaHealRatio * 100f), (int)Math.Round(s.NirvanaCooldownSec));
         }
 
-        private static DragonCombatStats ComputeDragonInternal(int level, Dictionary<EquipCategory, string> equipped)
+        public static string GetDragonStarPvpBadge(int star, DragonStateData state)
+        {
+            int clampedStar = Math.Max(1, Math.Min(DragonCatalog.MaxStar, star));
+            int lv = state != null ? state.GetCurrentLevel() : 1;
+            Dictionary<EquipCategory, string> eq = state != null ? state.Equipped : null;
+            DragonCombatStats s = Compute(lv, eq, 0, clampedStar);
+            int drPct = (int)Math.Round(s.DamageReduction * 100f);
+            return string.Format("⚔ PvP {0}★ (+Trang bị): LC {1:N0} • ♥ {2:N0} HP • ⚔ {3:N0} Công • ★ {4:N0} Giáp • ★ Long Lân -{5}% ST",
+                clampedStar, s.CombatPower, s.MaxHp, s.AttackPower, s.Defense, drPct);
+        }
+
+        private static DragonCombatStats ComputeDragonInternal(int level, Dictionary<EquipCategory, string> equipped, int dragonStar)
         {
             int clampedLv = Math.Max(1, Math.Min(200, level));
-            RealmInfo realm = GetRealmForLevel(clampedLv);
+            int dStar = Math.Max(1, Math.Min(DragonCatalog.MaxStar, dragonStar));
+            DragonStage dStage = DragonCatalog.Get(dStar);
 
-            // Level progression with smooth curve
+            // Star base power (1★ -> 5★) + cultivation level bonus + all 8 Shop Equipment slots!
             int effLv = (clampedLv <= 60) ? clampedLv : (60 + (int)Math.Round(Math.Sqrt(clampedLv - 60) * 8.0));
-            float baseHp = 1350f + effLv * 38f;
-            float baseAtk = 95f + effLv * 2.4f;
-            float atkPct = 0f;
-            float flatDef = effLv * 4.0f;
+            float starHp = 1320f;
+            float starAtkPct = 0.0f;
+            float starDef = 80f;
+            float starCrit = 0.06f;
+            float starRegen = 10f;
+            switch (dStar)
+            {
+                case 1: starHp = 1350f; starAtkPct = 0.05f; starDef = 90f;  starCrit = 0.07f; starRegen = 10f; break;
+                case 2: starHp = 1880f; starAtkPct = 0.24f; starDef = 210f; starCrit = 0.11f; starRegen = 16f; break;
+                case 3: starHp = 2620f; starAtkPct = 0.52f; starDef = 380f; starCrit = 0.15f; starRegen = 24f; break;
+                case 4: starHp = 3580f; starAtkPct = 0.88f; starDef = 610f; starCrit = 0.20f; starRegen = 36f; break;
+                default: starHp = 4750f; starAtkPct = 1.32f; starDef = 920f; starCrit = 0.26f; starRegen = 52f; break;
+            }
+
+            float baseHp = starHp + effLv * 24f;
+            float baseAtk = 96f + effLv * 1.8f;
+            float atkPct = starAtkPct;
+            float flatDef = starDef + effLv * 3.0f;
             float defPct = 0f;
-            float crit = 0.06f;
-            float critMult = 1.60f;
-            float pen = 0f;
-            float steal = 0f;
-            float regen = 8f;
-            float reachBonus = 1.0f;
+            float crit = starCrit;
+            float critMult = 1.60f + (dStar - 1) * 0.06f;
+            float pen = (dStar - 1) * 0.04f;
+            float steal = (dStar >= 4) ? 0.04f : 0f;
+            float regen = starRegen;
+            float reachBonus = 1.0f + (dStar - 1) * 0.03f;
             float slow = 0f;
-            bool splash = false;
+            bool splash = (dStar >= 5);
 
             // 1. SKIN RỒNG (Massive ATK% & MaxHP scaling!)
             string skinId = GetId(equipped, EquipCategory.Skin, "skin_auto");
             switch (skinId)
             {
                 case "skin_auto":
-                    atkPct += 0.08f + realm.RealmIndex * 0.11f;
-                    baseHp += 120f + realm.RealmIndex * 180f;
+                    atkPct += 0.08f + (dStar - 1) * 0.15f;
+                    baseHp += 120f + (dStar - 1) * 240f;
                     break;
                 case "skin_crimson":  atkPct += 0.16f; baseHp += 240f; break;
                 case "skin_gold":     atkPct += 0.34f; baseHp += 550f; defPct += 0.10f; break;
@@ -261,6 +286,8 @@ namespace DesktopDragon3D
             }
 
             DragonCombatStats s = new DragonCombatStats();
+            s.DragonStar = dStar;
+            s.DamageReduction = dStage.DamageReduction;
             s.MaxHp = Math.Max(500, (int)Math.Round(baseHp));
             s.AttackPower = Math.Max(40, (int)Math.Round(baseAtk * (1.0f + atkPct) * breathMult));
             s.Defense = Math.Max(0, (int)Math.Round(flatDef * (1.0f + defPct)));
@@ -273,7 +300,7 @@ namespace DesktopDragon3D
             s.SlowOnHit = slow;
             s.HasSplash = splash;
 
-            float ehp = s.MaxHp * (1.0f + s.Defense / 600f);
+            float ehp = s.MaxHp * (1.0f + s.Defense / 600f) / Math.Max(0.55f, 1.0f - s.DamageReduction * 0.75f);
             float edps = s.AttackPower * (1.0f + s.CritChance * (s.CritMultiplier - 1.0f)) * (1.0f + s.ArmorPen * 0.5f);
             s.CombatPower = (int)Math.Round(ehp * 0.32f + edps * 4.5f);
             return s;
@@ -295,7 +322,7 @@ namespace DesktopDragon3D
             if (isCrit) raw *= atk.CritMultiplier;
 
             float effDef = Math.Max(0f, def.Defense * (1.0f - atk.ArmorPen));
-            float mitigation = 600f / (600f + effDef);
+            float mitigation = (600f / (600f + effDef)) * (1.0f - Math.Max(0f, Math.Min(0.35f, def.DamageReduction)));
             return Math.Max(6, (int)Math.Round(raw * mitigation));
         }
 
@@ -1217,6 +1244,7 @@ namespace DesktopDragon3D
         public string Nickname = "Long Hữu";
         public int Level = 1;
         public float DragonScale = 0.75f;
+        public int DragonStar = 1;           // 1..5 = the friend's Dragon Star rank
         public int PhoenixStar = 0;          // 0 = the friend is flying a dragon, 1..5 = a phoenix of that star
         public readonly Dictionary<EquipCategory, string> EquippedMap = new Dictionary<EquipCategory, string>();
         public DragonVisualLoadout VisualLoadout;
@@ -1364,7 +1392,8 @@ namespace DesktopDragon3D
         {
             int oldMax = Math.Max(1, LocalMaxHp);
             int pStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;
-            LocalStats = CombatStatsCalculator.Compute(_state.GetCurrentLevel(), _state.Equipped, pStar);
+            int dStar = _state.GetDragonStar();
+            LocalStats = CombatStatsCalculator.Compute(_state.GetCurrentLevel(), _state.Equipped, pStar, dStar);
             LocalMaxHp = LocalStats.MaxHp;
             if (refillHp || LocalHp > LocalMaxHp)
             {
@@ -1786,7 +1815,7 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
                 _state.GetCurrentLevel(),
@@ -1801,7 +1830,8 @@ namespace DesktopDragon3D
                 LocalRespawnTimer,
                 LocalKills, LocalDeaths,
                 _state.ActiveMascot == MascotKind.Phoenix ? _state.GetPhoenixStar() : 0,
-                LocalNirvanaReady ? 1 : 0);
+                LocalNirvanaReady ? 1 : 0,
+                _state.GetDragonStar());
 
             SendEncryptedPacket(pkt);
         }
@@ -1875,10 +1905,15 @@ namespace DesktopDragon3D
                 int nirvFlag = 0;
                 if (p.Length >= 23) int.TryParse(p[22], out nirvFlag);
                 peer.NirvanaReady = (peer.PhoenixStar > 0) && (nirvFlag == 1);
+                int dStar = 0;
+                if (p.Length >= 24) int.TryParse(p[23], out dStar);
+                peer.DragonStar = (dStar >= 1 && dStar <= DragonCatalog.MaxStar)
+                    ? dStar
+                    : DragonCatalog.StarForLevel(peer.Level);
 
-                RealmInfo pr = CombatStatsCalculator.GetRealmForLevel(peer.Level);
+                RealmInfo pr = CombatStatsCalculator.GetRealmForLevel(peer.Level, peer.DragonStar);
                 peer.VisualLoadout = DragonVisualLoadout.FromDictionary(peer.EquippedMap, pr);
-                peer.Stats = CombatStatsCalculator.Compute(peer.Level, peer.EquippedMap, peer.PhoenixStar);
+                peer.Stats = CombatStatsCalculator.Compute(peer.Level, peer.EquippedMap, peer.PhoenixStar, peer.DragonStar);
                 peer.MaxHp = peer.Stats.MaxHp;
 
                 float nx, ny, vnx, vny, face, hang, anx, any, resp;
@@ -1911,7 +1946,7 @@ namespace DesktopDragon3D
                 {
                     string species = peer.PhoenixStar > 0
                         ? ("Phượng Hoàng " + peer.PhoenixStar + "★")
-                        : ("Thần Long Lv." + peer.Level);
+                        : ("Thần Long " + peer.DragonStar + "★");
                     AddSystemChat("★ [" + peer.Nickname + "] (" + species + " • LC " + peer.Stats.CombatPower.ToString("N0") + ") đã bay vào phòng!");
                     NotifyUi();
                 }

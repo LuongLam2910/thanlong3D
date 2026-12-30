@@ -295,7 +295,7 @@ namespace DesktopDragon3D
             _feathersReady = false;
         }
 
-        public void PlayEvolution(float scale)
+        public override void PlayEvolution(float scale)
         {
             _evolveGlow = 1f;
             for (int i = 0; i < 40; i++)

@@ -66,16 +66,53 @@ namespace DesktopDragon3D
             MouseUp += delegate { _mouseAiming = false; };
         }
 
-        // Chooses who stands on the stage. star is only used for the phoenix.
+        // Chooses who stands on the stage and at which Star (1★..5★) for BOTH Dragon and Phoenix!
         public void SetMascot(MascotKind kind, int star)
         {
-            _phoenixRenderer.Star = star;
-            if (kind == _mascot) return;
+            int clamped = Math.Max(1, Math.Min(5, star));
+            bool changedKind = (kind != _mascot);
+            bool changedDragonStar = (kind == MascotKind.Dragon && _dragonRenderer.DragonStar != clamped);
+            _phoenixRenderer.Star = clamped;
+            _dragonRenderer.DragonStar = clamped;
             _mascot = kind;
             _previewRenderer = kind == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
-            _previewRenderer.Particles.Clear();
-            if (kind == MascotKind.Phoenix) _previewRenderer.ResetPose(Width * 0.5f, Height * 0.5f);
-            else InitGracefulStagePose(Width * 0.44f + 36f * StageScale, Height * 0.54f, StageScale);
+            if (changedKind || changedDragonStar)
+            {
+                _previewRenderer.Particles.Clear();
+                if (kind == MascotKind.Phoenix) _previewRenderer.ResetPose(Width * 0.5f, Height * 0.5f);
+                else InitGracefulStagePose(Width * 0.44f + 36f * StageScale, Height * 0.54f, StageScale);
+            }
+        }
+
+        // Previews a specific 1★..5★ evolution form of either Dragon or Phoenix on the 3D stage!
+        public void PreviewMascotStar(MascotKind kind, int star)
+        {
+            int clamped = Math.Max(1, Math.Min(5, star));
+            _previewSleeping = false;
+            DragonVisualLoadout activeGear = _state.GetActiveLoadout();
+            if (kind == MascotKind.Dragon && clamped != _state.GetDragonStar())
+            {
+                // Showcase the pure iconic 1★..5★ Dragon evolution form while keeping the user's Breath element!
+                DragonStage stg = DragonCatalog.Get(clamped);
+                _previewLoadout = new DragonVisualLoadout
+                {
+                    PaletteIdx = stg.Look.DefaultPaletteIndex,
+                    BreathCode = activeGear.BreathCode,
+                    ArmorCode = 0,
+                    RobeCode = 0,
+                    HatCode = 0,
+                    EyeCode = 0,
+                    WhiskerCode = 0,
+                    ClawCode = 0
+                };
+            }
+            else
+            {
+                _previewLoadout = activeGear;
+            }
+            SetMascot(kind, clamped);
+            if (kind == MascotKind.Dragon)
+                InitGracefulStagePose(Width * 0.44f + 36f * StageScale, Height * 0.54f, StageScale);
         }
 
         public string Caption
@@ -85,19 +122,34 @@ namespace DesktopDragon3D
 
         private RealmInfo StageLook
         {
-            get { return _mascot == MascotKind.Phoenix ? PhoenixCatalog.Get(_phoenixRenderer.Star).Look : _state.GetCurrentRealm(); }
+            get
+            {
+                return _mascot == MascotKind.Phoenix
+                    ? PhoenixCatalog.Get(_phoenixRenderer.Star).Look
+                    : DragonCatalog.Get(_dragonRenderer.DragonStar).Look;
+            }
         }
 
         private int StageJoints
         {
-            get { return _mascot == MascotKind.Phoenix ? PhoenixRenderer.BodyPoints : 32; }
+            get
+            {
+                return _mascot == MascotKind.Phoenix
+                    ? PhoenixRenderer.BodyPoints
+                    : DragonCatalog.Get(_dragonRenderer.DragonStar).SpineCount;
+            }
         }
 
         private float StageScale
         {
             get
             {
-                if (_mascot != MascotKind.Phoenix) return (Height < 230) ? 0.54f : 0.70f;
+                if (_mascot != MascotKind.Phoenix)
+                {
+                    float baseScale = (Height < 230) ? 0.56f : 0.74f;
+                    float starFrac = (_dragonRenderer.DragonStar - 1) / 4.0f; // 0.0 at 1★ -> 1.0 at 5★
+                    return baseScale * (0.58f + 0.46f * starFrac);
+                }
                 // Fit the whole bird, tail included, then keep small stars visibly smaller.
                 RectangleF box = _phoenixRenderer.GetFlightBox();
                 float fit = Math.Min(Width * 0.93f / box.Width, (Height - 30f) * 0.96f / box.Height);
@@ -135,15 +187,17 @@ namespace DesktopDragon3D
 
         private void InitGracefulStagePose(float hx, float hy, float scale)
         {
+            int joints = StageJoints;
+            float span = 0.55f + 0.45f * ((_dragonRenderer.DragonStar - 1) / 4.0f);
             PointF[] stageCurve = new PointF[]
             {
                 new PointF(hx, hy),
-                new PointF(hx - 48f * scale, hy + 18f * scale),
-                new PointF(hx - 108f * scale, hy - 14f * scale),
-                new PointF(hx - 168f * scale, hy + 16f * scale),
-                new PointF(hx - 222f * scale, hy - 8f * scale)
+                new PointF(hx - 48f * scale * span, hy + 18f * scale),
+                new PointF(hx - 108f * scale * span, hy - 14f * scale),
+                new PointF(hx - 168f * scale * span, hy + 16f * scale),
+                new PointF(hx - 222f * scale * span, hy - 8f * scale)
             };
-            _previewRenderer.SetSculptedPortraitPose(stageCurve, 32, -3f, 1.0f, scale, _previewLoadout.WhiskerCode);
+            _previewRenderer.SetSculptedPortraitPose(stageCurve, joints, -3f, 1.0f, scale, _previewLoadout.WhiskerCode);
         }
 
         public void TriggerPreviewBreath()
@@ -630,11 +684,12 @@ namespace DesktopDragon3D
         private string _lastTriedItemId = "";
         private MascotKind _knownMascot;
 
-        // "Linh Thú" tab: choose the mascot and look at the phoenix's five forms
+        // "Linh Thú" tab: choose the mascot and inspect 1★ -> 5★ forms for BOTH Dragon and Phoenix!
         private bool _mascotTab = true;
         private MascotKind _viewKind;
         private int _viewStar;
-        private int _knownStar;
+        private int _knownDragonStar;
+        private int _knownPhoenixStar;
         private Button _btnMascotTab;
         private VisualShopCardControl _cardDragon;
         private VisualShopCardControl _cardPhoenix;
@@ -705,7 +760,7 @@ namespace DesktopDragon3D
 
             BuildAllControls();
             _knownMascot = _state.ActiveMascot;
-            ShowMascot(_state.ActiveMascot, _state.GetPhoenixStar());
+            ShowMascot(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
             ApplyViewModeLayout(true);
             RefreshHeaderStats();
             PopulateCategoryCards();
@@ -721,11 +776,12 @@ namespace DesktopDragon3D
             _lastTriedItemId = "";
         }
 
-        // Breath fits every mascot. All other gear is drawn for the dragon, so the dragon models it.
+        // Breath fits every mascot. All other gear is drawn for the dragon, so the dragon models it at its current Star.
         private void PutOnStage(ShopItemDef item)
         {
             bool dragonOnly = item != null && item.Category != EquipCategory.Breath;
-            _fittingStage.SetMascot(dragonOnly ? MascotKind.Dragon : _state.ActiveMascot, _state.GetPhoenixStar());
+            MascotKind targetKind = dragonOnly ? MascotKind.Dragon : _state.ActiveMascot;
+            _fittingStage.SetMascot(targetKind, _state.GetMascotStar(targetKind));
         }
 
         private string GetStageLabel(ShopItemDef item)
@@ -746,14 +802,14 @@ namespace DesktopDragon3D
         private void ShowMascot(MascotKind kind, int star)
         {
             _viewKind = kind;
-            _viewStar = star;
-            _knownStar = _state.GetPhoenixStar();
-            _fittingStage.ResetToActualEquipped();
-            _fittingStage.SetMascot(kind, star);
+            _viewStar = Math.Max(1, Math.Min(5, star));
+            _knownDragonStar = _state.GetDragonStar();
+            _knownPhoenixStar = _state.GetPhoenixStar();
+            _fittingStage.PreviewMascotStar(kind, _viewStar);
             _fittingStage.Caption = kind == MascotKind.Phoenix
-                ? string.Format("Phượng Hoàng Lửa {0}★ {1}", star, PhoenixCatalog.Get(star).Look.Name)
-                : "Thần Long • " + _state.GetCurrentRealm().Name;
-            _growth.SetView(MascotKind.Phoenix, kind == MascotKind.Phoenix ? star : 0);   // the dragon's level is already in the header
+                ? string.Format("Phượng Hoàng Lửa {0}★ • {1}", _viewStar, PhoenixCatalog.Get(_viewStar).Look.Name)
+                : string.Format("Thần Long {0}★ • {1}", _viewStar, DragonCatalog.Get(_viewStar).Look.Name);
+            _growth.SetView(kind, _viewStar);
             RefreshMascotTab();
         }
 
@@ -762,7 +818,7 @@ namespace DesktopDragon3D
             bool changed = _state.ActiveMascot != kind;
             _state.ActiveMascot = kind;
             _knownMascot = kind;
-            ShowMascot(kind, _state.GetPhoenixStar());
+            ShowMascot(kind, _state.GetMascotStar(kind));
             if (!changed) return;
             _state.Save();
             if (MascotChanged != null) MascotChanged();
@@ -770,25 +826,30 @@ namespace DesktopDragon3D
 
         private void RefreshMascotTab()
         {
-            int star = _state.GetPhoenixStar();
-            if (star != _knownStar)
+            int dStar = _state.GetDragonStar();
+            int pStar = _state.GetPhoenixStar();
+            if (dStar != _knownDragonStar || pStar != _knownPhoenixStar)
             {
-                // Evolved while the shop is open: follow it unless another star is being looked at.
-                bool following = _viewKind == MascotKind.Phoenix && _viewStar == _knownStar;
-                _knownStar = star;
-                if (following) { ShowMascot(MascotKind.Phoenix, star); return; }
+                bool followingDragon = _viewKind == MascotKind.Dragon && _viewStar == _knownDragonStar && dStar != _knownDragonStar;
+                bool followingPhoenix = _viewKind == MascotKind.Phoenix && _viewStar == _knownPhoenixStar && pStar != _knownPhoenixStar;
+                _knownDragonStar = dStar;
+                _knownPhoenixStar = pStar;
+                if (followingDragon) { ShowMascot(MascotKind.Dragon, dStar); return; }
+                if (followingPhoenix) { ShowMascot(MascotKind.Phoenix, pStar); return; }
             }
 
-            RealmInfo realm = _state.GetCurrentRealm();
+            RealmInfo dLook = DragonCatalog.Get(dStar).Look;
+            RealmInfo pLook = PhoenixCatalog.Get(pStar).Look;
             bool phoenixOut = _state.ActiveMascot == MascotKind.Phoenix;
-            _cardDragon.Item.Name = string.Format("Thần Long • Cấp {0}", _state.GetCurrentLevel());
-            _cardDragon.Item.AccentColor = realm.PrimaryColor;
-            _cardDragon.Thumb = _assets.Palettes[_state.GetActiveLoadout().PaletteIdx].HeadAwake;
-            _cardDragon.UpdateCardState(true, !phoenixOut, phoenixOut && _viewKind == MascotKind.Dragon, true);
-            _cardPhoenix.Item.Name = string.Format("Phượng Hoàng Lửa • {0}★", star);
-            _cardPhoenix.Item.AccentColor = PhoenixCatalog.Get(star).Look.PrimaryColor;
-            _cardPhoenix.Thumb = _assets.GetPhoenixPortrait(star);
-            _cardPhoenix.UpdateCardState(true, phoenixOut, !phoenixOut && _viewKind == MascotKind.Phoenix, true);
+            _cardDragon.Item.Name = string.Format("Thần Long • {0}★ (Lv.{1})", dStar, _state.GetCurrentLevel());
+            _cardDragon.Item.AccentColor = dLook.PrimaryColor;
+            _cardDragon.Thumb = _assets.GetDragonPortrait(dStar);
+            _cardDragon.UpdateCardState(true, !phoenixOut, _viewKind == MascotKind.Dragon, true);
+
+            _cardPhoenix.Item.Name = string.Format("Phượng Hoàng Lửa • {0}★", pStar);
+            _cardPhoenix.Item.AccentColor = pLook.PrimaryColor;
+            _cardPhoenix.Thumb = _assets.GetPhoenixPortrait(pStar);
+            _cardPhoenix.UpdateCardState(true, phoenixOut, _viewKind == MascotKind.Phoenix, true);
             _growth.Invalidate();
         }
 
@@ -798,7 +859,7 @@ namespace DesktopDragon3D
             VisualShopCardControl card = new VisualShopCardControl(info, null);
             card.EquipText = "Xuất Chiến";
             card.EquippedText = "✓ Đang Dùng";
-            card.TryClicked += delegate { ShowMascot(kind, _state.GetPhoenixStar()); };
+            card.TryClicked += delegate { ShowMascot(kind, _state.GetMascotStar(kind)); };
             card.ActionClicked += delegate { DeployMascot(kind); };
             return card;
         }
@@ -929,7 +990,7 @@ namespace DesktopDragon3D
                 _mascotTab = true;
                 UpdateTabVisuals();
                 PopulateCategoryCards();
-                ShowMascot(_state.ActiveMascot, _state.GetPhoenixStar());
+                ShowMascot(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
             };
             Array cats = Enum.GetValues(typeof(EquipCategory));
             foreach (EquipCategory cat in cats)
@@ -953,11 +1014,11 @@ namespace DesktopDragon3D
             }
             Controls.Add(_tabsPanel);
 
-            _cardDragon = MakeMascotCard(MascotKind.Dragon, "Rồng thần lớn dần theo cấp tu luyện. Mặc được mọi trang bị cửa hàng.");
+            _cardDragon = MakeMascotCard(MascotKind.Dragon, "Tiến hóa 1★ → 5★, Long Lân PvP & mặc 8 món Bảo Các. Xuất chiến +1 EXP.");
             _cardPhoenix = MakeMascotCard(MascotKind.Phoenix, "Thần điểu tiến hóa 1★ → 5★, có Niết Bàn PvP. Xuất chiến gõ/click +1 EXP.");
             _growth = new MascotGrowthControl(_state, _assets);
             _growth.Margin = new Padding(5);
-            _growth.StarClicked += delegate(int star) { ShowMascot(MascotKind.Phoenix, star); };
+            _growth.StarClicked += delegate(int star) { ShowMascot(_viewKind, star); };
 
             // 4. Scrollable Visual Item Cards Flow
             _cardsFlow = new FlowLayoutPanel();
@@ -989,7 +1050,7 @@ namespace DesktopDragon3D
             {
                 CopyEquippedToPreview();
                 _fittingStage.ResetToActualEquipped();
-                if (_mascotTab) ShowMascot(_state.ActiveMascot, _state.GetPhoenixStar());
+                if (_mascotTab) ShowMascot(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
                 else PutOnStage(null);
                 RefreshCardStates();
             };
@@ -1284,7 +1345,7 @@ namespace DesktopDragon3D
             if (_knownMascot != _state.ActiveMascot)
             {
                 _knownMascot = _state.ActiveMascot;
-                if (_mascotTab) ShowMascot(_state.ActiveMascot, _state.GetPhoenixStar());
+                if (_mascotTab) ShowMascot(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
                 else PutOnStage(null);
             }
         }
@@ -1305,21 +1366,24 @@ namespace DesktopDragon3D
         {
             if (IsDisposed) return;
             int lv = _state.GetCurrentLevel();
+            int dStar = _state.GetDragonStar();
             RealmInfo realm = _state.GetCurrentRealm();
             long nextReq = DragonStateData.GetRequiredExpForLevel(lv + 1);
 
-            _lblLevelRealm.Text = string.Format("★ Cấp {0} — {1}", lv, realm.Name);
             _lblLevelRealm.ForeColor = realm.PrimaryColor;
 
             if (_state.ShopCompactMode)
             {
-                _lblUnifiedTotal.Text = string.Format("Tổng tích lũy: {0:N0} / {1:N0} lượt", _state.TotalExp, nextReq);
+                _lblLevelRealm.Text = string.Format("★ Long {0}★ — {1}", dStar, realm.Name);
+                _lblUnifiedTotal.Text = string.Format("Cấp {0} • Tổng tích lũy: {1:N0} / {2:N0} lượt", lv, _state.TotalExp, nextReq);
                 _lblPoints.Text = string.Format("{0:N0} Điểm", _state.AvailablePoints);
             }
             else
             {
+                _lblLevelRealm.Text = string.Format("★ Long {0}★ ({1}) • Lv.{2}", dStar, realm.Name, lv);
                 _lblUnifiedTotal.Text = string.Format("Tổng tích lũy: {0:N0} lượt (Hôm nay: {1:N0})  •  Cần {2:N0} lượt lên Lv.{3}",
                     _state.TotalExp, _state.TodayTotal, Math.Max(0L, nextReq - _state.TotalExp), lv + 1);
+                _lblUnifiedTotal.Location = new Point(Math.Max(316, _lblLevelRealm.Right + 18), 9);
                 _lblPoints.Text = string.Format("{0:N0} Điểm Đổi Quà", _state.AvailablePoints);
             }
 

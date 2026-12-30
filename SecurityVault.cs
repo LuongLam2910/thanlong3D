@@ -322,6 +322,8 @@ namespace DesktopDragon3D
             {
                 st.SpentPoints = st.TotalExp;
             }
+            if (st.PhoenixExp < 0) st.PhoenixExp = 0;
+            if (st.PhoenixExp > st.TotalExp) st.PhoenixExp = st.TotalExp;
 
             long requiredCost = 0;
             List<ShopItemDef> paidOwned = new List<ShopItemDef>();
