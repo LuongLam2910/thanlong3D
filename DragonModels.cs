@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -87,6 +87,42 @@ namespace DesktopDragon3D
             public IntPtr wParam;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct BITMAPINFOHEADER
+        {
+            public uint biSize;
+            public int biWidth;
+            public int biHeight;
+            public ushort biPlanes;
+            public ushort biBitCount;
+            public uint biCompression;
+            public uint biSizeImage;
+            public int biXPelsPerMeter;
+            public int biYPelsPerMeter;
+            public uint biClrUsed;
+            public uint biClrImportant;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct BITMAPINFO
+        {
+            public BITMAPINFOHEADER bmiHeader;
+            public uint bmiColors;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MSG
+        {
+            public IntPtr hwnd;
+            public uint message;
+            public IntPtr wParam;
+            public IntPtr lParam;
+            public uint time;
+            public POINT pt;
+        }
+
+        public const int VREFRESH = 116;
+
         [DllImport("user32.dll")]
         public static extern bool SetProcessDPIAware();
 
@@ -128,6 +164,48 @@ namespace DesktopDragon3D
         [DllImport("gdi32.dll", ExactSpelling = true, SetLastError = true)]
         public static extern bool DeleteObject(IntPtr hObject);
 
+        [DllImport("gdi32.dll", ExactSpelling = true, SetLastError = true)]
+        public static extern IntPtr CreateDIBSection(
+            IntPtr hdc,
+            [In] ref BITMAPINFO pbmi,
+            uint iUsage,
+            out IntPtr ppvBits,
+            IntPtr hSection,
+            uint dwOffset);
+
+        [DllImport("gdi32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        public static extern IntPtr CreateIC(
+            string lpszDriver,
+            string lpszDevice,
+            string lpszOutput,
+            IntPtr lpdvmInit);
+
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        public static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
+
+        [DllImport("user32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)]
+        public static extern bool EnumDisplaySettingsA(
+            string lpszDeviceName,
+            int iModeNum,
+            [In, Out] byte[] lpDevMode);
+
+        [DllImport("kernel32.dll", EntryPoint = "RtlZeroMemory", ExactSpelling = true)]
+        public static extern void ZeroMemory(IntPtr dest, IntPtr size);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        public static extern bool PeekMessage(
+            out MSG lpMsg,
+            IntPtr hWnd,
+            uint wMsgFilterMin,
+            uint wMsgFilterMax,
+            uint wRemoveMsg);
+
+        [DllImport("winmm.dll", ExactSpelling = true)]
+        public static extern uint timeBeginPeriod(uint uPeriod);
+
+        [DllImport("winmm.dll", ExactSpelling = true)]
+        public static extern uint timeEndPeriod(uint uPeriod);
+
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetWindowPos(
             IntPtr hWnd,
@@ -147,6 +225,206 @@ namespace DesktopDragon3D
             int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
             int next = clickThrough ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT);
             if (next != ex) SetWindowLong(hwnd, GWL_EXSTYLE, next);
+        }
+    }
+
+    // =========================================================================
+    // MULTI-MONITOR TOPOLOGY & 144Hz–360Hz HARDWARE REFRESH RATE MANAGER
+    // Supports 1..16 monitors, negative coordinates, mixed resolutions & live hotplug!
+    // =========================================================================
+    internal static class DisplayMonitorHelper
+    {
+        private struct MonitorEntry
+        {
+            public Rectangle Bounds;
+            public Rectangle WorkingArea;
+            public int RefreshHz;
+        }
+
+        private static MonitorEntry[] _monitors = new MonitorEntry[0];
+        private static Rectangle _virtualBounds = Rectangle.Empty;
+        private static int _maxRefreshHz = 144;
+        private static DateTime _lastProbeUtc = DateTime.MinValue;
+
+        static DisplayMonitorHelper()
+        {
+            try
+            {
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged += delegate { InvalidateCache(); };
+            }
+            catch { }
+            RefreshTopologyIfNeeded(true);
+        }
+
+        public static void InvalidateCache()
+        {
+            _lastProbeUtc = DateTime.MinValue;
+        }
+
+        public static void RefreshTopologyIfNeeded(bool force = false)
+        {
+            DateTime now = DateTime.UtcNow;
+            // Probing is slow-ish (driver calls), so it only runs at start and when Windows reports a display change.
+            if (!force && _monitors.Length > 0 && _lastProbeUtc != DateTime.MinValue)
+                return;
+
+            _lastProbeUtc = now;
+            Screen[] scrs = Screen.AllScreens;
+            if (scrs == null || scrs.Length == 0) scrs = new Screen[] { Screen.PrimaryScreen };
+
+            MonitorEntry[] list = new MonitorEntry[scrs.Length];
+            Rectangle virt = scrs[0].Bounds;
+            int maxHz = 60;
+
+            for (int i = 0; i < scrs.Length; i++)
+            {
+                Screen s = scrs[i];
+                int hz = QueryDeviceRefreshHz(s.DeviceName);
+                list[i] = new MonitorEntry
+                {
+                    Bounds = s.Bounds,
+                    WorkingArea = s.WorkingArea,
+                    RefreshHz = hz
+                };
+                virt = Rectangle.Union(virt, s.Bounds);
+                if (hz > maxHz) maxHz = hz;
+            }
+
+            _monitors = list;
+            _virtualBounds = virt;
+            _maxRefreshHz = maxHz;
+        }
+
+        private static int QueryDeviceRefreshHz(string deviceName)
+        {
+            // 1. Primary WDDM multi-monitor query via EnumDisplaySettingsA (ENUM_CURRENT_SETTINGS = -1)
+            // Reads exact per-monitor Hz even on mixed 60Hz + 144Hz/240Hz dual-monitor setups!
+            try
+            {
+                byte[] dm = new byte[220];
+                dm[36] = 156; // DEVMODEA.dmSize = 156 (little-endian ushort at offset 36)
+                dm[37] = 0;
+                if (NativeMethods.EnumDisplaySettingsA(deviceName, -1, dm))
+                {
+                    int freq = BitConverter.ToInt32(dm, 120); // dmDisplayFrequency at offset 120
+                    if (freq >= 30 && freq <= 500) return freq;
+                }
+            }
+            catch { }
+
+            // 2. Fallback GDI VREFRESH query
+            try
+            {
+                IntPtr hic = NativeMethods.CreateIC("DISPLAY", deviceName, null, IntPtr.Zero);
+                if (hic == IntPtr.Zero && !string.IsNullOrEmpty(deviceName))
+                    hic = NativeMethods.CreateIC(null, deviceName, null, IntPtr.Zero);
+                if (hic != IntPtr.Zero)
+                {
+                    try
+                    {
+                        int hz = NativeMethods.GetDeviceCaps(hic, NativeMethods.VREFRESH);
+                        if (hz >= 30 && hz <= 500) return hz;
+                    }
+                    finally
+                    {
+                        NativeMethods.DeleteDC(hic);
+                    }
+                }
+            }
+            catch { }
+            return 60;
+        }
+
+        public static int MonitorCount
+        {
+            get { RefreshTopologyIfNeeded(); return Math.Max(1, _monitors.Length); }
+        }
+
+        public static int MaxRefreshHz
+        {
+            get { RefreshTopologyIfNeeded(); return _maxRefreshHz; }
+        }
+
+        public static Rectangle VirtualDesktopBounds
+        {
+            get
+            {
+                RefreshTopologyIfNeeded();
+                return _virtualBounds.IsEmpty ? SystemInformation.VirtualScreen : _virtualBounds;
+            }
+        }
+
+        public static Rectangle GetMonitorBoundsAt(Point pt)
+        {
+            RefreshTopologyIfNeeded();
+            for (int i = 0; i < _monitors.Length; i++)
+            {
+                if (_monitors[i].Bounds.Contains(pt)) return _monitors[i].Bounds;
+            }
+            return Screen.FromPoint(pt).Bounds;
+        }
+
+        public static Rectangle GetMonitorWorkingAreaAt(Point pt)
+        {
+            RefreshTopologyIfNeeded();
+            for (int i = 0; i < _monitors.Length; i++)
+            {
+                if (_monitors[i].Bounds.Contains(pt)) return _monitors[i].WorkingArea;
+            }
+            return Screen.FromPoint(pt).WorkingArea;
+        }
+
+        public static Rectangle GetActiveUserWorkingArea()
+        {
+            NativeMethods.POINT pt;
+            if (NativeMethods.GetCursorPos(out pt))
+                return GetMonitorWorkingAreaAt(new Point(pt.X, pt.Y));
+            return Screen.PrimaryScreen.WorkingArea;
+        }
+
+        public static int GetMonitorRefreshHzAt(Point pt)
+        {
+            RefreshTopologyIfNeeded();
+            for (int i = 0; i < _monitors.Length; i++)
+            {
+                if (_monitors[i].Bounds.Contains(pt)) return _monitors[i].RefreshHz;
+            }
+            return _maxRefreshHz;
+        }
+
+        public static bool IsVisibleOnAnyMonitor(Rectangle rect, int minOverlapPx = 28)
+        {
+            RefreshTopologyIfNeeded();
+            for (int i = 0; i < _monitors.Length; i++)
+            {
+                Rectangle inter = Rectangle.Intersect(_monitors[i].Bounds, rect);
+                if (inter.Width >= minOverlapPx && inter.Height >= minOverlapPx)
+                    return true;
+            }
+            return false;
+        }
+
+        // TargetFpsMode: 0 = one frame per refresh of the monitor (60/120/144/165/240Hz...), otherwise power saving at 60 FPS.
+        public static int ResolveFpsCap(int targetFpsMode)
+        {
+            return targetFpsMode == 0 ? 0 : 60;
+        }
+
+        // The screen PvP coordinates are mapped onto: the monitor holding the cloud nest (set every frame).
+        private static Rectangle _battleBounds = Rectangle.Empty;
+        public static Rectangle BattleBounds
+        {
+            get { return _battleBounds.IsEmpty ? Screen.PrimaryScreen.Bounds : _battleBounds; }
+            set { _battleBounds = value; }
+        }
+
+        public static Rectangle BattleWorkingArea
+        {
+            get
+            {
+                Rectangle b = BattleBounds;
+                return GetMonitorWorkingAreaAt(new Point(b.Left + b.Width / 2, b.Top + b.Height / 2));
+            }
         }
     }
 
@@ -727,6 +1005,9 @@ namespace DesktopDragon3D
         public float UserDragonScale = 1.0f;
         public float NestScale = 1.0f;
         public byte DragonOpacity = 255;
+        public int TargetFpsMode = 0;           // 0 = every monitor refresh (max smoothness), 1+ = power saving 60 FPS
+        public int LiveMeasuredFps = 0;         // runtime only: frames shown per second
+        public int LiveMonitorHz = 60;          // runtime only: refresh rate of the monitor the mascot is on
 
         public int NestX = int.MinValue;
         public int NestY = int.MinValue;

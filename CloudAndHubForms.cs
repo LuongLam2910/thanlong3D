@@ -267,7 +267,7 @@ namespace DesktopDragon3D
 
         public void PositionNestAtCornerIfUnset()
         {
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
             if (_state.NestX == int.MinValue || _state.NestY == int.MinValue)
             {
                 _state.NestX = wa.Right - _winW - 58;
@@ -292,7 +292,7 @@ namespace DesktopDragon3D
 
         public void ResetToDefaultCorner()
         {
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
             _state.NestX = wa.Right - _winW - 58;
             _state.NestY = wa.Bottom - _winH - 8;
             _state.NestHidden = false;
@@ -730,7 +730,7 @@ namespace DesktopDragon3D
 
         public void PositionOrbIfUnset()
         {
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
             if (_state.OrbX == int.MinValue || _state.OrbY == int.MinValue)
             {
                 _state.OrbX = wa.Right - OrbSize - 6;
@@ -755,7 +755,7 @@ namespace DesktopDragon3D
 
         public void ResetToCorner()
         {
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
             _state.OrbX = wa.Right - OrbSize - 6;
             _state.OrbY = wa.Bottom - 210;
             Location = new Point(_state.OrbX, _state.OrbY);
@@ -914,6 +914,7 @@ namespace DesktopDragon3D
         private Button _btnShopFull;
         private Button _btnStartup;
         private Button _btnUpdate;
+        private Button _btnFps;
 
         private bool _syncing = false;
 
@@ -932,7 +933,7 @@ namespace DesktopDragon3D
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
-            Size = new Size(304, 572);
+            Size = new Size(304, 610);
             BackColor = Color.FromArgb(20, 16, 28);
             ForeColor = Color.FromArgb(242, 238, 248);
             Font = new Font("Segoe UI", 8.8f, FontStyle.Regular);
@@ -1123,7 +1124,18 @@ namespace DesktopDragon3D
             Controls.Add(_btnShopFull);
 
             // Bottom Utility Row
-            _btnStartup = MakeMenuBtn("", new Point(14, 446), new Size(276, 30), Color.FromArgb(34, 30, 48));
+            _btnFps = MakeMenuBtn("", new Point(14, 444), new Size(276, 32), Color.FromArgb(24, 70, 96));
+            _btnFps.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
+            _btnFps.Click += delegate
+            {
+                _state.TargetFpsMode = _state.TargetFpsMode == 0 ? 1 : 0;
+                _state.Save();
+                RefreshMenuState();
+                if (SettingsChanged != null) SettingsChanged();
+            };
+            Controls.Add(_btnFps);
+
+            _btnStartup = MakeMenuBtn("", new Point(14, 484), new Size(276, 30), Color.FromArgb(34, 30, 48));
             _btnStartup.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             _btnStartup.Click += delegate
             {
@@ -1132,12 +1144,12 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnStartup);
 
-            _btnUpdate = MakeMenuBtn("", new Point(14, 482), new Size(276, 30), Color.FromArgb(34, 30, 48));
+            _btnUpdate = MakeMenuBtn("", new Point(14, 520), new Size(276, 30), Color.FromArgb(34, 30, 48));
             _btnUpdate.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             _btnUpdate.Click += delegate { if (UpdateRequested != null) UpdateRequested(); };
             Controls.Add(_btnUpdate);
 
-            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 520), new Size(156, 32), Color.FromArgb(40, 36, 56));
+            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 558), new Size(156, 32), Color.FromArgb(40, 36, 56));
             btnReset.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             btnReset.Click += delegate
             {
@@ -1145,7 +1157,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(btnReset);
 
-            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 520), new Size(114, 32), Color.FromArgb(92, 28, 36));
+            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 558), new Size(114, 32), Color.FromArgb(92, 28, 36));
             btnExit.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
             btnExit.Click += delegate
             {
@@ -1239,6 +1251,14 @@ namespace DesktopDragon3D
             _btnStartup.Text = IsStartupEnabled()
                 ? "✓ Mở cùng Windows: Đang Bật"
                 : "Mở cùng Windows: Đang Tắt";
+
+            int hz = Math.Max(30, _state.LiveMonitorHz);
+            int fps = _state.LiveMeasuredFps > 0 ? Math.Min(_state.LiveMeasuredFps, hz) : hz;
+            int screens = DisplayMonitorHelper.MonitorCount;
+            _btnFps.Text = _state.TargetFpsMode == 0
+                ? string.Format("✓ Siêu Mượt: {0} FPS • Màn {1}Hz • {2} màn hình", fps, hz, screens)
+                : string.Format("Tiết Kiệm Pin: {0} FPS (Click để Siêu Mượt {1}Hz)", fps, hz);
+            _btnFps.BackColor = _state.TargetFpsMode == 0 ? Color.FromArgb(22, 86, 118) : Color.FromArgb(52, 46, 64);
 
             _syncing = false;
             Invalidate();

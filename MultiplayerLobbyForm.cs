@@ -690,7 +690,7 @@ namespace DesktopDragon3D
         private void ApplyLayout(bool reposition)
         {
             SuspendLayout();
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
 
             if (_compactMode)
             {

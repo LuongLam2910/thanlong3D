@@ -360,7 +360,7 @@ namespace DesktopDragon3D
             _growth.StarClicked += delegate(int star) { SetView(_viewKind, star); };
             Controls.Add(_growth);
 
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
             Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
             SetView(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
         }

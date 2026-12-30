@@ -450,12 +450,20 @@ namespace DesktopDragon3D
         private double _workMs;
         private double _refreshMs = 1000.0 / 60.0;
         private bool _inFrame;
+        private volatile int _maxFps;       // 0 = every refresh of the monitor (60/75/120/144/165/240/360Hz)
+        private int _framesCounted;
+        private long _fpsWindowStart;
+        private int _measuredFps;
+        private readonly bool _fineTimer;
 
         public FrameClock(Action<float> onFrame)
         {
             _onFrame = onFrame;
             _device = Screen.PrimaryScreen.DeviceName;
             _lastFrameAt = Stopwatch.GetTimestamp();
+            _fpsWindowStart = _lastFrameAt;
+            // 1 ms system timer: the fallback sleeps and the UI thread wake-ups stay on time instead of 15.6 ms steps.
+            try { _fineTimer = timeBeginPeriod(1) == 0; } catch { _fineTimer = false; }
             CreateHandle(new CreateParams());
 
             _thread = new Thread(WaitForRefreshes);
@@ -477,12 +485,22 @@ namespace DesktopDragon3D
 
         public double RefreshRate { get { return 1000.0 / Volatile.Read(ref _refreshMs); } }
 
+        // Frames actually shown during the last half second.
+        public int MeasuredFps { get { return _measuredFps; } }
+
         // The monitor whose refreshes set the pace. calm: hardly anything moves, so fewer frames do.
         public void Follow(Point where, bool calm)
+        {
+            Follow(where, calm, 0);
+        }
+
+        // maxFps: 0 = one frame per refresh of the monitor the mascot is on, otherwise an upper limit (power saving).
+        public void Follow(Point where, bool calm, int maxFps)
         {
             string device = Screen.FromPoint(where).DeviceName;
             if (device != _device) _device = device;
             _calm = calm;
+            _maxFps = Math.Max(0, maxFps);
         }
 
         protected override void WndProc(ref Message m)
@@ -508,7 +526,16 @@ namespace DesktopDragon3D
                 _lastFrameAt = at;
                 long begin = Stopwatch.GetTimestamp();
                 _onFrame(Math.Min(0.1f, dt));
-                double spent = Milliseconds(Stopwatch.GetTimestamp() - begin);
+                long end = Stopwatch.GetTimestamp();
+                double spent = Milliseconds(end - begin);
+                _framesCounted++;
+                double window = Milliseconds(end - _fpsWindowStart);
+                if (window >= 500.0)
+                {
+                    _measuredFps = (int)Math.Round(_framesCounted * 1000.0 / window);
+                    _framesCounted = 0;
+                    _fpsWindowStart = end;
+                }
                 _workMs += (Math.Min(spent, 200.0) - _workMs) * 0.08;
                 ChoosePace();
             }
@@ -523,6 +550,8 @@ namespace DesktopDragon3D
             if (_workMs > refresh * now * 0.90) next = now + 1;
             else if (now > 1 && _workMs < refresh * (now - 1) * 0.80) next = now - 1;
             if (_calm) next = Math.Max(next, (int)Math.Round(1000.0 / refresh / CalmFramesPerSecond));
+            int cap = _maxFps;
+            if (cap > 0) next = Math.Max(next, (int)Math.Round(1000.0 / refresh / cap));
             _every = Math.Max(1, Math.Min(12, next));
         }
 
@@ -583,7 +612,9 @@ namespace DesktopDragon3D
         {
             adapter = 0;
             source = 0;
-            IntPtr dc = CreateDC(device, null, null, IntPtr.Zero);
+            // "DISPLAY" + device name opens the exact monitor (\\.\DISPLAY2 ...) so each screen waits for its own refresh.
+            IntPtr dc = CreateDC("DISPLAY", device, null, IntPtr.Zero);
+            if (dc == IntPtr.Zero) dc = CreateDC(device, null, null, IntPtr.Zero);
             if (dc == IntPtr.Zero) return;
             try
             {
@@ -619,6 +650,7 @@ namespace DesktopDragon3D
             _watchdog.Dispose();
             _thread.Join(300);
             DestroyHandle();
+            if (_fineTimer) { try { timeEndPeriod(1); } catch { } }
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -653,6 +685,12 @@ namespace DesktopDragon3D
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmFlush();
+
+        [DllImport("winmm.dll")]
+        private static extern uint timeBeginPeriod(uint period);
+
+        [DllImport("winmm.dll")]
+        private static extern uint timeEndPeriod(uint period);
 
         [DllImport("user32.dll")]
         private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);

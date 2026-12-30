@@ -2324,7 +2324,7 @@ namespace DesktopDragon3D
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
 
-            Rectangle scr = Screen.PrimaryScreen.Bounds;
+            Rectangle scr = DisplayMonitorHelper.BattleBounds;
             float sx = scr.Left + (initialPeer != null ? initialPeer.SmoothNormX : 0.5f) * scr.Width;
             float sy = scr.Top + (initialPeer != null ? initialPeer.SmoothNormY : 0.5f) * scr.Height;
             SelectRenderer(initialPeer != null ? initialPeer.PhoenixStar : 0, initialPeer != null ? initialPeer.DragonStar : 1, sx, sy);
@@ -2348,6 +2348,12 @@ namespace DesktopDragon3D
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
+
+        // Frame-rate independent smoothing factor: the same glide at 60, 144 or 240 FPS.
+        private static float Ease(float rate, float dt)
+        {
+            return 1f - (float)Math.Exp(-rate * dt);
+        }
 
         protected override CreateParams CreateParams
         {
@@ -2379,7 +2385,7 @@ namespace DesktopDragon3D
         {
             if (peer == null) return;
             float scale = Math.Max(0.30f, Math.Min(2.0f, peer.DragonScale));
-            Rectangle scr = Screen.PrimaryScreen.Bounds;
+            Rectangle scr = DisplayMonitorHelper.BattleBounds;
             float hx = scr.Left + peer.SmoothNormX * scr.Width;
             float hy = scr.Top + peer.SmoothNormY * scr.Height;
             float vx = peer.VelNormX * scr.Width;
@@ -2394,8 +2400,8 @@ namespace DesktopDragon3D
 
             _renderer.FacingSign = (peer.FacingSign >= 0f) ? 1f : -1f;
             float targetSleep = peer.IsSleeping ? 1f : 0f;
-            _renderer.PerchBlend += (targetSleep - _renderer.PerchBlend) * Math.Min(1f, dt * 4f);
-            _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Math.Min(1f, dt * 4f);
+            _renderer.PerchBlend += (targetSleep - _renderer.PerchBlend) * Ease(4f, dt);
+            _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Ease(4f, dt);
 
             _renderer.StepKinematics(dt, hx, hy, peer.HeadAngDeg, scale, jointCount, speed, peer.VisualLoadout.WhiskerCode, new PointF(hx, hy), realm);
 
@@ -2587,6 +2593,12 @@ namespace DesktopDragon3D
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
+
+        // Frame-rate independent smoothing factor: the same glide at 60, 144 or 240 FPS.
+        private static float Ease(float rate, float dt)
+        {
+            return 1f - (float)Math.Exp(-rate * dt);
+        }
 
         protected override CreateParams CreateParams
         {
@@ -2811,7 +2823,10 @@ namespace DesktopDragon3D
 
             if (_manualFlameDragging) _mouseIdleSeconds = 0.0;
 
-            Rectangle priScr = Screen.PrimaryScreen.Bounds;
+            // PvP coordinates live on the monitor holding the cloud nest, so battles work on any screen of a multi-monitor desk.
+            PointF nestPt = _nestForm.GetPerchScreenPoint();
+            DisplayMonitorHelper.BattleBounds = DisplayMonitorHelper.GetMonitorBoundsAt(new Point((int)nestPt.X, (int)nestPt.Y));
+            Rectangle priScr = DisplayMonitorHelper.BattleBounds;
             RemoteDragonPeer autoPkTarget = null;
             bool autoPkActive = (!_manualFlameDragging && _room != null && _room.InRoom && _room.PvpEnabled
                 && _room.AutoPkEnabled && _room.LocalRespawnTimer <= 0f && _room.LocalHp > 0);
@@ -2881,7 +2896,7 @@ namespace DesktopDragon3D
                 targetY = ey + 28f * vfxSc + (float)Math.Cos(_animTime * 3.8) * 38f * vfxSc;
 
                 // Clamp inside working area
-                Rectangle wb = Screen.PrimaryScreen.WorkingArea;
+                Rectangle wb = DisplayMonitorHelper.BattleWorkingArea;
                 targetX = Math.Max(wb.Left + 65f, Math.Min(wb.Right - 65f, targetX));
                 targetY = Math.Max(wb.Top + 75f, Math.Min(wb.Bottom - 65f, targetY));
 
@@ -2964,39 +2979,47 @@ namespace DesktopDragon3D
             }
 
             float targetPerch = (_isPerchedOnNest && !_state.NestHidden) ? 1.0f : 0.0f;
-            _renderer.PerchBlend += (targetPerch - _renderer.PerchBlend) * Math.Min(1.0f, dt * 3.6f);
+            _renderer.PerchBlend += (targetPerch - _renderer.PerchBlend) * Ease(3.6f, dt);
 
             float targetSleep = (_isPerchedOnNest && !_state.NestHidden && _renderer.PerchBlend > 0.65f) ? 1.0f : 0.0f;
-            _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Math.Min(1.0f, dt * (targetSleep > 0.5f ? 1.8f : 7.5f));
+            _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Ease(targetSleep > 0.5f ? 1.8f : 7.5f, dt);
 
             float slowMult = (_room != null && _room.LocalSlowTimer > 0.01f) ? 0.72f : 1.0f;
             float speedMult = _state.SpeedMultiplier * slowMult;
             float stiffness = (isIdleOrRest && !_isPerchedOnNest) ? (19f * speedMult) : (26f * speedMult);
             float damping = 8.8f * (float)Math.Sqrt(speedMult);
-
-            _velX += ((targetX - _headX) * stiffness - _velX * damping) * dt;
-            _velY += ((targetY - _headY) * stiffness - _velY * damping) * dt;
-
-            float speed = (float)Math.Sqrt(_velX * _velX + _velY * _velY);
-            if (speed > 45f && _renderer.PerchBlend < 0.35f)
-            {
-                float nx = -_velY / speed;
-                float ny = _velX / speed;
-                float slither = (float)Math.Sin(_animTime * _renderer.SlitherRate) * Math.Min(250f, speed * 0.52f) * _renderer.SlitherGain;
-                _velX += nx * slither * dt * 3.0f;
-                _velY += ny * slither * dt * 3.0f;
-            }
-
             float maxSpd = _manualFlameDragging ? (1150f * speedMult) : (2600f * speedMult);
-            if (speed > maxSpd)
-            {
-                _velX *= maxSpd / speed;
-                _velY *= maxSpd / speed;
-                speed = maxSpd;
-            }
 
-            _headX += _velX * dt;
-            _headY += _velY * dt;
+            // Fixed 240 Hz sub-steps: the flight path is identical at 60, 144 or 240 FPS and never wobbles on uneven frames.
+            int subSteps = Math.Max(1, Math.Min(24, (int)Math.Ceiling(dt * 240f)));
+            float h = dt / subSteps;
+            float speed = 0f;
+            for (int s = 0; s < subSteps; s++)
+            {
+                _velX += ((targetX - _headX) * stiffness - _velX * damping) * h;
+                _velY += ((targetY - _headY) * stiffness - _velY * damping) * h;
+
+                speed = (float)Math.Sqrt(_velX * _velX + _velY * _velY);
+                if (speed > 45f && _renderer.PerchBlend < 0.35f)
+                {
+                    float nx = -_velY / speed;
+                    float ny = _velX / speed;
+                    float slither = (float)Math.Sin((_animTime - dt + h * (s + 1)) * _renderer.SlitherRate) * Math.Min(250f, speed * 0.52f) * _renderer.SlitherGain;
+                    _velX += nx * slither * h * 3.0f;
+                    _velY += ny * slither * h * 3.0f;
+                }
+
+                if (speed > maxSpd)
+                {
+                    _velX *= maxSpd / speed;
+                    _velY *= maxSpd / speed;
+                    speed = maxSpd;
+                }
+
+                _headX += _velX * h;
+                _headY += _velY * h;
+            }
+            speed = (float)Math.Sqrt(_velX * _velX + _velY * _velY);
 
             float neutralAngle = (_renderer.FacingSign >= 0f) ? 0f : 180f;
             if (activeBreathTarget.HasValue)
@@ -3008,13 +3031,13 @@ namespace DesktopDragon3D
                 if (localPitchDeg < -62f) localPitchDeg = -62f;
                 if (localPitchDeg > 5f) localPitchDeg = 5f;
                 float heroAimAng = (_renderer.FacingSign >= 0f) ? localPitchDeg : (180f - localPitchDeg);
-                _headAng = LerpAngleDeg(_headAng, heroAimAng, Math.Min(1f, dt * 18f));
+                _headAng = LerpAngleDeg(_headAng, heroAimAng, Ease(18f, dt));
             }
             else if (_renderer.RoarLiftBlend > 0.15f && _renderer.SleepBlend < 0.3f)
             {
                 // Auto-roar bursts (combo, level-up, shop equip): rear head proudly UPWARD (-14 deg skyward)!
                 float autoRoarAng = (_renderer.FacingSign >= 0f) ? -14f : 194f;
-                _headAng = LerpAngleDeg(_headAng, autoRoarAng, Math.Min(1f, dt * 14f));
+                _headAng = LerpAngleDeg(_headAng, autoRoarAng, Ease(14f, dt));
             }
             else
             {
@@ -3022,12 +3045,14 @@ namespace DesktopDragon3D
                 if (flightWeight > 0.05f)
                 {
                     float velAngle = (float)(Math.Atan2(_velY, _velX) * 180.0 / Math.PI);
-                    _headAng = LerpAngleDeg(neutralAngle, velAngle, flightWeight * 0.72f);
+                    float flightAng = LerpAngleDeg(neutralAngle, velAngle, flightWeight * 0.72f);
+                    // Glide the head toward the flight direction instead of snapping to it each frame.
+                    _headAng = LerpAngleDeg(_headAng, flightAng, Ease(22f, dt));
                 }
                 else
                 {
                     float restPitch = (_renderer.SleepBlend * 9.5f + (float)Math.Sin(_animTime * (_renderer.SleepBlend > 0.5f ? 1.3 : 2.4)) * (4.5f - _renderer.SleepBlend * 2.5f)) * _renderer.FacingSign;
-                    _headAng = LerpAngleDeg(_headAng, neutralAngle + restPitch, Math.Min(1f, dt * 6.5f));
+                    _headAng = LerpAngleDeg(_headAng, neutralAngle + restPitch, Ease(6.5f, dt));
                 }
             }
 
@@ -3409,7 +3434,9 @@ namespace DesktopDragon3D
             bool mascotRoomOpen = _mascotForm != null && !_mascotForm.IsDisposed && _mascotForm.Visible;
             if (mascotRoomOpen) _mascotForm.StepRoomAnimation(dt);
 
-            _clock.Follow(_dragonForm.MascotPosition, _dragonForm.IsCalm && _peerOverlays.Count == 0);
+            _clock.Follow(_dragonForm.MascotPosition, _dragonForm.IsCalm && _peerOverlays.Count == 0, DisplayMonitorHelper.ResolveFpsCap(_state.TargetFpsMode));
+            _state.LiveMeasuredFps = _clock.MeasuredFps;
+            _state.LiveMonitorHz = (int)Math.Round(_clock.RefreshRate);
 
             _uiStatsRefreshAccum += dt;
             if (_uiStatsRefreshAccum >= 0.4)

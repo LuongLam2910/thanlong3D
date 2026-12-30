@@ -408,6 +408,7 @@ namespace DesktopDragon3D
                 // Mascot fields come last: vaults sealed before they existed simply end here.
                 bw.Write((int)st.ActiveMascot);
                 bw.Write(st.PhoenixExp);
+                bw.Write(st.TargetFpsMode);
 
                 bw.Flush();
                 return ms.ToArray();
@@ -471,6 +472,10 @@ namespace DesktopDragon3D
                     {
                         st.ActiveMascot = br.ReadInt32() == (int)MascotKind.Phoenix ? MascotKind.Phoenix : MascotKind.Dragon;
                         st.PhoenixExp = br.ReadInt64();
+                    }
+                    if (ms.Length - ms.Position >= 4)
+                    {
+                        st.TargetFpsMode = Math.Max(0, Math.Min(3, br.ReadInt32()));
                     }
 
                     st.EnsureTodayDate();

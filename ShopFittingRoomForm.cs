@@ -1142,7 +1142,7 @@ namespace DesktopDragon3D
         private void ApplyViewModeLayout(bool repositionWindow)
         {
             SuspendLayout();
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
 
             if (_state.ShopCompactMode)
             {
