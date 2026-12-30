@@ -1100,7 +1100,7 @@ namespace DesktopDragon3D
 
             // Two Shop Open Modes: Compact Side Box vs Expanded Window!
             Label lShopHdr = new Label();
-            lShopHdr.Text = "MỞ CỬA HÀNG ĐỔI ĐIỂM & XEM THỬ RỒNG 3D:";
+            lShopHdr.Text = "MỞ CỬA HÀNG ĐỔI ĐIỂM & XEM THỬ 3D:";
             lShopHdr.Font = new Font("Segoe UI", 7.6f, FontStyle.Bold);
             lShopHdr.ForeColor = Color.FromArgb(190, 182, 212);
             lShopHdr.Location = new Point(14, 376);

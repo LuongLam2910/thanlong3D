@@ -5,7 +5,6 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -44,6 +43,13 @@ namespace DesktopDragon3D
         public readonly int Height;
         public readonly int[] Pixels;
 
+        public PremulTextureBuffer(int[] premulPixels, int width, int height)
+        {
+            Width = width;
+            Height = height;
+            Pixels = premulPixels;
+        }
+
         public PremulTextureBuffer(Bitmap premulBmp)
         {
             Width = premulBmp.Width;
@@ -67,34 +73,28 @@ namespace DesktopDragon3D
     // =========================================================================
     // REUSABLE 3D ARTICULATED DRAGON RENDERER (WATERTIGHT SPINE MESH + 4K HQ)
     // =========================================================================
-    internal class Dragon3DRenderer : IDisposable
+    internal partial class Dragon3DRenderer : IDisposable
     {
         public const int MaxSpineJoints = 54;
         public const int MeshStations = 76;
         public const int WhiskerNodes = 11;
-        public const int EyeTrailLen = 12;
 
         // Drag, whiskers and trails were tuned on screen while the app drew about 30 frames a second. They are
         // converted from that, so everything moves the same on a 60, 75 or 144 Hz screen.
         private const float TunedFramesPerSecond = 30f;
 
         protected readonly DragonAssetBundle _assets;
-        private readonly ScaledSpriteCache _scaleCache = new ScaledSpriteCache();
-        private readonly Dictionary<long, PremulTextureBuffer> _bodyMipCache = new Dictionary<long, PremulTextureBuffer>();
-        private readonly PremulTextureBuffer[] _breathVfxBufs = new PremulTextureBuffer[8];
 
         // The surface the frame is drawn on, when there is one: pictures and meshes then go straight into its memory.
         public LayeredCanvas Target;
-        private readonly ConditionalWeakTable<Bitmap, PremulTextureBuffer> _spriteTextures = new ConditionalWeakTable<Bitmap, PremulTextureBuffer>();
 
         private int[] _meshPixels;
         private MeshTriangle[] _triangles = new MeshTriangle[512];      // waiting to be filled in, back to front
-        private int _triangleCount;
+        private int _triangleCount, _firstTriangle;
         private Rectangle _meshUsed;        // part of the layer that holds pixels, so only that part is composited
         private byte[] _shadowStamp;
         private int _meshW, _meshH;
 
-        private Bitmap _vfxLayer;
         private int[] _vfxPixels;
         private Rectangle _vfxUsed;
         private readonly List<FlameSprite> _flames = new List<FlameSprite>();
@@ -136,9 +136,6 @@ namespace DesktopDragon3D
         private readonly float[] _w2px = new float[WhiskerNodes];
         private readonly float[] _w2py = new float[WhiskerNodes];
 
-        private readonly PointF[] _eyeTrail = new PointF[EyeTrailLen];
-        private int _eyeTrailCount = 0;
-        private float _eyeTrailAge = 0f;
         private float _whiskerDt = 1f / TunedFramesPerSecond;
 
         public float FacingSign = 1.0f;
@@ -240,18 +237,12 @@ namespace DesktopDragon3D
         public Dragon3DRenderer(DragonAssetBundle assets)
         {
             _assets = assets;
-            for (int i = 0; i < 8; i++)
-            {
-                if (_assets.BreathSprites[i] != null)
-                    _breathVfxBufs[i] = new PremulTextureBuffer(_assets.BreathSprites[i]);
-            }
         }
 
         public void Dispose()
         {
-            _scaleCache.Dispose();
-            _bodyMipCache.Clear();
-            if (_vfxLayer != null) { _vfxLayer.Dispose(); _vfxLayer = null; }
+            _surfaces.Clear();
+            if (_own != null) { _own.Dispose(); _own = null; }
         }
 
         public virtual void ResetPose(float x, float y)
@@ -270,7 +261,7 @@ namespace DesktopDragon3D
                 _w2x[i] = _w2px[i] = x - i * 5f;
                 _w2y[i] = _w2py[i] = y - i * 2f;
             }
-            _eyeTrailCount = 0;
+            ResetWardrobe();
         }
 
         public void StepPreviewPose(
@@ -342,16 +333,18 @@ namespace DesktopDragon3D
             // Sculpt sweeping comet eye light-trail!
             float perpUpX = (float)Math.Sin(rad) * FacingSign;
             float perpUpY = -(float)Math.Cos(rad) * FacingSign;
-            float ex = Jx[0] + cos * (27f * hs) + perpUpX * (8f * hs);
-            float ey = Jy[0] + sin * (27f * hs) + perpUpY * (8f * hs);
-            _eyeTrailCount = EyeTrailLen;
-            for (int i = 0; i < EyeTrailLen; i++)
+            float ex = Jx[0] + cos * (39f * hs) + perpUpX * (9f * hs);
+            float ey = Jy[0] + sin * (39f * hs) + perpUpY * (9f * hs);
+            float facing = FacingSign;
+            _eyeTrail.Set(delegate(float t)
             {
-                float tf = i / (float)(EyeTrailLen - 1);
-                _eyeTrail[i] = new PointF(
-                    ex - FacingSign * tf * 95f * scale,
-                    ey + (float)Math.Sin(tf * Math.PI * 1.2) * 22f * scale - tf * 10f * scale);
-            }
+                return new PointF(ex - facing * t * 95f * scale, ey + (float)Math.Sin(t * Math.PI * 1.2) * 22f * scale - t * 10f * scale);
+            });
+
+            // Let the silk settle into the pose.
+            _scarfNear.Reset();
+            _scarfFar.Reset();
+            for (int i = 0; i < 30; i++) StepWardrobe(0.03f, scale, jointCount, 120f);
         }
 
         // Clock, blinking and roar blend shared by every mascot.
@@ -483,6 +476,7 @@ namespace DesktopDragon3D
             StepSleepBubbles(dt, headX, headY, scale);
             StepWhiskers(dt, headX, headY, scale, whiskerCode);
             StepEyeTrail(dt, headX, headY, scale);
+            StepWardrobe(dt, scale, jointCount, speed);
             StepParticles(dt, realm, scale, speed, jointCount);
         }
 
@@ -539,12 +533,12 @@ namespace DesktopDragon3D
             _w2y[0] = headY + sin * snoutDist + py * (10f * hs);
 
             float segLen = 7.2f * scale * lenMult;
-            StepVerlet(_w1x, _w1y, _w1px, _w1py, segLen, dt, 0.0);
-            StepVerlet(_w2x, _w2y, _w2px, _w2py, segLen, dt, 1.8);
+            StepVerlet(_w1x, _w1y, _w1px, _w1py, segLen, dt, 0.0, 6f);
+            StepVerlet(_w2x, _w2y, _w2px, _w2py, segLen, dt, 1.8, 26f);     // the near one hangs lower, clear of the face
             _whiskerDt = dt;
         }
 
-        private void StepVerlet(float[] x, float[] y, float[] ox, float[] oy, float segLen, float dt, double phaseOffset)
+        private void StepVerlet(float[] x, float[] y, float[] ox, float[] oy, float segLen, float dt, double phaseOffset, float weight)
         {
             float calm = 1.0f - SleepBlend * 0.7f;
             float frames = dt * TunedFramesPerSecond;
@@ -560,7 +554,7 @@ namespace DesktopDragon3D
                 // Gentle backward-swept flow so whiskers trail gracefully along the cheek instead of hanging straight down!
                 float sweepBackX = -FacingSign * 26f * dt;
                 float bx = (float)Math.Sin(_animTime * 5.0 + i * 0.5 + phaseOffset) * 18f * calm * dt + sweepBackX;
-                float by = ((float)Math.Cos(_animTime * 4.2 + i * 0.4 + phaseOffset) * 14f * calm + 6f) * dt;
+                float by = ((float)Math.Cos(_animTime * 4.2 + i * 0.4 + phaseOffset) * 14f * calm + weight) * dt;
                 x[i] += vx + bx;
                 y[i] += vy + by;
             }
@@ -593,17 +587,9 @@ namespace DesktopDragon3D
             float headRad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
             float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            float ex = headX + (float)Math.Cos(headRad) * (27f * hs) + perpUpX * (8f * hs);
-            float ey = headY + (float)Math.Sin(headRad) * (27f * hs) + perpUpY * (8f * hs);
-
-            _eyeTrailAge += dt * TunedFramesPerSecond;
-            if (_eyeTrailAge >= 1f || _eyeTrailCount == 0)
-            {
-                _eyeTrailAge = Math.Min(1f, Math.Max(0f, _eyeTrailAge - 1f));
-                for (int i = EyeTrailLen - 1; i > 0; i--) _eyeTrail[i] = _eyeTrail[i - 1];
-                if (_eyeTrailCount < EyeTrailLen) _eyeTrailCount++;
-            }
-            _eyeTrail[0] = new PointF(ex, ey);
+            _eyeTrail.Step(dt, new PointF(
+                headX + (float)Math.Cos(headRad) * (39f * hs) + perpUpX * (9f * hs),
+                headY + (float)Math.Sin(headRad) * (39f * hs) + perpUpY * (9f * hs)));
         }
 
         protected void StepParticles(float dt, RealmInfo realm, float scale, float speed, int jointCount)
@@ -628,7 +614,9 @@ namespace DesktopDragon3D
                     p.MaxLife = 0.55f + (float)_rng.NextDouble() * 0.35f;
                     p.Life = p.MaxLife;
                     p.Size = (3.0f + (float)_rng.NextDouble() * 3.5f) * Math.Min(1.25f, scale);
-                    p.MainColor = (_rng.NextDouble() < 0.65) ? realm.GlowColor : Color.FromArgb(255, 240, 150);
+                    bool plain = _style == SkinStyle.Get(0);
+                    if (_rng.NextDouble() < 0.65) p.MainColor = plain ? realm.GlowColor : _style.Trail;
+                    else p.MainColor = plain ? Color.FromArgb(255, 240, 150) : _style.TrailHot;
                     Particles.Add(p);
                 }
             }
@@ -941,37 +929,13 @@ namespace DesktopDragon3D
             return p;
         }
 
-        private PremulTextureBuffer GetMipBodyTexture(int paletteIdx, Bitmap stripBmp, float texScale)
-        {
-            // Quantize scale to 4% steps so HighQualityBicubic pre-filtered mipmap matches 1:1 screen pixel density!
-            int qStep = Math.Max(4, Math.Min(50, (int)Math.Round(texScale * 25f)));
-            float qScale = qStep / 25f;
-            int mw = Math.Max(64, (int)Math.Round(stripBmp.Width * qScale));
-            int mh = Math.Max(16, (int)Math.Round(stripBmp.Height * qScale));
-
-            long key = ((long)paletteIdx << 32) | ((long)mw << 16) | (uint)mh;
-            PremulTextureBuffer buf;
-            if (_bodyMipCache.TryGetValue(key, out buf)) return buf;
-
-            if (_bodyMipCache.Count > 36) _bodyMipCache.Clear();
-            Bitmap scaled = _scaleCache.Get(stripBmp, mw, mh);
-            buf = new PremulTextureBuffer(scaled);
-            _bodyMipCache[key] = buf;
-            return buf;
-        }
-
         // Starts an empty mesh layer of the given size.
         protected void BeginMeshLayer(int w, int h)
         {
             EnsureMeshLayerSize(w, h);
-            ClearPart(_meshPixels, w, _meshUsed);
             _meshUsed = Rectangle.Empty;
             _triangleCount = 0;
-        }
-
-        private static void ClearPart(int[] pixels, int width, Rectangle used)
-        {
-            for (int y = used.Top; y < used.Bottom; y++) Array.Clear(pixels, y * width + used.Left, used.Width);
+            _firstTriangle = 0;
         }
 
         private void MarkMeshUsed(int minX, int minY, int maxX, int maxY)
@@ -993,7 +957,7 @@ namespace DesktopDragon3D
         // =====================================================================
         // WATERTIGHT SPINE-3D CURVED RIBBON MESH BUILDER & RASTERIZER
         // =====================================================================
-        private void RenderSeamlessBodyAndTailMesh(Graphics g, int winX, int winY, int viewW, int viewH, int paletteIdx, Bitmap stripBmp, float scale, int jointCount)
+        private void RenderSeamlessBodyAndTailMesh(int winX, int winY, int viewW, int viewH, int slot, Bitmap stripBmp, float scale, int jointCount)
         {
             BeginMeshLayer(viewW, viewH);
 
@@ -1072,7 +1036,14 @@ namespace DesktopDragon3D
             float baseTopExt = BodyMeta.CenterY * texScale;
             float baseBotExt = (BodyMeta.TexH - BodyMeta.CenterY) * texScale;
 
-            PremulTextureBuffer tex = GetMipBodyTexture(paletteIdx, stripBmp, texScale);
+            float drawn = Math.Max(4f, (float)Math.Round(texScale * 50f)) / 50f;      // in steps, so a growing dragon does not need a new picture every frame
+            SkinSurface skin = GetSurface(slot, stripBmp, Math.Max(64f, stripBmp.Width * drawn), Math.Max(16f, stripBmp.Height * drawn));
+            for (int c = 0; c < skin.Columns; c++)
+            {
+                int s = Math.Min(MeshStations - 1, c * MeshStations / skin.Columns);
+                skin.AimColumn(c, -_upy[s] * FacingSign, _upx[s] * FacingSign, -_upx[s], -_upy[s]);
+            }
+            PremulTextureBuffer tex = skin.Light(_style, _animTime, 1f, 1f / Math.Max(0.5f, scale), 3);
             float twMax = tex.Width - 1.001f;
             float thMax = tex.Height - 1.001f;
 
@@ -1164,41 +1135,24 @@ namespace DesktopDragon3D
                     tex, viewW, viewH);
             }
 
-            CompositeMeshLayer(g);
+            CompositeMeshLayer();
         }
 
-        // Composite the used part of the premultiplied buffer 1:1 onto Graphics g, straight from its memory.
-        protected void CompositeMeshLayer(Graphics g)
+        // Hands the triangles added since the last call to the surface as one layer. A frame may do this several times,
+        // so other things can lie between the parts.
+        protected void CompositeMeshLayer()
         {
             Rectangle rc = _meshUsed;
+            int first = _firstTriangle, last = _triangleCount;
+            _meshUsed = Rectangle.Empty;
+            _firstTriangle = last;
             if (rc.IsEmpty) return;
-            if (Target != null && Target.Width == _meshW && Target.Height == _meshH)
+            LayeredCanvas target = Target;
+            target.Add(rc.Top, rc.Bottom, delegate(int from, int to)
             {
-                Target.Add(rc.Top, rc.Bottom, delegate(int from, int to)
-                {
-                    FillTriangleRows(from, to);
-                    Target.BlendRows(_meshPixels, rc, from, to, true);
-                });
-                _meshUsed = Rectangle.Empty;
-                return;
-            }
-            FrameWork.Rows(rc.Top, rc.Bottom, rc.Width * 4, FillTriangleRows);
-            GCHandle pin = GCHandle.Alloc(_meshPixels, GCHandleType.Pinned);
-            try
-            {
-                using (Bitmap layer = new Bitmap(_meshW, _meshH, _meshW * 4, PixelFormat.Format32bppPArgb, pin.AddrOfPinnedObject()))
-                {
-                    GraphicsState saved = g.Save();
-                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                    g.SetClip(rc, CombineMode.Intersect);
-                    g.DrawImageUnscaled(layer, 0, 0);
-                    g.Restore(saved);
-                }
-            }
-            finally
-            {
-                pin.Free();
-            }
+                FillTriangleRows(first, last, from, to);
+                target.BlendRows(_meshPixels, rc, from, to, true);
+            });
         }
 
         // Narrows [from, to] to the pixels of a row where start + step * n >= 0 can hold (one pixel of slack on each side).
@@ -1270,9 +1224,9 @@ namespace DesktopDragon3D
 
         // Fills some rows of the mesh. Every core gets its own rows and goes through all triangles in order, so the
         // picture is the same as when they are drawn one after another.
-        private void FillTriangleRows(int from, int to)
+        private void FillTriangleRows(int first, int last, int from, int to)
         {
-            for (int i = 0; i < _triangleCount; i++)
+            for (int i = first; i < last; i++)
             {
                 int y0 = Math.Max(from, _triangles[i].MinY), y1 = Math.Min(to - 1, _triangles[i].MaxY);
                 if (y0 > y1) continue;
@@ -1417,492 +1371,22 @@ namespace DesktopDragon3D
                            (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
         }
 
-        // =====================================================================
-        // FULL 4K HIGH-QUALITY BICUBIC DRAGON & EQUIPMENT COMPOSITOR
-        // =====================================================================
-        public virtual void RenderDragon(
-            Graphics g, int winX, int winY, int clipW, int clipH,
-            RealmInfo realm, DragonVisualLoadout gear, float scale, int jointCount,
-            float speed, bool forceEyesClosed, float comboHeat)
-        {
-            g.SmoothingMode = SmoothingMode.HighQuality;
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-
-            DragonStage stage = DragonCatalog.Get(_dragonStar);
-            float hs = GetHeadScale(scale);
-            int effHat = (gear.HatCode > 0) ? gear.HatCode : (UseStarRegaliaDefaults ? stage.NaturalHatCode : 0);
-            int effArmor = (gear.ArmorCode > 0) ? gear.ArmorCode : (UseStarRegaliaDefaults ? stage.NaturalArmorCode : 0);
-            int effRobe = (gear.RobeCode > 0) ? gear.RobeCode : ((UseStarRegaliaDefaults && _dragonStar >= 5) ? 2 : 0);
-            int effClaw = (gear.ClawCode > 0) ? gear.ClawCode : (UseStarRegaliaDefaults ? (_dragonStar >= 5 ? 4 : (_dragonStar >= 3 ? 1 : 0)) : 0);
-            int effEye = (gear.EyeCode > 0) ? gear.EyeCode : ((UseStarRegaliaDefaults && _dragonStar >= 5) ? 1 : 0);
-            bool hasHalo = (UseStarRegaliaDefaults ? (stage.HaloTier >= 1) : (realm.RealmIndex >= 3)) || effHat == 4;
-            bool sunGodHalo = (UseStarRegaliaDefaults && stage.HaloTier >= 2) || effHat == 4;
-            int orbitPearls = UseStarRegaliaDefaults ? stage.OrbitPearls : (realm.RealmIndex >= 7 ? 3 : (realm.RealmIndex >= 5 ? 2 : 0));
-            bool showJawPearl = UseStarRegaliaDefaults ? stage.HasJawPearl : (realm.RealmIndex >= 3);
-
-            int pal = Math.Max(0, Math.Min(8, gear.PaletteIdx));
-            DragonPaletteSprites sprites = _assets.Palettes[pal];
-            bool eyesClosed = forceEyesClosed || (SleepBlend > 0.45f) || (_blinkActiveTimer > 0f);
-
-            // 0. Star Evolution Golden Breakthrough Aura
-            if (_dragonEvolveGlow > 0.01f)
-            {
-                float er = 145f * Math.Max(0.65f, scale) * (1.45f - 0.35f * _dragonEvolveGlow);
-                float ecx = Jx[Math.Min(jointCount - 1, 3)] - winX;
-                float ecy = Jy[Math.Min(jointCount - 1, 3)] - winY;
-                using (GraphicsPath gp = new GraphicsPath())
-                {
-                    gp.AddEllipse(ecx - er, ecy - er, er * 2f, er * 2f);
-                    using (PathGradientBrush pgb = new PathGradientBrush(gp))
-                    {
-                        pgb.CenterColor = Color.FromArgb((int)(225 * _dragonEvolveGlow), 255, 248, 205);
-                        pgb.SurroundColors = new Color[] { Color.FromArgb(0, realm.PrimaryColor) };
-                        g.FillPath(pgb, gp);
-                    }
-                }
-            }
-
-            // 1. Sacred 3D Halo behind Head
-            if (hasHalo)
-            {
-                DrawSacred3DHalo(g, Jx[0] - winX, Jy[0] - winY, realm, hs, sunGodHalo);
-            }
-
-            // 2. Back-pass Long Bào Ribbon
-            if (effRobe > 0)
-            {
-                DrawImperialDragonRobe(g, winX, winY, jointCount, scale, effRobe, false);
-            }
-
-            // 3. Back Orbiting Pearls
-            if (orbitPearls > 0)
-            {
-                DrawOrbitingDragonPearls(g, winX, winY, realm, scale, orbitPearls, false);
-            }
-
-            // 4. Far-side 3D Legs (anatomically placed behind chest mane & at rear hips!)
-            int frontLegIdx = Math.Min(jointCount - 3, Math.Max(4, (int)(jointCount * 0.26f)));
-            int hindLegIdx = Math.Min(jointCount - 3, Math.Max(frontLegIdx + 4, (int)(jointCount * 0.66f)));
-            float legStarMult = UseStarRegaliaDefaults ? (0.88f + 0.03f * _dragonStar) : 1.0f;
-            float tuckAngle = Math.Min(28f, speed * 0.045f) * (1.0f - PerchBlend) + SleepBlend * 18f;
-            float legPaddle = (float)Math.Sin(_animTime * 6.5) * (5f + Math.Min(10f, speed * 0.02f)) * (1.0f - SleepBlend * 0.85f);
-
-            DrawDragonLegWithGear(g, sprites.LegFar, winX, winY, frontLegIdx, scale * 0.86f * legStarMult, tuckAngle - legPaddle, true, effArmor, effClaw);
-            DrawDragonLegWithGear(g, sprites.LegFar, winX, winY, hindLegIdx, scale * 0.78f * legStarMult, tuckAngle + legPaddle + 6f, true, effArmor, effClaw);
-
-            // 5. WATERTIGHT SEAMLESS 3D BODY + FLAME TAIL PLUME MESH!
-            RenderSeamlessBodyAndTailMesh(g, winX, winY, clipW, clipH, pal, sprites.BodyStrip, scale, jointCount);
-
-            // 6. Dorsal Spine Armor Plates (when Armor is equipped or awakened at 5★)
-            if (effArmor >= 1 && effArmor <= 4 && _assets.Armors[effArmor] != null)
-            {
-                for (int i = 3; i < jointCount - 6; i += 5)
-                {
-                    float u = (float)i / (float)(jointCount - 1);
-                    float plateDim = 36f * scale * (1.0f - u * 0.35f);
-                    float sRad = Jang[i] * (float)(Math.PI / 180.0);
-                    float upX = (float)Math.Sin(sRad) * FacingSign;
-                    float upY = -(float)Math.Cos(sRad) * FacingSign;
-                    DrawCenteredSpriteHq(
-                        g, _assets.Armors[effArmor],
-                        (Jx[i] - winX) + upX * (15f * scale),
-                        (Jy[i] - winY) + upY * (15f * scale),
-                        Jang[i], plateDim, plateDim * FacingSign);
-                }
-            }
-
-            // 7. Front-pass Long Bào Ribbon
-            if (effRobe > 0)
-            {
-                DrawImperialDragonRobe(g, winX, winY, jointCount, scale, effRobe, true);
-            }
-
-            // 8. Near-side 3D Legs + Pauldrons + Claws
-            DrawDragonLegWithGear(g, sprites.Leg, winX, winY, Math.Min(jointCount - 2, frontLegIdx + 1), scale * 0.94f * legStarMult, tuckAngle + legPaddle, false, effArmor, effClaw);
-            DrawDragonLegWithGear(g, sprites.Leg, winX, winY, Math.Min(jointCount - 2, hindLegIdx + 1), scale * 0.86f * legStarMult, tuckAngle - legPaddle + 5f, false, effArmor, effClaw);
-
-            // 9. Back Whisker
-            DrawEquippedWhisker(g, _w1x, _w1y, winX, winY, realm, scale, gear.WhiskerCode, 0.72f);
-
-            // 10. HD 3D Sculpted Dragon Head (3 States: Sleeping Closed-Eyes+Mouth | Calm Closed Mouth | Wide-Open Roaring Fire-Breathing Jaw!)
-            bool isRoaringFire = !eyesClosed && (_muzzleFlashHeat > 0.14f);
-            Bitmap headBmp = eyesClosed
-                ? sprites.HeadSleep
-                : (isRoaringFire && sprites.HeadRoar != null ? sprites.HeadRoar : sprites.HeadAwake);
-
-            float roarTremor = isRoaringFire ? ((float)Math.Sin(_animTime * 48.0) * 1.4f * FacingSign) : 0.0f;
-            float drawHeadDeg = GetVisualHeadAngleDeg() + roarTremor;
-            float headRad = drawHeadDeg * (float)(Math.PI / 180.0);
-            float headW = headBmp.Width * 0.415f * hs;
-            float headH = headBmp.Height * 0.415f * hs;
-            float perpUpX = (float)Math.Sin(headRad) * FacingSign;
-            float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            // Invariant neck-socket projection: pins neck socket pixel (162, 232) to (Jx[0], Jy[0]) at EVERY head lift angle & Star ratio!
-            float headCx = (Jx[0] - winX) + (float)Math.Cos(headRad) * (20f * hs) + perpUpX * (8.5f * hs);
-            float headCy = (Jy[0] - winY) + (float)Math.Sin(headRad) * (20f * hs) + perpUpY * (8.5f * hs);
-
-            DrawCenteredSpriteHq(g, headBmp, headCx, headCy, drawHeadDeg, headW, headH * FacingSign);
-
-            // 11. 3D Crown / Helmet (tilts seamlessly upward with the roaring head!)
-            if (effHat >= 1 && effHat <= 4 && _assets.Hats[effHat] != null)
-            {
-                Bitmap hatBmp = _assets.Hats[effHat];
-                int hPx = Math.Max(8, (int)Math.Round(54f * hs));
-                Bitmap hatPre = _scaleCache.Get(hatBmp, hPx, hPx);
-                float hatX = headCx + (float)Math.Cos(headRad) * (6f * hs) + perpUpX * (33f * hs);
-                float hatY = headCy + (float)Math.Sin(headRad) * (6f * hs) + perpUpY * (33f * hs);
-                float hatRot = (FacingSign >= 0f) ? drawHeadDeg : (drawHeadDeg - 180f);
-                GraphicsState hst = g.Save();
-                g.TranslateTransform(hatX, hatY);
-                g.RotateTransform(hatRot);
-                DrawScaledSprite(g, hatPre, -hPx * 0.5f, -hPx * 0.5f);
-                g.Restore(hst);
-            }
-
-            // 12. Glowing Eyes & Eye Light Trail
-            if (!eyesClosed && (effEye > 0 || comboHeat > 0.2f))
-            {
-                DrawEquippedEyeGlow(g, winX, winY, headRad, perpUpX, perpUpY, hs, effEye, realm, speed, comboHeat);
-            }
-
-            // 13. Front Whisker
-            DrawEquippedWhisker(g, _w2x, _w2y, winX, winY, realm, scale, gear.WhiskerCode, 1.0f);
-
-            // 14. Floating Dragon Pearl below the lower jaw (3★+) & Front Orbiting Pearls (4★..5★)
-            if (showJawPearl && SleepBlend < 0.6f)
-            {
-                BeforeInk(g);
-                float pearlDrop = (44f + _roarLiftBlend * 14f) * hs;
-                float px = (Jx[0] - winX) + (float)Math.Cos(headRad) * (66f * hs) - perpUpX * pearlDrop;
-                float py = (Jy[0] - winY) + (float)Math.Sin(headRad) * (66f * hs) - perpUpY * pearlDrop
-                         + (float)Math.Sin(_animTime * 4.2) * 4f * scale;
-                DrawGlowing3DPearl(g, px, py, 8.8f * scale, realm.GlowColor, realm.PrimaryColor);
-            }
-            if (orbitPearls > 0)
-            {
-                DrawOrbitingDragonPearls(g, winX, winY, realm, scale, orbitPearls, true);
-            }
-
-            // 15. HDR 3D Volumetric Breath Weapons, Muzzle Glow, Fractal Lightning & Sleep Zzz!
-            RenderHdrVolumetricBreathAndParticles(g, winX, winY, clipW, clipH, gear.BreathCode, scale);
-        }
-
-        private void DrawCenteredSpriteHq(Graphics g, Bitmap src, float cx, float cy, float angleDeg, float drawW, float drawH)
-        {
-            bool flipY = false;
-            if (drawH < 0f)
-            {
-                flipY = true;
-                drawH = -drawH;
-            }
-            int pw = Math.Max(4, (int)Math.Round(drawW));
-            int ph = Math.Max(4, (int)Math.Round(drawH));
-            Bitmap pre = _scaleCache.Get(src, pw, ph);
-
-            GraphicsState st = g.Save();
-            g.TranslateTransform(cx, cy);
-            g.RotateTransform(angleDeg);
-            if (flipY) g.ScaleTransform(1.0f, -1.0f);
-            DrawScaledSprite(g, pre, -pw * 0.5f, -ph * 0.5f);
-            g.Restore(st);
-        }
-
         // Call before drawing with g: everything added to the surface so far has to be there first.
         protected void BeforeInk(Graphics g)
         {
-            if (Target != null) Target.Finish(g);
-        }
-
-        // Draws a picture that already has its final size through g's current move, turn and mirror.
-        private void DrawScaledSprite(Graphics g, Bitmap pre, float left, float top)
-        {
-            if (Target == null)
-            {
-                g.DrawImage(pre, left, top, pre.Width, pre.Height);
-                return;
-            }
-            using (Matrix m = g.Transform)
-                Target.DrawSprite(_spriteTextures.GetValue(pre, ReadTexture), m, left, top);
-        }
-
-        private static PremulTextureBuffer ReadTexture(Bitmap picture)
-        {
-            return new PremulTextureBuffer(picture);
-        }
-
-        private void DrawDragonLegWithGear(
-            Graphics g, Bitmap legBmp, int winX, int winY, int jointIdx,
-            float scale, float swingDeg, bool isFarLeg, int armorCode, int clawCode)
-        {
-            float jx = Jx[jointIdx] - winX;
-            float jy = Jy[jointIdx] - winY;
-            float bodyRad = Jang[jointIdx] * (float)(Math.PI / 180.0);
-            float downX = -(float)Math.Sin(bodyRad) * FacingSign;
-            float downY = (float)Math.Cos(bodyRad) * FacingSign;
-
-            float sx = jx + downX * (11f * scale) + (isFarLeg ? 5f * FacingSign : -3f * FacingSign);
-            float sy = jy + downY * (11f * scale) + (isFarLeg ? -3f : 3f);
-
-            // legBmp is 270px HD master (0.312f * 270 = 84px at scale=1.0)
-            int legW = Math.Max(6, (int)Math.Round(legBmp.Width * 0.312f * scale));
-            int legH = Math.Max(6, (int)Math.Round(legBmp.Height * 0.312f * scale));
-            Bitmap legPre = _scaleCache.Get(legBmp, legW, legH);
-
-            GraphicsState st = g.Save();
-            g.TranslateTransform(sx, sy);
-            g.ScaleTransform(FacingSign, 1.0f);
-            g.RotateTransform(swingDeg);
-
-            DrawScaledSprite(g, legPre, -legW * 0.34f, -legH * 0.22f);
-
-            if (clawCode > 0)
-            {
-                BeforeInk(g);
-                float cx = legW * 0.40f;
-                float cy = legH * 0.55f;
-                float cr = (11f + (float)Math.Sin(_animTime * 7.0 + jointIdx) * 2.2f) * scale;
-                Color cMain, cCore;
-                switch (clawCode)
-                {
-                    case 1: cMain = Color.FromArgb(255, 75, 20);  cCore = Color.FromArgb(255, 230, 110); break;
-                    case 2: cMain = Color.FromArgb(75, 225, 255); cCore = Color.FromArgb(235, 252, 255); break;
-                    case 3: cMain = Color.FromArgb(190, 90, 255); cCore = Color.FromArgb(140, 245, 255); break;
-                    default: cMain = Color.FromArgb(255, 210, 55); cCore = Color.FromArgb(255, 252, 210); break;
-                }
-                int aMult = isFarLeg ? 115 : 185;
-                using (SolidBrush bAura = new SolidBrush(Color.FromArgb(aMult / 2, cMain)))
-                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(aMult, cCore)))
-                {
-                    g.FillEllipse(bAura, cx - cr * 1.4f, cy - cr * 1.4f, cr * 2.8f, cr * 2.8f);
-                    if (clawCode >= 3)
-                        g.FillEllipse(bCore, cx - cr * 0.52f, cy - cr * 0.52f, cr * 1.04f, cr * 1.04f);
-                }
-            }
-
-            if (!isFarLeg && armorCode >= 1 && armorCode <= 4 && _assets.Armors[armorCode] != null)
-            {
-                int pDim = Math.Max(6, (int)Math.Round(42f * scale));
-                Bitmap armPre = _scaleCache.Get(_assets.Armors[armorCode], pDim, pDim);
-                DrawScaledSprite(g, armPre, -pDim * 0.52f, -pDim * 0.48f);
-                if (armorCode == 3 && SleepBlend < 0.4f)
-                {
-                    BeforeInk(g);
-                    using (Pen pBolt = new Pen(Color.FromArgb(190, 155, 245, 255), 1.5f * scale))
-                    {
-                        float j1 = ((float)_rng.NextDouble() - 0.5f) * 14f * scale;
-                        float j2 = ((float)_rng.NextDouble() - 0.5f) * 14f * scale;
-                        g.DrawLines(pBolt, new PointF[]
-                        {
-                            new PointF(0, 0),
-                            new PointF(legW * 0.2f + j1, legH * 0.25f + j2),
-                            new PointF(legW * 0.38f, legH * 0.50f)
-                        });
-                    }
-                }
-            }
-
-            g.Restore(st);
-        }
-
-        private void DrawImperialDragonRobe(Graphics g, int winX, int winY, int jointCount, float scale, int robeCode, bool frontPass)
-        {
-            BeforeInk(g);
-            Color silkMain, goldTrim;
-            switch (robeCode)
-            {
-                case 1: silkMain = Color.FromArgb(215, 225, 38, 42);  goldTrim = Color.FromArgb(235, 255, 215, 85); break;
-                case 2: silkMain = Color.FromArgb(225, 242, 178, 24); goldTrim = Color.FromArgb(245, 255, 248, 175); break;
-                case 3: silkMain = Color.FromArgb(210, 32, 205, 155); goldTrim = Color.FromArgb(235, 215, 255, 235); break;
-                default: silkMain = Color.FromArgb(220, 138, 48, 225); goldTrim = Color.FromArgb(245, 135, 240, 255); break;
-            }
-
-            int count = Math.Min(jointCount - 2, 24);
-            if (count < 6) return;
-
-            PointF[] ribbonPts = new PointF[count];
-            float phaseSign = frontPass ? 1.0f : -1.0f;
-
-            for (int i = 0; i < count; i++)
-            {
-                int jIdx = Math.Min(jointCount - 1, i + 2);
-                float rad = Jang[jIdx] * (float)(Math.PI / 180.0);
-                float nx = (float)Math.Sin(rad) * FacingSign;
-                float ny = -(float)Math.Cos(rad) * FacingSign;
-                float arch = (i < 7)
-                    ? (float)Math.Sin((i / 6.0) * Math.PI) * 32f * phaseSign
-                    : (float)Math.Sin(i * 0.42 - _animTime * 5.8 + (frontPass ? 0 : Math.PI)) * 22f;
-
-                ribbonPts[i] = new PointF((Jx[jIdx] - winX) + nx * arch * scale, (Jy[jIdx] - winY) + ny * arch * scale);
-            }
-
-            using (Pen pSilk = new Pen(silkMain, (frontPass ? 9.5f : 7.5f) * scale))
-            using (Pen pTrim = new Pen(goldTrim, 2.0f * scale))
-            {
-                pSilk.StartCap = LineCap.Round;
-                pSilk.EndCap = LineCap.Triangle;
-                pTrim.StartCap = LineCap.Round;
-                pTrim.EndCap = LineCap.Triangle;
-                g.DrawCurve(pSilk, ribbonPts, 0.5f);
-                g.DrawCurve(pTrim, ribbonPts, 0.5f);
-            }
-        }
-
-        private void DrawEquippedEyeGlow(
-            Graphics g, int winX, int winY, float headRad, float perpUpX, float perpUpY,
-            float scale, int eyeCode, RealmInfo realm, float speed, float comboHeat)
-        {
-            BeforeInk(g);
-            Color eyeCol;
-            switch (eyeCode)
-            {
-                case 1: eyeCol = Color.FromArgb(255, 85, 25); break;
-                case 2: eyeCol = Color.FromArgb(75, 235, 255); break;
-                case 3: eyeCol = Color.FromArgb(205, 95, 255); break;
-                case 4: eyeCol = ColorFromHsv((float)((_animTime * 160.0) % 360.0), 0.85f, 1.0f); break;
-                default: eyeCol = realm.GlowColor; break;
-            }
-
-            float ex = (Jx[0] - winX) + (float)Math.Cos(headRad) * (27f * scale) + perpUpX * (8f * scale);
-            float ey = (Jy[0] - winY) + (float)Math.Sin(headRad) * (27f * scale) + perpUpY * (8f * scale);
-
-            if (eyeCode > 0 && _eyeTrailCount >= 4 && speed > 55f)
-            {
-                for (int i = 0; i < _eyeTrailCount - 1; i++)
-                {
-                    float t = 1.0f - (float)i / _eyeTrailCount;
-                    int ta = (int)(175 * t * t);
-                    using (Pen tp = new Pen(Color.FromArgb(ta, eyeCol), (4.5f * t + 1f) * scale))
-                    {
-                        tp.StartCap = LineCap.Round;
-                        tp.EndCap = LineCap.Round;
-                        g.DrawLine(tp, _eyeTrail[i].X - winX, _eyeTrail[i].Y - winY, _eyeTrail[i + 1].X - winX, _eyeTrail[i + 1].Y - winY);
-                    }
-                }
-            }
-
-            float er = (8.5f + comboHeat * 6f) * scale;
-            using (SolidBrush bOuter = new SolidBrush(Color.FromArgb(125, eyeCol)))
-            using (SolidBrush bCore = new SolidBrush(Color.FromArgb(235, 255, 252, 220)))
-            {
-                g.FillEllipse(bOuter, ex - er, ey - er, er * 2f, er * 2f);
-                if (eyeCode > 0)
-                {
-                    float cr = 2.8f * scale;
-                    g.FillEllipse(bCore, ex - cr, ey - cr, cr * 2f, cr * 2f);
-                }
-            }
-        }
-
-        private void DrawEquippedWhisker(
-            Graphics g, float[] wx, float[] wy, int winX, int winY,
-            RealmInfo realm, float scale, int whiskCode, float alphaScale)
-        {
-            BeforeInk(g);
-            Color cGlow, cCore;
-            switch (whiskCode)
-            {
-                case 1: cGlow = Color.FromArgb(255, 75, 20);  cCore = Color.FromArgb(255, 235, 130); break;
-                case 2: cGlow = Color.FromArgb(45, 235, 175); cCore = Color.FromArgb(205, 255, 235); break;
-                case 3: cGlow = Color.FromArgb(95, 220, 255); cCore = Color.FromArgb(240, 250, 255); break;
-                case 4: cGlow = ColorFromHsv((float)((_animTime * 130.0) % 360.0), 0.8f, 1.0f); cCore = Color.FromArgb(255, 248, 220); break;
-                default: cGlow = realm.GlowColor; cCore = Color.FromArgb(255, 232, 155); break;
-            }
-
-            PointF[] pts = new PointF[WhiskerNodes];
-            for (int i = 0; i < WhiskerNodes; i++)
-            {
-                float jx = 0f, jy = 0f;
-                if (whiskCode == 3 && i > 0 && SleepBlend < 0.5f)
-                {
-                    jx = ((float)_rng.NextDouble() - 0.5f) * 6.5f * scale;
-                    jy = ((float)_rng.NextDouble() - 0.5f) * 6.5f * scale;
-                }
-                pts[i] = new PointF(wx[i] - winX + jx, wy[i] - winY + jy);
-            }
-
-            int aGlow = Math.Min(255, (int)((115 + (whiskCode > 0 ? 65 : 0)) * alphaScale));
-            int aCore = Math.Min(255, (int)(235 * alphaScale));
-            using (Pen pGlow = new Pen(Color.FromArgb(aGlow, cGlow), (whiskCode > 0 ? 5.2f : 4.0f) * scale))
-            using (Pen pCore = new Pen(Color.FromArgb(aCore, cCore), 1.9f * scale))
-            {
-                pGlow.StartCap = LineCap.Round;
-                pGlow.EndCap = LineCap.Triangle;
-                pCore.StartCap = LineCap.Round;
-                pCore.EndCap = LineCap.Triangle;
-                if (whiskCode == 3) { g.DrawLines(pGlow, pts); g.DrawLines(pCore, pts); }
-                else { g.DrawCurve(pGlow, pts, 0.45f); g.DrawCurve(pCore, pts, 0.45f); }
-            }
-        }
-
-        private void DrawSacred3DHalo(Graphics g, float hx, float hy, RealmInfo realm, float scale, bool sunGod)
-        {
-            BeforeInk(g);
-            GraphicsState st = g.Save();
-            g.TranslateTransform(hx - FacingSign * 14f * scale, hy - 8f * scale);
-            g.RotateTransform(GetVisualHeadAngleDeg() * 0.3f);
-            g.ScaleTransform(0.46f, 1.0f);
-            float r = (55f + (sunGod ? 14f : 0f)) * scale;
-            float rot = (float)(_animTime * 60.0);
-
-            Color haloCol = sunGod ? Color.FromArgb(255, 220, 85) : realm.GlowColor;
-            using (Pen pOuter = new Pen(Color.FromArgb(130, haloCol), 3.4f * scale))
-            using (Pen pDash = new Pen(Color.FromArgb(215, 255, 240, 150), 2.1f * scale))
-            {
-                pDash.DashStyle = DashStyle.DashDot;
-                g.DrawEllipse(pOuter, -r, -r, r * 2f, r * 2f);
-                g.RotateTransform(rot);
-                g.DrawEllipse(pDash, -r * 0.84f, -r * 0.84f, r * 1.68f, r * 1.68f);
-            }
-            g.Restore(st);
-        }
-
-        private void DrawOrbitingDragonPearls(Graphics g, int winX, int winY, RealmInfo realm, float scale, int orbCount, bool frontPass)
-        {
-            if (orbCount <= 0) return;
-            BeforeInk(g);
-            float cx = Jx[3] - winX;
-            float cy = Jy[3] - winY;
-            for (int k = 0; k < orbCount; k++)
-            {
-                double ph = _animTime * 2.6 + k * (Math.PI * 2.0 / orbCount);
-                float z = (float)Math.Sin(ph);
-                if (frontPass && z < 0f) continue;
-                if (!frontPass && z >= 0f) continue;
-
-                float ox = cx + (float)Math.Cos(ph) * 22f * scale;
-                float oy = cy + (float)Math.Sin(ph) * 30f * scale;
-                DrawGlowing3DPearl(g, ox, oy, (6.5f + z * 1.8f) * scale, realm.GlowColor, Color.FromArgb(255, 250, 210));
-            }
-        }
-
-        private static void DrawGlowing3DPearl(Graphics g, float x, float y, float r, Color glowCol, Color coreCol)
-        {
-            if (r < 2f) return;
-            using (SolidBrush bAura = new SolidBrush(Color.FromArgb(75, glowCol)))
-            using (SolidBrush bMid = new SolidBrush(Color.FromArgb(190, glowCol)))
-            using (SolidBrush bCore = new SolidBrush(Color.FromArgb(250, coreCol)))
-            using (SolidBrush bSpec = new SolidBrush(Color.FromArgb(245, 255, 255, 255)))
-            {
-                g.FillEllipse(bAura, x - r * 2.0f, y - r * 2.0f, r * 4.0f, r * 4.0f);
-                g.FillEllipse(bMid, x - r, y - r, r * 2f, r * 2f);
-                g.FillEllipse(bCore, x - r * 0.68f, y - r * 0.68f, r * 1.36f, r * 1.36f);
-                g.FillEllipse(bSpec, x - r * 0.38f, y - r * 0.42f, r * 0.45f, r * 0.45f);
-            }
+            Target.Finish(g);
         }
 
         private void EnsureVfxLayerSize(int w, int h)
         {
             if (_vfxPixels != null && _vfxW == w && _vfxH == h) return;
-            if (_vfxLayer != null) _vfxLayer.Dispose();
-            _vfxLayer = null;
             _vfxW = w;
             _vfxH = h;
             _vfxPixels = new int[w * h];
             _vfxUsed = Rectangle.Empty;
         }
 
-        private int GetPrimaryBreathSpriteIdx(int bCode, int variant)
+        private static int GetPrimaryBreathSpriteIdx(int bCode, int variant)
         {
             switch (bCode)
             {
@@ -1915,251 +1399,141 @@ namespace DesktopDragon3D
             }
         }
 
+        private static Color BreathColour(int code)
+        {
+            switch (code)
+            {
+                case 2: return Color.FromArgb(80, 205, 255);
+                case 3: return Color.FromArgb(40, 240, 170);
+                case 4: return Color.FromArgb(170, 90, 255);
+                case 5: return Color.FromArgb(255, 196, 96);
+                default: return Color.FromArgb(255, 122, 28);
+            }
+        }
+
+        // Breath, lightning, sparks, rings, motes and sleep letters, on top of everything else.
         protected void RenderHdrVolumetricBreathAndParticles(Graphics g, int winX, int winY, int clipW, int clipH, int activeBreathCode, float scale)
         {
-            bool hasActiveBeam = (_muzzleFlashHeat > 0.08f && SleepBlend < 0.3f);
-            bool hasVolumetric = hasActiveBeam;
-            if (!hasVolumetric)
+            float vfxScale = Math.Max(0.62f, scale);
+            bool breathing = _muzzleFlashHeat > 0.08f && SleepBlend < 0.3f;
+            float mx = 0f, my = 0f;
+            Color breath = BreathColour(activeBreathCode);
+            if (breathing)
             {
-                for (int i = 0; i < Particles.Count; i++)
+                GetOpenJawsMouthWorldPos(scale, out mx, out my);
+                mx -= winX;
+                my -= winY;
+
+                // The heart of the jet stays locked to the jaws, however fast the head moves.
+                float cosA = (float)Math.Cos(_lastBreathAimRad), sinA = (float)Math.Sin(_lastBreathAimRad);
+                float coreLen = Math.Min(_lastBreathReach * 0.92f, 195f * vfxScale);
+                _lights.Add(LightBatch.Disc, mx + cosA * coreLen * 0.45f, my + sinA * coreLen * 0.45f, coreLen * 1.7f, 120f * vfxScale, _lastBreathAimRad, breath, 0.55f * _muzzleFlashHeat);
+                const int tongues = 8;
+                for (int k = 0; k < tongues; k++)
                 {
-                    if (Particles[i].VfxSpriteIdx >= 0) { hasVolumetric = true; break; }
+                    double run = _animTime * 4.6 + (double)k / tongues;
+                    float scroll = (float)(run - Math.Floor(run));
+                    float dist = 12f * vfxScale + scroll * coreLen;
+                    float side = (float)Math.Sin(_animTime * 17.0 + k * 2.1) * 6f * scroll * vfxScale;
+                    float height = (24f + scroll * 46f) * vfxScale;
+                    float power = 256f * (float)Math.Sin(Math.Pow(scroll, 0.62) * Math.PI) * _muzzleFlashHeat;
+                    AddFlame(GetPrimaryBreathSpriteIdx(activeBreathCode, k), (int)(scroll * FlameBook.Frames * 1.3f) + k * 3,
+                        mx + cosA * dist - sinA * side, my + sinA * dist + cosA * side, height * (1.9f + scroll * 0.35f), height,
+                        _lastBreathAimRad + side * 0.012f, (int)power, clipW, clipH);
                 }
             }
 
-            if (hasVolumetric)
+            for (int i = 0; i < Particles.Count; i++)
             {
-                EnsureVfxLayerSize(clipW, clipH);
-                // Everything the last frame drew lies inside _vfxUsed, so clearing that leaves no ghost trails.
-                ClearPart(_vfxPixels, clipW, _vfxUsed);
-                _vfxUsed = Rectangle.Empty;
-                _flames.Clear();
+                Particle3D p = Particles[i];
+                if (p.VfxSpriteIdx < 0 || p.VfxSpriteIdx >= FlameBook.Kinds) continue;
+                float t = Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife));
+                float fade = t > 0.84f ? (1f - t) / 0.16f * 0.65f + 0.35f : (float)Math.Pow(t / 0.84f, 0.78);
+                // Each tongue plays its own loop while it burns out; crystals tumble as they spin.
+                int frame = p.IsIceShard ? (int)(p.AngleRad * 2.4f + 100f) : (int)((1f - t) * 13f) + (int)(p.SpinRadPerSec * 9f + 40f);
+                AddFlame(p.VfxSpriteIdx, frame, p.X - winX, p.Y - winY, p.Size * p.Stretch, p.Size, p.AngleRad, (int)(fade * (p.IsIceShard ? 256f : 240f)), clipW, clipH);
+            }
 
-                float vfxScale = Math.Max(0.62f, scale);
-
-                // 1. CONTINUOUS JAW-LOCKED CORE 3D FLAME JET CONE (100% attached to wide-open roaring mouth even during fast 2,500 px/s mouse drags!)
-                if (hasActiveBeam)
-                {
-                    float mxWorld, myWorld;
-                    GetOpenJawsMouthWorldPos(scale, out mxWorld, out myWorld);
-                    float mx = mxWorld - winX;
-                    float my = myWorld - winY;
-
-                    float aimRad = _lastBreathAimRad;
-                    float cosA = (float)Math.Cos(aimRad);
-                    float sinA = (float)Math.Sin(aimRad);
-                    float coreLen = Math.Min(_lastBreathReach * 0.92f, 195f * vfxScale);
-
-                    int coreTongues = 6;
-                    for (int k = 0; k < coreTongues; k++)
-                    {
-                        // Conveyor-belt scrolling phase (0 -> 1) shooting continuously out of the wide-open roaring throat!
-                        float scroll = (float)((_animTime * 5.8 + (double)k / coreTongues) % 1.0);
-                        float dist = (14f * vfxScale) + scroll * coreLen;
-                        float waveLat = (float)Math.Sin(_animTime * 22.0 + k * 2.1) * (4.5f * scroll * vfxScale);
-
-                        float tx = mx + cosA * dist - sinA * waveLat;
-                        float ty = my + sinA * dist + cosA * waveLat;
-
-                        float coneH = (22f + scroll * 38f) * vfxScale;
-                        float coneW = coneH * (1.75f + scroll * 0.35f);
-                        float env = (float)Math.Sin(Math.Pow(scroll, 0.65) * Math.PI);
-                        int intensity = (int)(245f * env * _muzzleFlashHeat);
-                        if (intensity > 5)
-                        {
-                            int spIdx = GetPrimaryBreathSpriteIdx(activeBreathCode, k);
-                            PremulTextureBuffer cbuf = _breathVfxBufs[spIdx];
-                            if (cbuf != null)
-                            {
-                                BlitAdditiveRotatedSprite(cbuf, tx, ty, coneW, coneH, aimRad + waveLat * 0.012f, intensity, clipW, clipH);
-                            }
-                        }
-                    }
-                }
-
-                // 2. Free-Billowing Turbulent 3D Volumetric Flame Tongues & Spinning 3D Ice Spears!
-                for (int i = 0; i < Particles.Count; i++)
-                {
-                    Particle3D p = Particles[i];
-                    if (p.VfxSpriteIdx < 0 || p.VfxSpriteIdx >= 8) continue;
-                    PremulTextureBuffer vbuf = _breathVfxBufs[p.VfxSpriteIdx];
-                    if (vbuf == null) continue;
-
-                    float t = Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife));
-                    float fade = (t > 0.84f) ? ((1.0f - t) / 0.16f * 0.65f + 0.35f) : (float)Math.Pow(t / 0.84f, 0.78);
-                    int intensity256 = Math.Max(0, Math.Min(265, (int)(fade * (p.IsIceShard ? 250f : 220f))));
-                    if (intensity256 <= 3) continue;
-
-                    BlitAdditiveRotatedSprite(
-                        vbuf,
-                        p.X - winX, p.Y - winY,
-                        p.Size * p.Stretch, p.Size,
-                        p.AngleRad, intensity256,
-                        clipW, clipH);
-                }
-
+            DrawLights();
+            if (_flames.Count > 0)
+            {
                 Rectangle fire = _vfxUsed;
-                if (Target != null && Target.Width == clipW && Target.Height == clipH)
+                LayeredCanvas target = Target;
+                if (!fire.IsEmpty) target.Add(fire.Top, fire.Bottom, delegate(int from, int to)
                 {
-                    Target.Add(fire.Top, fire.Bottom, delegate(int from, int to)
-                    {
-                        FillAllFlameRows(from, to);
-                        Target.BlendRows(_vfxPixels, fire, from, to, true);
-                    });
-                    _vfxUsed = Rectangle.Empty;
-                }
-                else
-                {
-                    FrameWork.Rows(fire.Top, fire.Bottom, fire.Width * 4, FillAllFlameRows);
-                    DrawFlameLayer(g, clipW, clipH);
-                }
+                    FillAllFlameRows(from, to);
+                    target.BlendRows(_vfxPixels, fire, from, to, true);
+                });
+                _vfxUsed = Rectangle.Empty;
             }
-            BeforeInk(g);
 
-            // Pass B: Incandescent Roaring Throat Illumination Glow right inside the wide-open jaws!
-            if (_muzzleFlashHeat > 0.05f && SleepBlend < 0.3f)
+            if (breathing)
             {
-                float mxW, myW;
-                GetOpenJawsMouthWorldPos(scale, out mxW, out myW);
-                float mx = mxW - winX;
-                float my = myW - winY;
-
-                Color mCol;
-                switch (activeBreathCode)
-                {
-                    case 2: mCol = Color.FromArgb(95, 225, 255); break;
-                    case 3: mCol = Color.FromArgb(45, 245, 175); break;
-                    case 4: mCol = Color.FromArgb(195, 95, 255); break;
-                    case 5: mCol = Color.FromArgb(255, 225, 120); break;
-                    default: mCol = Color.FromArgb(255, 130, 30); break;
-                }
-                float vfxScale = Math.Max(0.62f, scale);
-                float mr = (22f + (float)Math.Sin(_animTime * 40.0) * 3.5f) * vfxScale * _muzzleFlashHeat;
-                int ma = (int)(185 * _muzzleFlashHeat);
-                using (SolidBrush bOuter = new SolidBrush(Color.FromArgb(ma / 2, mCol)))
-                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(Math.Min(255, ma + 50), 255, 252, 225)))
-                {
-                    g.FillEllipse(bOuter, mx - mr, my - mr, mr * 2f, mr * 2f);
-                    float cr = mr * 0.38f;
-                    g.FillEllipse(bCore, mx - cr, my - cr, cr * 2f, cr * 2f);
-                }
+                float flicker = 1f + 0.12f * (float)Math.Sin(_animTime * 40.0), r = 58f * vfxScale * _muzzleFlashHeat * flicker;
+                _lights.Add(LightBatch.Disc, mx, my, r * 1.7f, r * 1.7f, 0f, breath, _muzzleFlashHeat);
+                _lights.Add(LightBatch.Star, mx, my, r * 2.4f, r * 1.1f, _lastBreathAimRad, Mix(breath, Color.White, 0.6f), _muzzleFlashHeat);
             }
 
-            // Pass C: Crisp Vector HDR Fractal Lightning Bolts, Motion-Streaked Cinder Sparks, Shockwaves & Sleep Zzz!
+            bool letters = false;
             for (int i = 0; i < Particles.Count; i++)
             {
                 Particle3D p = Particles[i];
                 if (p.VfxSpriteIdx >= 0) continue;
-
-                float px = p.X - winX;
-                float py = p.Y - winY;
-
-                float t = Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife));
+                if (p.IsSleepZ) { letters = true; continue; }
+                float px = p.X - winX, py = p.Y - winY, t = Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife));
 
                 if (p.IsLightningBolt && p.BoltPoints != null)
                 {
-                    int la = (int)(250 * t);
-                    if (la <= 8) continue;
-                    PointF[] shifted = new PointF[p.BoltPoints.Length];
-                    for (int k = 0; k < shifted.Length; k++)
-                        shifted[k] = new PointF(p.BoltPoints[k].X - winX, p.BoltPoints[k].Y - winY);
-
-                    using (Pen pCorona = new Pen(Color.FromArgb(la / 2, p.MainColor), 8.5f * p.Size))
-                    using (Pen pMid = new Pen(Color.FromArgb(la * 4 / 5, p.SubColor), 4.0f * p.Size))
-                    using (Pen pCore = new Pen(Color.FromArgb(la, 255, 255, 255), 1.8f * p.Size))
-                    {
-                        pCorona.LineJoin = LineJoin.Round;
-                        pMid.LineJoin = LineJoin.Round;
-                        pCore.LineJoin = LineJoin.Round;
-                        g.DrawLines(pCorona, shifted);
-                        g.DrawLines(pMid, shifted);
-                        g.DrawLines(pCore, shifted);
-
-                        if (p.BoltBranch != null)
-                        {
-                            PointF[] br = new PointF[p.BoltBranch.Length];
-                            for (int k = 0; k < br.Length; k++)
-                                br[k] = new PointF(p.BoltBranch[k].X - winX, p.BoltBranch[k].Y - winY);
-                            using (Pen pBrOut = new Pen(Color.FromArgb(la * 2 / 3, p.MainColor), 3.6f * p.Size))
-                            using (Pen pBrIn = new Pen(Color.FromArgb(la, 255, 255, 255), 1.3f * p.Size))
-                            {
-                                g.DrawLines(pBrOut, br);
-                                g.DrawLines(pBrIn, br);
-                            }
-                        }
-                    }
+                    AddParticleBolt(p.BoltPoints, winX, winY, 2.1f * p.Size, p, t);
+                    if (p.BoltBranch != null) AddParticleBolt(p.BoltBranch, winX, winY, 1.2f * p.Size, p, t * 0.9f);
                     continue;
                 }
-
-                if (px < -70 || py < -70 || px > clipW + 70 || py > clipH + 70) continue;
-
+                if (px < -90f || py < -90f || px > clipW + 90f || py > clipH + 90f) continue;
                 if (p.IsShockwave)
                 {
-                    int sa = (int)(220 * t * t);
-                    using (Pen swPen = new Pen(Color.FromArgb(sa, p.MainColor), 4.5f * t + 1f))
-                        g.DrawEllipse(swPen, px - p.Size, py - p.Size, p.Size * 2f, p.Size * 2f);
-                    continue;
+                    float size = p.Size * 2f / 0.84f;
+                    _lights.Add(LightBatch.Ring, px, py, size, size, 0f, p.MainColor, t * 1.1f);
+                    _lights.Add(LightBatch.Disc, px, py, size * 0.9f, size * 0.9f, 0f, p.MainColor, t * t * 0.35f);
                 }
-
-                if (p.IsSleepZ)
+                else if (p.IsEmberSpark)
                 {
-                    int za = (int)(220 * Math.Sin(t * Math.PI));
-                    if (za > 5)
-                    {
-                        using (Font fz = new Font("Segoe UI", Math.Max(7f, p.Size), FontStyle.Bold | FontStyle.Italic))
-                        using (SolidBrush bz = new SolidBrush(Color.FromArgb(za, p.MainColor)))
-                            g.DrawString(p.TextGlyph, fz, bz, px, py);
-                    }
-                    continue;
+                    PointF[] path = new PointF[] { new PointF(px, py), new PointF(px - p.VX * 0.030f, py - p.VY * 0.030f) };
+                    _lights.Beam(path, new float[] { p.Size * 0.42f * (0.4f + 0.6f * t), 0.15f }, p.SubColor, p.MainColor, t);
                 }
-
-                if (p.IsEmberSpark)
+                else
                 {
-                    int ea = (int)(245 * t);
-                    if (ea <= 6) continue;
-                    float tailX = px - p.VX * 0.028f;
-                    float tailY = py - p.VY * 0.028f;
-                    using (Pen pGlow = new Pen(Color.FromArgb(ea / 2, p.MainColor), p.Size * 1.9f))
-                    using (Pen pHot = new Pen(Color.FromArgb(ea, p.SubColor), p.Size * 0.85f))
-                    {
-                        pGlow.StartCap = LineCap.Round;
-                        pGlow.EndCap = LineCap.Round;
-                        pHot.StartCap = LineCap.Round;
-                        pHot.EndCap = LineCap.Round;
-                        g.DrawLine(pGlow, tailX, tailY, px, py);
-                        g.DrawLine(pHot, tailX, tailY, px, py);
-                    }
-                    continue;
+                    // Motes twinkle: every one at its own pace.
+                    float size = p.Size * (0.5f + 0.5f * t), blink = 0.72f + 0.28f * (float)Math.Sin(_animTime * 11.0 + p.Size * 40f);
+                    _lights.Add(LightBatch.Disc, px, py, size * 5f, size * 5f, 0f, p.MainColor, t * 0.85f);
+                    _lights.Add(LightBatch.Star, px, py, size * 6.2f, size * 6.2f, p.Size, Mix(p.MainColor, Color.White, 0.55f), t * blink);
                 }
+            }
+            DrawLights();
+            if (!letters) return;
 
-                int alpha = (int)(235 * t * t);
-                if (alpha <= 5) continue;
-                float r = p.Size * (0.5f + 0.5f * t);
-                using (SolidBrush bGlow = new SolidBrush(Color.FromArgb(alpha / 2, p.MainColor)))
-                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(alpha, 255, 248, 205)))
-                {
-                    g.FillEllipse(bGlow, px - r * 1.65f, py - r * 1.65f, r * 3.3f, r * 3.3f);
-                    g.FillEllipse(bCore, px - r * 0.68f, py - r * 0.68f, r * 1.36f, r * 1.36f);
-                }
+            BeforeInk(g);
+            for (int i = 0; i < Particles.Count; i++)
+            {
+                Particle3D p = Particles[i];
+                if (!p.IsSleepZ) continue;
+                int za = (int)(220 * Math.Sin(Math.Max(0f, Math.Min(1f, p.Life / p.MaxLife)) * Math.PI));
+                if (za <= 5) continue;
+                using (Font fz = new Font("Segoe UI", Math.Max(7f, p.Size), FontStyle.Bold | FontStyle.Italic))
+                using (SolidBrush bz = new SolidBrush(Color.FromArgb(za, p.MainColor)))
+                    g.DrawString(p.TextGlyph, fz, bz, p.X - winX, p.Y - winY);
             }
         }
 
-        private void DrawFlameLayer(Graphics g, int clipW, int clipH)
+        private void AddParticleBolt(PointF[] points, int winX, int winY, float width, Particle3D p, float power)
         {
-            if (_vfxLayer == null) _vfxLayer = new Bitmap(clipW, clipH, PixelFormat.Format32bppPArgb);
-            BitmapData vbd = _vfxLayer.LockBits(new Rectangle(0, 0, clipW, clipH), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
-            try
+            PointF[] path = new PointF[points.Length];
+            float[] thick = new float[points.Length];
+            for (int k = 0; k < path.Length; k++)
             {
-                Marshal.Copy(_vfxPixels, 0, vbd.Scan0, _vfxPixels.Length);
+                path[k] = new PointF(points[k].X - winX, points[k].Y - winY);
+                thick[k] = width * (1f - 0.7f * k / (path.Length - 1f));
             }
-            finally
-            {
-                _vfxLayer.UnlockBits(vbd);
-            }
-            InterpolationMode prev = g.InterpolationMode;
-            g.InterpolationMode = InterpolationMode.NearestNeighbor;
-            g.DrawImageUnscaled(_vfxLayer, 0, 0);
-            g.InterpolationMode = prev;
+            _lights.Beam(path, thick, Mix(p.SubColor, Color.White, 0.6f), p.MainColor, Math.Min(1f, power * 1.4f));
         }
 
         // One glowing flame tongue, turned around its center.
@@ -2270,12 +1644,13 @@ namespace DesktopDragon3D
                         uint sg = (((ag >> 8) & 0xFFu) * power) >> 8;
                         uint sb = (((rb >> 8) & 0xFFu) * power) >> 8;
 
-                        // HDR Additive-Screen Accumulation: overlaps glow incandescent white-hot while staying opaque on bright windows!
+                        // Between covering and adding: overlaps grow hotter, yet every tongue keeps its own shape and colour.
                         uint dst = (uint)*px;
                         uint da = dst >> 24;
-                        uint nr = Math.Min(255u, ((dst >> 16) & 0xFFu) + sr);
-                        uint ng = Math.Min(255u, ((dst >> 8) & 0xFFu) + sg);
-                        uint nb = Math.Min(255u, (dst & 0xFFu) + sb);
+                        uint keep = 256u - (Math.Min(255u, sa) * 205u >> 8);
+                        uint nr = Math.Min(255u, (((dst >> 16) & 0xFFu) * keep >> 8) + sr);
+                        uint ng = Math.Min(255u, (((dst >> 8) & 0xFFu) * keep >> 8) + sg);
+                        uint nb = Math.Min(255u, ((dst & 0xFFu) * keep >> 8) + sb);
                         uint na = dst == 0u ? sa : da + (((255u - da) * Math.Min(255u, sa) + 127u) >> 8);
                         na = Math.Min(255u, Math.Max(na, Math.Max(nr, Math.Max(ng, nb))));
                         *px = (int)((na << 24) | (nr << 16) | (ng << 8) | nb);
@@ -2494,7 +1869,7 @@ namespace DesktopDragon3D
                     peer.CurrentHp, peer.MaxHp, peer.RespawnTimer, peer.HitFlashTimer, peer.InvulnTimer,
                     peer.SpeechBubbleText, peer.SpeechBubbleTimer,
                     peer.PhoenixStar, peer.NirvanaReady, 0f,
-                    peerDStar);
+                    peerDStar, _renderer.HeadRoom);
             }
 
             byte alpha = (peer.RespawnTimer > 0.05f || peer.CurrentHp <= 0) ? (byte)95 : (byte)250;
@@ -3225,7 +2600,7 @@ namespace DesktopDragon3D
                         _room.LocalHp, _room.LocalMaxHp, _room.LocalRespawnTimer, _room.LocalHitFlashTimer, _room.LocalInvulnTimer,
                         _room.LocalSpeechBubble, _room.LocalSpeechTimer,
                         localPStar, _room.LocalNirvanaReady, _room.LocalNirvanaCooldown,
-                        _state.GetDragonStar());
+                        _state.GetDragonStar(), _renderer.HeadRoom);
 
                     DragonOverheadHudRenderer.DrawFloatingDamageNumbers(g, _room.FloatingTexts, winX, winY, _canvasSize);
                 }
@@ -3235,7 +2610,7 @@ namespace DesktopDragon3D
                     float bt = Math.Min(1f, _bannerTimer * 0.9f);
                     int ba = (int)(245 * bt);
                     float bx = (_headX - winX);
-                    float by = (_headY - winY) - 76f * scale - (3.5f - Math.Min(3.5f, _bannerTimer)) * 8f;
+                    float by = (_headY - winY) - Math.Max(76f * scale, _renderer.HeadRoom + 14f) - (3.5f - Math.Min(3.5f, _bannerTimer)) * 8f;
                     using (Font fBan = new Font("Segoe UI", 10.5f, FontStyle.Bold))
                     using (SolidBrush bBack = new SolidBrush(Color.FromArgb(ba * 4 / 5, 18, 12, 28)))
                     using (SolidBrush bText = new SolidBrush(Color.FromArgb(ba, 255, 235, 115)))
@@ -3321,6 +2696,8 @@ namespace DesktopDragon3D
             _appIcon = CreateIconFromBitmap(_assets.Palettes[1].HeadAwake);
             _room = new DragonRoomManager(_state);
             PortalEntrance.Warm();
+            // Models, metals, flames and scale patterns are made ahead of time: putting something on must not make the mascot stutter.
+            ThreadPool.QueueUserWorkItem(delegate { GearModels.Warm(); FlameBook.Warm(); });
 
             _nestForm = new CloudNestForm(_state, _assets.CloudNest);
             _edgeOrbForm = new EdgeMenuOrbForm(_state, _assets.Palettes[1].HeadAwake);
@@ -3421,7 +2798,7 @@ namespace DesktopDragon3D
         private void RefreshOrbIcon()
         {
             _edgeOrbForm.SetIcon(_state.ActiveMascot == MascotKind.Phoenix
-                ? _assets.GetPhoenixArt(_state.GetPhoenixStar()).Head
+                ? _assets.GetPhoenixArt(_state.GetPhoenixStar(), _state.GetActiveLoadout().SkinCode).Head
                 : _assets.Palettes[_state.GetActiveLoadout().PaletteIdx].HeadAwake);
         }
 
@@ -3641,494 +3018,6 @@ namespace DesktopDragon3D
     }
 
     // =========================================================================
-    // 4X SUPERSAMPLED REAL-3D-ENGINE HD SHOP ATLAS GENERATOR (160x160 x 44)
-    // =========================================================================
-    internal static class ShopAtlasGenerator
-    {
-        private const int S = 320;      // 4x supersampled render canvas per icon!
-        private const int Cell = 160;   // Crisp 2x Retina output tile in shop_icons_atlas.png (1280 x 960)
-        private const int Cols = 8;
-        private const int Rows = 6;
-
-        public static void GenerateHdShopAtlas(DragonAssetBundle assets, string outPath)
-        {
-            using (Bitmap atlas = new Bitmap(Cols * Cell, Rows * Cell, PixelFormat.Format32bppArgb))
-            {
-                using (Graphics ga = Graphics.FromImage(atlas))
-                {
-                    ga.Clear(Color.Transparent);
-                }
-
-                for (int idx = 0; idx < ShopCatalog.Items.Count && idx < 44; idx++)
-                {
-                    ShopItemDef item = ShopCatalog.Items[idx];
-                    using (Bitmap hiCard = RenderSingleShopCardHiRes(assets, item))
-                    using (Bitmap sharpTile = ScaledSpriteCache.ResizeAndSharpenArgb(hiCard, Cell, Cell, 0.34f))
-                    {
-                        int r = idx / Cols;
-                        int c = idx % Cols;
-                        using (Graphics ga = Graphics.FromImage(atlas))
-                        {
-                            ga.CompositingMode = CompositingMode.SourceCopy;
-                            ga.DrawImage(sharpTile, new Rectangle(c * Cell, r * Cell, Cell, Cell));
-                        }
-                    }
-                }
-
-                atlas.Save(outPath, ImageFormat.Png);
-            }
-        }
-
-        private static Bitmap RenderSingleShopCardHiRes(DragonAssetBundle assets, ShopItemDef item)
-        {
-            Bitmap bmp = new Bitmap(S, S, PixelFormat.Format32bppArgb);
-            using (Graphics g = Graphics.FromImage(bmp))
-            {
-                g.SmoothingMode = SmoothingMode.HighQuality;
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.Clear(Color.Transparent);
-
-                bool isPrismatic = (item.Id == "skin_rainbow" || item.Id == "breath_cosmic" || item.Id == "eye_divine" || item.Id == "whisker_galaxy");
-
-                // 1. Outer Metallic Frame Base
-                using (GraphicsPath outerPath = UiDraw.RoundRect(4f, 4f, S - 8f, S - 8f, 36f))
-                using (LinearGradientBrush frameBase = new LinearGradientBrush(
-                    new Rectangle(0, 0, S, S),
-                    Color.FromArgb(62, 50, 82),
-                    Color.FromArgb(20, 16, 30),
-                    LinearGradientMode.ForwardDiagonal))
-                {
-                    g.FillPath(frameBase, outerPath);
-                }
-
-                // 2. Strictly Clipped Inner Velvet Stage + Radial Rarity Spotlight + 3D Dragon Portrait!
-                using (GraphicsPath innerClip = UiDraw.RoundRect(14f, 14f, S - 28f, S - 28f, 26f))
-                {
-                    using (LinearGradientBrush stageBg = new LinearGradientBrush(
-                        new Rectangle(14, 14, S - 28, S - 28),
-                        Color.FromArgb(26, 20, 42),
-                        Color.FromArgb(11, 9, 18),
-                        LinearGradientMode.Vertical))
-                    {
-                        g.FillPath(stageBg, innerClip);
-                    }
-
-                    GraphicsState clipState = g.Save();
-                    g.SetClip(innerClip);
-
-                    // Radial rarity spotlight
-                    DrawRadialAura(g, S * 0.52f, S * 0.50f, S * 0.54f, item.AccentColor, isPrismatic ? 115 : 105);
-                    if (isPrismatic)
-                    {
-                        DrawRadialAura(g, S * 0.30f, S * 0.34f, S * 0.36f, Color.FromArgb(80, 235, 255), 85);
-                        DrawRadialAura(g, S * 0.74f, S * 0.68f, S * 0.38f, Color.FromArgb(255, 195, 70), 85);
-                    }
-
-                    // Subtle celestial bokeh motes
-                    Random bokehRng = new Random(1000 + item.AtlasIndex * 37);
-                    for (int m = 0; m < 9; m++)
-                    {
-                        float mx = 26f + (float)bokehRng.NextDouble() * (S - 52f);
-                        float my = 26f + (float)bokehRng.NextDouble() * (S - 52f);
-                        float mr = 2.5f + (float)bokehRng.NextDouble() * 4.5f;
-                        using (SolidBrush mb = new SolidBrush(Color.FromArgb(55, 255, 240, 190)))
-                        {
-                            g.FillEllipse(mb, mx - mr, my - mr, mr * 2f, mr * 2f);
-                        }
-                    }
-
-                    // Render Category-Specific 3D Dragon & Equipment Showcase!
-                    RenderItem3DPortrait(g, assets, item);
-
-                    // Soft inner vignette shadow around edges for deep 3D shadowbox feel
-                    using (Pen innerVig = new Pen(Color.FromArgb(115, 6, 4, 12), 10f))
-                    {
-                        g.DrawPath(innerVig, innerClip);
-                    }
-
-                    g.Restore(clipState);
-
-                    // 3. Crisp Double-Beveled Metallic Ornate Border & Corner Studs (drawn cleanly over clipped edge!)
-                    Color rimBright = LightenColor(item.AccentColor, 0.42f);
-                    Color rimDark = DarkenColor(item.AccentColor, 0.48f);
-                    using (GraphicsPath outerRim = UiDraw.RoundRect(5f, 5f, S - 10f, S - 10f, 35f))
-                    using (LinearGradientBrush metalBr = new LinearGradientBrush(
-                        new Rectangle(0, 0, S, S), rimBright, rimDark, LinearGradientMode.ForwardDiagonal))
-                    using (Pen pOuter = new Pen(metalBr, 5.5f))
-                    using (Pen pInner = new Pen(Color.FromArgb(215, rimBright), 2.4f))
-                    using (Pen pSpec = new Pen(Color.FromArgb(145, 255, 255, 245), 1.4f))
-                    {
-                        g.DrawPath(pOuter, outerRim);
-                        g.DrawPath(pInner, innerClip);
-                        g.DrawArc(pSpec, 15f, 15f, 52f, 52f, 180f, 90f);
-                    }
-
-                    // 4 Corner Royal Diamond Filigree Accents
-                    float[] corners = new float[] { 20f, 20f, S - 20f, 20f, 20f, S - 20f, S - 20f, S - 20f };
-                    for (int k = 0; k < 8; k += 2)
-                    {
-                        UiDraw.DrawGemIcon(g, corners[k], corners[k + 1], 6.2f, rimBright);
-                    }
-                }
-            }
-            return bmp;
-        }
-
-        private static void RenderItem3DPortrait(Graphics g, DragonAssetBundle assets, ShopItemDef item)
-        {
-            using (Dragon3DRenderer r = new Dragon3DRenderer(assets))
-            {
-                r.UseStarRegaliaDefaults = false;
-                DragonVisualLoadout gear = new DragonVisualLoadout();
-                gear.PaletteIdx = 1;
-                RealmInfo realm = DragonStateData.Realms[1];
-
-                switch (item.Category)
-                {
-                    case EquipCategory.Skin:
-                    {
-                        // Full S-Coiled Imperial 3D Dragon Medallion showcasing Head, Horns, Claws, Scaled Body & Tail Plume!
-                        bool isAuto = (item.VisualCode < 0);
-                        gear.PaletteIdx = isAuto ? 0 : item.VisualCode;
-                        if (isAuto)
-                        {
-                            // Evolution Halo behind Auto-Realm Skin so user sees it evolves dynamically with level!
-                            using (Pen pEvo1 = new Pen(Color.FromArgb(135, 255, 215, 85), 4.5f))
-                            using (Pen pEvo2 = new Pen(Color.FromArgb(95, 95, 235, 255), 3.0f))
-                            {
-                                pEvo1.DashStyle = DashStyle.DashDot;
-                                g.DrawEllipse(pEvo1, 46f, 44f, 228f, 228f);
-                                g.DrawEllipse(pEvo2, 66f, 64f, 188f, 188f);
-                            }
-                        }
-
-                        PointF[] skinCurve = new PointF[]
-                        {
-                            new PointF(176f, 122f), // Neck Socket (large 3D Head commands upper-right!)
-                            new PointF(120f, 150f), // Muscular Chest & Front Clawed Leg
-                            new PointF(68f,  196f), // Wide Left Scaled Bend
-                            new PointF(128f, 250f), // Lush Bottom Scaled Torso & Ivory Belly
-                            new PointF(216f, 244f), // Lower-Right Sweep & Hind Leg
-                            new PointF(264f, 188f)  // Upward-Curling Fiery 3D Tail Plume!
-                        };
-                        r.SetSculptedPortraitPose(skinCurve, 28, -3f, 1.0f, 0.94f, 0);
-                        RealmInfo skinRealm = new RealmInfo(1, 5, item.Name, gear.PaletteIdx, item.AccentColor, item.AccentColor, 28);
-                        r.RenderDragon(g, 0, 0, S, S, skinRealm, gear, 0.94f, 28, 120f, false, 0.15f);
-                        break;
-                    }
-
-                    case EquipCategory.Breath:
-                    {
-                        // Lifted 3D Roaring Dragon Head on Left blasting thick, billowing HDR 3D Volumetric Flame / Ice / Lightning!
-                        gear.PaletteIdx = 1;
-                        gear.BreathCode = item.VisualCode;
-                        r.ResetPose(84f, 184f);
-                        PointF aimPt = new PointF(302f, 128f);
-                        for (int step = 0; step < 26; step++)
-                        {
-                            r.StepPreviewPose(0.022f, 84f, 180f, -9f, 0.92f, 18, 0, false, new PointF(84f, 180f));
-                            if (step >= 4)
-                            {
-                                r.StreamContinuous3DBreath(0.022f, gear.BreathCode, 0.92f, 0f, 0f, aimPt);
-                            }
-                        }
-                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 0.92f, 18, 210f, false, 0.95f);
-                        break;
-                    }
-
-                    case EquipCategory.Armor:
-                    {
-                        // Heroic 3D Dragon Chest, Shoulder & Foreleg + Prominent Sculpted 256px 3D Metallic Pauldron Showcase!
-                        gear.PaletteIdx = 1;
-                        gear.ArmorCode = item.VisualCode;
-                        PointF[] armorCurve = new PointF[]
-                        {
-                            new PointF(214f, 108f),
-                            new PointF(150f, 152f),
-                            new PointF(84f,  196f),
-                            new PointF(26f,  238f)
-                        };
-                        r.SetSculptedPortraitPose(armorCurve, 18, -4f, 1.0f, 1.08f, 0);
-                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 1.08f, 18, 90f, false, 0.1f);
-
-                        if (gear.ArmorCode >= 1 && gear.ArmorCode <= 4 && assets.Armors[gear.ArmorCode] != null)
-                        {
-                            // Foreground gleaming 3D Shoulder Pauldron showcase right over the dragon's shoulder!
-                            DrawRadialAura(g, 134f, 184f, 76f, item.AccentColor, 145);
-                            g.DrawImage(assets.Armors[gear.ArmorCode], 72f, 122f, 124f, 124f);
-                        }
-                        break;
-                    }
-
-                    case EquipCategory.Robe:
-                    {
-                        // Sweeping 3D Dragon Shoulders & Torso wrapped in smooth billowing Imperial Silk Long Bào!
-                        gear.PaletteIdx = 1;
-                        gear.RobeCode = item.VisualCode;
-                        PointF[] robeCurve = new PointF[]
-                        {
-                            new PointF(186f, 118f),
-                            new PointF(126f, 150f),
-                            new PointF(70f,  198f),
-                            new PointF(132f, 250f),
-                            new PointF(224f, 242f),
-                            new PointF(268f, 190f)
-                        };
-
-                        if (gear.RobeCode > 0)
-                        {
-                            // Back-pass wide celestial silk drape behind dragon shoulders
-                            PointF[] backDrape = new PointF[]
-                            {
-                                new PointF(58f,  166f),
-                                new PointF(112f, 84f),
-                                new PointF(198f, 88f),
-                                new PointF(266f, 154f)
-                            };
-                            using (Pen pBackGlow = new Pen(Color.FromArgb(85, item.AccentColor), 24f))
-                            using (Pen pBackSilk = new Pen(Color.FromArgb(195, DarkenColor(item.AccentColor, 0.18f)), 13f))
-                            using (Pen pBackTrim = new Pen(Color.FromArgb(220, 255, 238, 160), 2.5f))
-                            {
-                                pBackGlow.StartCap = pBackSilk.StartCap = pBackTrim.StartCap = LineCap.Round;
-                                pBackGlow.EndCap = pBackSilk.EndCap = pBackTrim.EndCap = LineCap.Round;
-                                g.DrawCurve(pBackGlow, backDrape, 0.6f);
-                                g.DrawCurve(pBackSilk, backDrape, 0.6f);
-                                g.DrawCurve(pBackTrim, backDrape, 0.6f);
-                            }
-                        }
-
-                        r.SetSculptedPortraitPose(robeCurve, 26, -3f, 1.0f, 0.92f, 0);
-                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 0.92f, 26, 150f, false, 0.15f);
-
-                        if (gear.RobeCode > 0)
-                        {
-                            // Front-pass smooth C-flowing Hỗn Thiên Lăng silk sash wrapping gracefully in front of torso!
-                            PointF[] frontSash = new PointF[]
-                            {
-                                new PointF(46f,  218f),
-                                new PointF(122f, 252f),
-                                new PointF(212f, 212f),
-                                new PointF(274f, 146f)
-                            };
-                            using (Pen pAura = new Pen(Color.FromArgb(105, item.AccentColor), 24f))
-                            using (Pen pSilk = new Pen(Color.FromArgb(238, item.AccentColor), 13.5f))
-                            using (Pen pGold = new Pen(Color.FromArgb(248, 255, 245, 180), 3.2f))
-                            {
-                                pAura.StartCap = pSilk.StartCap = pGold.StartCap = LineCap.Round;
-                                pAura.EndCap = pSilk.EndCap = pGold.EndCap = LineCap.Triangle;
-                                g.DrawCurve(pAura, frontSash, 0.55f);
-                                g.DrawCurve(pSilk, frontSash, 0.55f);
-                                g.DrawCurve(pGold, frontSash, 0.55f);
-                            }
-                        }
-                        break;
-                    }
-
-                    case EquipCategory.Hat:
-                    {
-                        // Royal Close-up Portrait centered on the 3D Dragon Brow & Prominent Sculpted 256px 3D Crown!
-                        gear.PaletteIdx = 1;
-                        gear.HatCode = 0; // Draw dragon head first, then draw crisp hero-scaled 3D Crown right on brow!
-                        if (item.VisualCode == 4)
-                        {
-                            // Radiant Sun-God Halo behind head for Thần Miện Thái Dương!
-                            using (Pen pSun1 = new Pen(Color.FromArgb(165, 255, 218, 85), 5.0f))
-                            using (Pen pSun2 = new Pen(Color.FromArgb(120, 235, 125, 255), 3.0f))
-                            {
-                                pSun2.DashStyle = DashStyle.DashDot;
-                                g.DrawEllipse(pSun1, 56f, 44f, 196f, 196f);
-                                g.DrawEllipse(pSun2, 72f, 60f, 164f, 164f);
-                            }
-                        }
-                        PointF[] hatCurve = new PointF[]
-                        {
-                            new PointF(132f, 212f),
-                            new PointF(68f,  256f),
-                            new PointF(12f,  302f)
-                        };
-                        r.SetSculptedPortraitPose(hatCurve, 14, 5f, 1.0f, 1.28f, 0);
-                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 1.28f, 14, 80f, false, 0.1f);
-
-                        if (item.VisualCode >= 1 && item.VisualCode <= 4 && assets.Hats[item.VisualCode] != null)
-                        {
-                            DrawRadialAura(g, 166f, 126f, 72f, item.AccentColor, 140);
-                            GraphicsState hst = g.Save();
-                            g.TranslateTransform(166f, 130f);
-                            g.RotateTransform(-5f);
-                            g.DrawImage(assets.Hats[item.VisualCode], -54f, -54f, 108f, 108f);
-                            g.Restore(hst);
-                        }
-                        break;
-                    }
-
-                    case EquipCategory.Eyes:
-                    {
-                        // Macro Close-up on the Fierce 3D Dragon Eye Socket + Radiant Star-Flare & Comet Light-Trail!
-                        gear.PaletteIdx = 1;
-                        gear.EyeCode = item.VisualCode;
-                        PointF[] eyeCurve = new PointF[]
-                        {
-                            new PointF(118f, 184f),
-                            new PointF(38f,  242f),
-                            new PointF(-28f, 298f)
-                        };
-                        r.SetSculptedPortraitPose(eyeCurve, 12, 5f, 1.0f, 1.56f, 0);
-                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 1.56f, 12, 260f, false, gear.EyeCode > 0 ? 0.95f : 0.0f);
-
-                        if (gear.EyeCode > 0)
-                        {
-                            // Crisp 4-point star glint on the glowing dragon eye
-                            float headRad = r.GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
-                            float upX = (float)Math.Sin(headRad);
-                            float upY = -(float)Math.Cos(headRad);
-                            float ex = 118f + (float)Math.Cos(headRad) * (27f * 1.56f) + upX * (8f * 1.56f);
-                            float ey = 184f + (float)Math.Sin(headRad) * (27f * 1.56f) + upY * (8f * 1.56f);
-                            using (Pen pStar = new Pen(Color.FromArgb(235, 255, 255, 245), 3.0f))
-                            {
-                                pStar.StartCap = LineCap.Triangle;
-                                pStar.EndCap = LineCap.Triangle;
-                                g.DrawLine(pStar, ex - 28f, ey, ex + 28f, ey);
-                                g.DrawLine(pStar, ex, ey - 22f, ex, ey + 22f);
-                            }
-                        }
-                        break;
-                    }
-
-                    case EquipCategory.Whiskers:
-                    {
-                        // Close-up 3D Dragon Snout with graceful S-flowing 3D Whiskers anchored directly at the snout sockets!
-                        gear.PaletteIdx = 1;
-                        gear.WhiskerCode = item.VisualCode;
-                        PointF[] whiskCurve = new PointF[]
-                        {
-                            new PointF(152f, 122f),
-                            new PointF(84f,  158f),
-                            new PointF(18f,  210f)
-                        };
-                        r.SetSculptedPortraitPose(whiskCurve, 14, 4f, 1.0f, 1.08f, gear.WhiskerCode);
-                        r.RenderDragon(g, 0, 0, S, S, realm, gear, 1.08f, 14, 140f, false, 0.1f);
-
-                        // Smooth organic S-wave showcase whiskers anchored right at the dragon's upper lip!
-                        PointF[] fgW1 = new PointF[] { new PointF(206f, 118f), new PointF(164f, 178f), new PointF(98f, 192f), new PointF(44f, 238f) };
-                        PointF[] fgW2 = new PointF[] { new PointF(214f, 134f), new PointF(184f, 214f), new PointF(122f, 236f), new PointF(64f, 268f) };
-                        using (Pen pAura = new Pen(Color.FromArgb(125, item.AccentColor), 14f))
-                        using (Pen pMain = new Pen(Color.FromArgb(242, item.AccentColor), 7.2f))
-                        using (Pen pCore = new Pen(Color.FromArgb(252, 255, 252, 235), 2.6f))
-                        {
-                            pAura.StartCap = pMain.StartCap = pCore.StartCap = LineCap.Round;
-                            pAura.EndCap = pMain.EndCap = pCore.EndCap = LineCap.Triangle;
-                            if (gear.WhiskerCode == 3)
-                            {
-                                PointF[] boltW1 = new PointF[] { new PointF(206f, 118f), new PointF(172f, 168f), new PointF(180f, 182f), new PointF(114f, 206f), new PointF(120f, 220f), new PointF(48f, 244f) };
-                                PointF[] boltW2 = new PointF[] { new PointF(214f, 134f), new PointF(188f, 198f), new PointF(196f, 212f), new PointF(134f, 242f), new PointF(70f, 268f) };
-                                g.DrawLines(pAura, boltW1); g.DrawLines(pAura, boltW2);
-                                g.DrawLines(pMain, boltW1); g.DrawLines(pMain, boltW2);
-                                g.DrawLines(pCore, boltW1); g.DrawLines(pCore, boltW2);
-                            }
-                            else
-                            {
-                                g.DrawCurve(pAura, fgW1, 0.55f); g.DrawCurve(pAura, fgW2, 0.55f);
-                                g.DrawCurve(pMain, fgW1, 0.55f); g.DrawCurve(pMain, fgW2, 0.55f);
-                                g.DrawCurve(pCore, fgW1, 0.55f); g.DrawCurve(pCore, fgW2, 0.55f);
-                            }
-                        }
-                        break;
-                    }
-
-                    case EquipCategory.Claws:
-                    {
-                        // Crisp HD Macro of Sculpted 3D Golden-Taloned Dragon Foreleg clutching 3D Elemental Dragon Pearl!
-                        Bitmap legBmp = assets.Palettes[1].Leg;
-                        if (item.VisualCode > 0)
-                        {
-                            DrawRadialAura(g, 192f, 196f, 92f, item.AccentColor, 185);
-                        }
-
-                        GraphicsState lst = g.Save();
-                        g.TranslateTransform(138f, 146f);
-                        g.RotateTransform(-8f);
-                        g.DrawImage(legBmp, -105f, -102f, 210f, 210f);
-                        g.Restore(lst);
-
-                        if (item.VisualCode > 0)
-                        {
-                            float ox = 194f, oy = 198f;
-                            if (item.VisualCode >= 3)
-                            {
-                                // Radiant 3D Sovereign / Thunder Dragon Pearl inside talons!
-                                DrawRadialAura(g, ox, oy, 56f, item.AccentColor, 220);
-                                using (SolidBrush bMid = new SolidBrush(Color.FromArgb(225, item.AccentColor)))
-                                using (SolidBrush bCore = new SolidBrush(Color.FromArgb(250, 255, 252, 225)))
-                                using (SolidBrush bGlint = new SolidBrush(Color.FromArgb(255, 255, 255, 255)))
-                                {
-                                    g.FillEllipse(bMid, ox - 30f, oy - 30f, 60f, 60f);
-                                    g.FillEllipse(bCore, ox - 20f, oy - 20f, 40f, 40f);
-                                    g.FillEllipse(bGlint, ox - 13f, oy - 14f, 12f, 12f);
-                                }
-                                if (item.VisualCode == 3)
-                                {
-                                    using (Pen pArc = new Pen(Color.FromArgb(235, 180, 250, 255), 3.0f))
-                                    {
-                                        g.DrawLines(pArc, new PointF[] { new PointF(ox - 46f, oy - 18f), new PointF(ox - 18f, oy - 34f), new PointF(ox + 12f, oy - 24f), new PointF(ox + 44f, oy - 38f) });
-                                        g.DrawLines(pArc, new PointF[] { new PointF(ox - 38f, oy + 26f), new PointF(ox - 8f, oy + 36f), new PointF(ox + 22f, oy + 22f), new PointF(ox + 46f, oy + 34f) });
-                                    }
-                                }
-                            }
-                            else
-                            {
-                                // Blazing Fire Talons (1) or Crystalline Frost Talons (2)
-                                int vfxIdx = (item.VisualCode == 1) ? 0 : 4;
-                                if (assets.BreathSprites[vfxIdx] != null)
-                                {
-                                    GraphicsState fst = g.Save();
-                                    g.TranslateTransform(ox, oy);
-                                    g.RotateTransform(-25f);
-                                    g.DrawImage(assets.BreathSprites[vfxIdx], -58f, -46f, 116f, 92f);
-                                    g.Restore(fst);
-                                }
-                            }
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-
-        private static void DrawRadialAura(Graphics g, float cx, float cy, float radius, Color col, int centerAlpha)
-        {
-            if (radius < 4f) return;
-            using (GraphicsPath gp = new GraphicsPath())
-            {
-                gp.AddEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f);
-                using (PathGradientBrush pgb = new PathGradientBrush(gp))
-                {
-                    pgb.CenterPoint = new PointF(cx, cy);
-                    pgb.CenterColor = Color.FromArgb(Math.Max(0, Math.Min(255, centerAlpha)), col);
-                    pgb.SurroundColors = new Color[] { Color.FromArgb(0, col) };
-                    g.FillPath(pgb, gp);
-                }
-            }
-        }
-
-        private static Color LightenColor(Color c, float t)
-        {
-            return Color.FromArgb(c.A,
-                Math.Min(255, (int)(c.R + (255 - c.R) * t)),
-                Math.Min(255, (int)(c.G + (255 - c.G) * t)),
-                Math.Min(255, (int)(c.B + (255 - c.B) * t)));
-        }
-
-        private static Color DarkenColor(Color c, float t)
-        {
-            return Color.FromArgb(c.A,
-                Math.Max(0, (int)(c.R * (1f - t))),
-                Math.Max(0, (int)(c.G * (1f - t))),
-                Math.Max(0, (int)(c.B * (1f - t))));
-        }
-    }
-
-    // =========================================================================
     // 4X SUPERSAMPLED FULL-BODY TRANSPARENT DRAGON STAR PORTRAIT GENERATOR (1★ -> 5★)
     // =========================================================================
     internal static class DragonStarPortraitGenerator
@@ -4141,6 +3030,7 @@ namespace DesktopDragon3D
         public static void GenerateAll(DragonAssetBundle assets, string assetsDir)
         {
             if (!Directory.Exists(assetsDir)) Directory.CreateDirectory(assetsDir);
+            GearModels.Fine = true;
             for (int star = 1; star <= DragonCatalog.MaxStar; star++)
             {
                 using (Bitmap bmp = RenderStarPortrait(assets, star))
@@ -4445,6 +3335,16 @@ namespace DesktopDragon3D
                                 shop.DrawToBitmap(shot, new Rectangle(0, 0, shop.Width, shop.Height));
                                 shot.Save(outPath, ImageFormat.Png);
                             }
+
+                            st.ActiveMascot = MascotKind.Phoenix;
+                            shop.SyncSlidersAndToggles();
+                            shop.SelectCategoryForQa(EquipCategory.Armor);
+                            Application.DoEvents();
+                            using (Bitmap shot = new Bitmap(shop.Width, shop.Height, PixelFormat.Format32bppArgb))
+                            {
+                                shop.DrawToBitmap(shot, new Rectangle(0, 0, shop.Width, shop.Height));
+                                shot.Save(Path.ChangeExtension(outPath, null) + "_phoenix.png", ImageFormat.Png);
+                            }
                             shop.Close();
                         }
                     }
@@ -4679,7 +3579,7 @@ namespace DesktopDragon3D
                     using (DragonAssetBundle assets = new DragonAssetBundle())
                     {
                         assets.LoadAll();
-                        ShopAtlasGenerator.GenerateHdShopAtlas(assets, args[1]);
+                        ShopAtlasGenerator.GenerateBoth(assets, args[1]);
                     }
                     return;
                 }

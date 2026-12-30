@@ -108,6 +108,12 @@ namespace DesktopDragon3D
             return Graphics.FromImage(Bitmap);
         }
 
+        // For a surface that is copied instead of shown: remembers what the next frame has to clear.
+        public void EndFrame()
+        {
+            _used = FindUsedRect();
+        }
+
         // Shows the surface at this screen position. Only the part that changed is handed to Windows.
         public bool Push(IntPtr hwnd, int x, int y, byte opacity)
         {

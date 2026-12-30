@@ -1,3 +1,6 @@
 - Vào phòng PK, linh vật bay ra từ cổng dịch chuyển 3D: vòng kim loại khắc cổ tự phát sáng, đường hầm xoáy sâu, mây cuộn, tia sét và tinh thể bay quanh.
 - Đối thủ mới vào phòng cũng xuất hiện từ cổng dịch chuyển trên màn hình của bạn.
 - Linh vật được bất tử trong lúc đang bay ra khỏi cổng.
+- Phượng Hoàng giờ mặc được toàn bộ 44 món của Bảo Các: skin, giáp, dải lụa, mũ miện, mắt, mào và móng vuốt.
+- Mọi trang bị được làm lại thành mô hình 3D: kim loại và đá quý phản chiếu ánh sáng, lụa bay theo chuyển động.
+- Skin của Rồng và Phượng có vảy, lông vũ nổi khối; lửa, băng và sét được vẽ mới.

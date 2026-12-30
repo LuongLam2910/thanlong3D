@@ -89,7 +89,7 @@ namespace DesktopDragon3D
     }
 
     // =========================================================================
-    // BODY PARTS OF ONE STAR: assets/phoenix_{part}_{star}.png, square, facing right
+    // BODY PARTS OF ONE STAR IN ONE SKIN: assets/phoenix_{part}_{star}.png, square, facing right
     // =========================================================================
     internal sealed class PhoenixStageArt : IDisposable
     {
@@ -97,32 +97,30 @@ namespace DesktopDragon3D
         public readonly Bitmap HeadAsleep;
         public readonly Bitmap Body;
         public readonly Bitmap Wing;
-        public readonly Bitmap WingFar;
         public readonly Bitmap Tail;
         public readonly Bitmap Leg;
-        public readonly Bitmap LegFar;
 
-        public PhoenixStageArt(int star)
+        // skin: 0 = the plumage of the star, otherwise the colours of a skin from the shop.
+        public PhoenixStageArt(int star, int skin)
         {
-            Head = Load("head", star);
+            Head = Load("head", star, skin);
             HeadAsleep = CloseEye(Head, PhoenixCatalog.Get(star).Eye);
-            Body = Load("body", star);
-            Wing = Load("wing", star);
-            WingFar = AssetLoader.CreateTintedCopy(Wing, 0.70f, 1f);
-            Tail = Load("tail", star);
-            Leg = Load("leg", star);
-            LegFar = AssetLoader.CreateTintedCopy(Leg, 0.70f, 1f);
+            Body = Load("body", star, skin);
+            Wing = Load("wing", star, skin);
+            Tail = Load("tail", star, skin);
+            Leg = Load("leg", star, skin);
         }
 
         public void Dispose()
         {
-            foreach (Bitmap b in new Bitmap[] { Head, HeadAsleep, Body, Wing, WingFar, Tail, Leg, LegFar })
-                b.Dispose();
+            foreach (Bitmap b in new Bitmap[] { Head, HeadAsleep, Body, Wing, Tail, Leg }) b.Dispose();
         }
 
-        private static Bitmap Load(string part, int star)
+        private static Bitmap Load(string part, int star, int skin)
         {
-            return AssetLoader.LoadPng("phoenix_" + part + "_" + star + ".png");
+            Bitmap art = AssetLoader.LoadPng("phoenix_" + part + "_" + star + ".png");
+            if (skin <= 0) return art;
+            using (art) return SkinStyle.Recolour(art, skin);
         }
 
         // The art has no sleeping head: paint a lid in the color of the feathers above the eye.
@@ -168,7 +166,7 @@ namespace DesktopDragon3D
     // =========================================================================
     // PHOENIX RENDERER: jointed bird built from the parts of one star.
     // The body rolls through the air like a wave that starts at the head and runs out
-    // through a short, soft tail. Fire, particles and sleep bubbles come from the dragon.
+    // through a short, soft tail. Fire, particles, skins and everything worn are shared with the dragon.
     // Rig units: X forward, Y down, origin in the middle of the body, angles in radians (positive = nose down).
     // =========================================================================
     internal sealed class PhoenixRenderer : Dragon3DRenderer
@@ -176,7 +174,7 @@ namespace DesktopDragon3D
         public const int BodyPoints = 32;
         private const float UnitPx = 0.41f;     // screen pixels per rig unit at scale 1
         private const float Tex = 512f;         // the pivots below are given in a 512 px picture
-        private const int WingGrid = 8;
+        private const int WingGrid = 10;
 
         private static readonly PointF HeadJoint = new PointF(98f, -36f);
         private static readonly PointF HeadPivot = new PointF(248f, 383f);
@@ -202,7 +200,9 @@ namespace DesktopDragon3D
         private readonly FeatherChain _tail = new FeatherChain(12);
         private bool _feathersReady = false;
 
-        private readonly Dictionary<int, PremulTextureBuffer> _mips = new Dictionary<int, PremulTextureBuffer>();
+        private readonly Streamer[] _crest = new Streamer[] { new Streamer(), new Streamer(), new Streamer() };
+        private readonly LightTrail _tipNear = new LightTrail(), _tipFar = new LightTrail();
+        private bool _hasCrest;
         private readonly float[,] _wx = new float[WingGrid + 1, WingGrid + 1];
         private readonly float[,] _wy = new float[WingGrid + 1, WingGrid + 1];
 
@@ -230,7 +230,6 @@ namespace DesktopDragon3D
                 if (star == _star) return;
                 _star = star;
                 _stage = PhoenixCatalog.Get(star);
-                _mips.Clear();
                 _feathersReady = false;
             }
         }
@@ -293,6 +292,9 @@ namespace DesktopDragon3D
             _bodyX = x;
             _bodyY = y;
             _feathersReady = false;
+            _tipNear.Reset();
+            _tipFar.Reset();
+            foreach (Streamer c in _crest) c.Reset();
         }
 
         public override void PlayEvolution(float scale)
@@ -354,6 +356,7 @@ namespace DesktopDragon3D
             _bodyY = headY - joint.Y + bob * k;
 
             StepFeathers(dt, k, awake);
+            StepWorn(dt, k, scale, speed, awake, whiskerCode);
             _feathersReady = true;
             PublishBodyPoints(k, jointCount);
 
@@ -391,6 +394,43 @@ namespace DesktopDragon3D
             float tailLen = _stage.TailW * TailPivot.X / Tex * k;
             StepChain(_tail, dt, root, tailLen, 0.04f, 0.10f * awake + 0.45f * PerchBlend,
                 15f, 7f, 0.15f * awake + 0.02f, 3.2f, 1.0f);
+        }
+
+        // Silk, crest plumes and the light behind the eye and the wing tips.
+        private void StepWorn(float dt, float k, float scale, float speed, float awake, int crestCode)
+        {
+            _cloth += dt * (3.0 + Math.Min(5.0, speed * 0.010)) * (1.0 - 0.6 * SleepBlend);
+            _sway += (Clamp(-speed * 0.0011f, -0.5f, 0f) - _sway) * Ease(dt, 5f);
+            float lean = _bodyPitch * 1.3f, length = CapeLength * k;
+            _scarfNear.Step(dt, Place(_bodyX, _bodyY, _bodyPitch, k, -6f, -62f), RestAngle(-0.16f - lean), 0.22f * awake + 0.75f * PerchBlend, length, 0.34f * awake + 0.03f, 5.4f, _cloth, awake);
+            _scarfFar.Step(dt, Place(_bodyX, _bodyY, _bodyPitch, k, 22f, -70f), RestAngle(-0.36f - lean), 0.12f * awake + 0.80f * PerchBlend, length * 1.1f, 0.38f * awake + 0.03f, 4.8f, _cloth * 0.93 + 1.4, awake);
+
+            GearFrame head = HeadFrame(0f, 0f, k);
+            _hasCrest = crestCode > 0;
+            float plume = (crestCode == 4 ? 128f : 100f) * Math.Max(0.6f, _stage.HeadSize / 224f) * scale;
+            for (int i = 0; i < 3; i++)
+            {
+                V3 root = OnHead(head, CrestRoots[i].X, CrestRoots[i].Y);
+                _crest[i].Step(dt, new PointF(root.X, root.Y), RestAngle(-1.25f + i * 0.33f - _headPitch), 1.15f + 0.30f * PerchBlend, plume * (1f - 0.12f * i), 0.16f * awake + 0.04f, 4.2f, _cloth * 0.9 + i * 0.9, awake);
+            }
+
+            V3 eye = OnHead(head, _stage.Eye.X, _stage.Eye.Y);
+            _eyeTrail.Step(dt, new PointF(eye.X, eye.Y));
+            _tipNear.Step(dt, WingPoint(NearWing(), _bodyX, _bodyY, k, 60f, 28f));
+            _tipFar.Step(dt, WingPoint(FarWing(), _bodyX, _bodyY, k, 60f, 28f));
+        }
+
+        private static readonly PointF[] CrestRoots = new PointF[] { new PointF(285f, 128f), new PointF(238f, 165f), new PointF(205f, 225f) };
+
+        // Coordinates of the 512 px head picture, turned with the head. winX, winY: 0 for screen coordinates.
+        private GearFrame HeadFrame(float winX, float winY, float k)
+        {
+            return GearFrame.Facing(Jx[0] - winX, Jy[0] - winY, HeadAngle(), _yaw, k * _stage.HeadSize / Tex);
+        }
+
+        private static V3 OnHead(GearFrame head, float tx, float ty)
+        {
+            return head.At(tx - HeadPivot.X, HeadPivot.Y - ty, 0f);
         }
 
         // elevation: angle below the horizontal at the root; droop: how much further the tip hangs.
@@ -468,47 +508,161 @@ namespace DesktopDragon3D
 
         // ---------------------------------------------------------------- drawing
 
-        public override void RenderDragon(
+        // Middle and radius of the crown in the head picture of every star, and how far the skull slopes to the front.
+        private static readonly float[][] CrownSeat = new float[][]
+        {
+            new float[] { 338f, 172f, 88f, 0.18f },
+            new float[] { 338f, 178f, 66f, 0.45f },
+            new float[] { 346f, 182f, 66f, 0.45f },
+            new float[] { 342f, 155f, 78f, 0.40f },
+            new float[] { 346f, 160f, 84f, 0.40f }
+        };
+
+        protected override void DrawMascot(
             Graphics g, int winX, int winY, int clipW, int clipH,
             RealmInfo realm, DragonVisualLoadout gear, float scale, int jointCount,
             float speed, bool forceEyesClosed, float comboHeat)
         {
-            g.SmoothingMode = SmoothingMode.HighQuality;
-
-            PhoenixStageArt art = _assets.GetPhoenixArt(_star);
+            int skin = Math.Max(0, Math.Min(8, gear.SkinCode));
+            _style = SkinStyle.Get(skin);
+            PhoenixStageArt art = _assets.GetPhoenixArt(_star, skin);
+            int slots = 16 * (16 + _star * 9 + skin);
             float k = UnitPx * scale;
             float bx = _bodyX - winX, by = _bodyY - winY;
-            float beat = (float)_flap;
-            float awake = 1f - PerchBlend;
+            float awake = 1f - PerchBlend, fs = _yaw >= 0f ? 1f : -1f;
+            float legSwing = 0.14f * (float)Math.Sin(_flap - 0.6) * awake;
+            Color trail = skin == 0 ? realm.GlowColor : _style.Trail;
+            float streak = Clamp((speed - 160f) / 420f, 0f, 1f) * awake * 0.75f;
+            GearFrame head = HeadFrame(winX, winY, k);
 
-            if (_evolveGlow > 0.01f)
-                DrawEvolutionGlow(g, new PointF(bx, by), _stage.NearWing * k * (1.5f - 0.4f * _evolveGlow), realm);
+            if (_evolveGlow > 0.01f) DrawEvolutionBurst(bx, by, _stage.NearWing * k * (1.5f - 0.4f * _evolveGlow), _evolveGlow, realm);
 
             BeginMeshLayer(clipW, clipH);
+            _tipFar.Draw(_lights, winX, winY, 1.4f * scale, Mix(trail, Color.White, 0.5f), trail, streak * 0.7f);
+            DrawLights();
+            DrawWing(art.Wing, slots, FarWing(), bx, by, k, 0.70f, clipW, clipH);
+            CompositeMeshLayer();
 
-            DrawWing(art.WingFar, 0, bx, by, k, new PointF(40f, -43f), new PointF(450f, 400f),
-                _stage.FarWingW, _stage.FarWingH, 0.68f, -0.34f, beat + 0.19f, clipW, clipH);
+            int halo = gear.HatCode == 4 ? 2 : (_star >= PhoenixCatalog.MaxStar ? 1 : 0);
+            HeadRoom = (halo == 2 ? 114f : (halo == 1 ? 97f : (gear.HatCode > 0 || _star == 1 ? 74f : 62f))) * scale;
+            if (halo > 0) DrawHalo(head.Then(236f - HeadPivot.X, HeadPivot.Y - 200f, 0f, 0f, 0f, 0f, scale * 0.92f / head.Scale), halo, realm.GlowColor);
+            if (gear.RobeCode > 0) DrawCape(winX, winY, k, gear.RobeCode, false);
 
-            float legSwing = 0.14f * (float)Math.Sin(beat - 0.6f) * awake;
-            DrawPart(art.LegFar, 1, Place(bx, by, _bodyPitch, k, 30f, 49f - 14f * PerchBlend), _bodyPitch + 0.57f + legSwing - 0.55f * PerchBlend,
-                k, new PointF(180f, 145f), 116f, 116f, clipW, clipH);
+            DrawLeg(art.Leg, slots + 1, bx, by, k, scale, legSwing, true, gear, clipW, clipH);
+            DrawFeather(art.Tail, slots + 3, _tail, winX, winY, TailPivot, _stage.TailW * k, _stage.TailH * k, k, clipW, clipH);
+            DrawPart(art.Body, slots + 4, new PointF(bx, by), _bodyPitch - 0.03f, k, new PointF(256f, 256f), 310f, 296f, 1f, clipW, clipH);
+            DrawLeg(art.Leg, slots + 5, bx, by, k, scale, legSwing, false, gear, clipW, clipH);
 
-            DrawFeather(art.Tail, 3, _tail, winX, winY, TailPivot, _stage.TailW * k, _stage.TailH * k, clipW, clipH);
+            if (gear.ArmorCode > 0)
+            {
+                GearBatch b = NextBatch();
+                b.Add(GearModels.Breast(gear.ArmorCode), GearFrame.Facing(bx, by, _bodyPitch - 0.03f, _yaw, k).Then(0f, -12f, 0f, 0f, 0f, 0f, 3.55f), 1);
+                b.Draw(Target);
+            }
 
-            DrawPart(art.Body, 4, new PointF(bx, by), _bodyPitch - 0.03f, k, new PointF(256f, 256f), 310f, 296f, clipW, clipH);
-            DrawPart(art.Leg, 5, Place(bx, by, _bodyPitch, k, -34f, 51f - 14f * PerchBlend), _bodyPitch + 0.77f + legSwing - 0.60f * PerchBlend,
-                k, new PointF(180f, 145f), 133f, 133f, clipW, clipH);
+            // The head throws a soft shadow on the breast it stands in front of.
+            PointF nape = Place(bx, by, _bodyPitch, k, 78f, -8f);
+            _lights.Shade(nape.X, nape.Y, 190f * k, 130f * k, 0f, 0.30f);
+            DrawLights();
+
+            GearFrame neck = head.Then(272f - HeadPivot.X, HeadPivot.Y - 432f, 0f, 0f, 0.30f, 0f, k * 2.35f / head.Scale).Then(0f, 0f, 0f, 0.95f, 0f, 0f, 1f).Then(0f, 0f, 0f, 0f, 0.34f, 0f, 1f);
+            if (gear.RobeCode > 0) DrawNeckPiece(neck, gear.RobeCode, -1);
+            float[] seat = CrownSeat[_star - 1];
+            GearFrame crown = head.Then(seat[0] - HeadPivot.X, HeadPivot.Y - seat[1], 0f, 0f, gear.HatCode == 3 ? seat[3] * 0.35f : seat[3], 0f, 1f)
+                .Then(0f, 0f, 0f, 0.70f + 0.05f * (float)Math.Sin(_animTime * 1.1), 0.08f, -0.08f, seat[2] / GearModels.CrownRadius);
+            if (gear.HatCode > 0) DrawHat(crown, gear.HatCode, -1);
+            if (_hasCrest && gear.WhiskerCode > 0) DrawCrest(winX, winY, scale, gear.WhiskerCode);
 
             bool eyesClosed = forceEyesClosed || SleepBlend > 0.45f || IsBlinking;
-            DrawPart(eyesClosed ? art.HeadAsleep : art.Head, eyesClosed ? 6 : 7, new PointF(Jx[0] - winX, Jy[0] - winY), HeadAngle(),
-                k, HeadPivot, _stage.HeadSize, _stage.HeadSize, clipW, clipH);
+            DrawPart(eyesClosed ? art.HeadAsleep : art.Head, slots + (eyesClosed ? 6 : 7), new PointF(Jx[0] - winX, Jy[0] - winY), HeadAngle(),
+                k, HeadPivot, _stage.HeadSize, _stage.HeadSize, 1f, clipW, clipH);
+            CompositeMeshLayer();
 
-            DrawWing(art.Wing, 8, bx, by, k, new PointF(12f, -26f), new PointF(453f, 397f),
-                _stage.NearWing, _stage.NearWing, 0.04f, -0.46f, beat, clipW, clipH);
+            if (gear.RobeCode > 0) DrawNeckPiece(neck, gear.RobeCode, 1);
+            if (gear.HatCode > 0) DrawHat(crown, gear.HatCode, 1);
+            if (!eyesClosed && (gear.EyeCode > 0 || comboHeat > 0.2f))
+            {
+                V3 e = OnHead(head, _stage.Eye.X, _stage.Eye.Y);
+                DrawEye(e.X, e.Y, Math.Max(2.4f, _stage.Eye.Width * head.Scale * (_star == 1 ? 0.62f : 1.05f)), (HeadAngle() + 0.12f) * fs, gear.EyeCode, realm, speed, comboHeat, winX, winY, _eyeTrail);
+            }
 
-            CompositeMeshLayer(g);
+            if (gear.RobeCode > 0) DrawCape(winX, winY, k, gear.RobeCode, true);
+            _tipNear.Draw(_lights, winX, winY, 1.7f * scale, Mix(trail, Color.White, 0.5f), trail, streak);
+            PointF joint = Place(bx, by, _bodyPitch, k, -20f, -8f);
+            _lights.Shade(joint.X, joint.Y, 230f * k, 150f * k, 0f, 0.34f);
+            DrawLights();
+            DrawWing(art.Wing, slots + 8, NearWing(), bx, by, k, 1f, clipW, clipH);
+            CompositeMeshLayer();
+            if (gear.ArmorCode > 0)
+            {
+                PointF p = Place(bx, by, _bodyPitch, k, 0f, -22f);
+                _lights.Shade(p.X, p.Y + 8f * scale, 130f * k, 120f * k, 0f, 0.42f);
+                DrawLights();
+                GearBatch b = NextBatch();
+                b.Add(GearModels.Shoulder(gear.ArmorCode), GearFrame.Facing(p.X, p.Y, _bodyPitch + WingAngle(NearWing()) * 0.35f, _yaw, k).Then(0f, 0f, 0f, 0.15f, 0f, 0f, 2.25f), 0);
+                b.Draw(Target);
+            }
 
             RenderHdrVolumetricBreathAndParticles(g, winX, winY, clipW, clipH, gear.BreathCode, scale);
+        }
+
+        private float CapeLength { get { return 290f + 34f * _star; } }
+
+        private void DrawCape(int winX, int winY, float k, int code, bool front)
+        {
+            GearBatch b = NextBatch();
+            float length = CapeLength * k;
+            Silk.Ribbon(b, GearModels.RobeSilk(code), front ? _scarfNear : _scarfFar, winX, winY, (front ? 33f : 36f) * k, length, front ? 20f : -10f, _cloth + (front ? 2.0 : 0.0), 0.5f);
+            b.Draw(Target);
+        }
+
+        private void DrawNeckPiece(GearFrame neck, int code, int part)
+        {
+            GearBatch b = NextBatch();
+            b.Add(GearModels.Collar(code), neck, part);
+            b.Draw(Target);
+        }
+
+        // Three plumes that stream from the back of the head, each ending in a jewel of light.
+        private void DrawCrest(int winX, int winY, float scale, int code)
+        {
+            Color c = code == 1 ? Color.FromArgb(255, 120, 30) : (code == 2 ? Color.FromArgb(50, 240, 170) : (code == 3 ? Color.FromArgb(110, 190, 255) : ColorFromHsv((float)((_animTime * 70.0) % 360.0), 0.6f, 1f)));
+            for (int i = 2; i >= 0; i--)
+            {
+                PointF[] path = new PointF[28];
+                for (int n = 0; n < path.Length; n++)
+                {
+                    PointF p = _crest[i].At(n / (path.Length - 1f));
+                    path[n] = new PointF(p.X - winX, p.Y - winY);
+                }
+                DrawStrand(path, (2.5f - 0.3f * i) * scale, code, 1f, i + 1);
+                PointF end = path[path.Length - 1];
+                float beat = 0.8f + 0.2f * (float)Math.Sin(_animTime * 3.4 + i * 1.7);
+                _lights.Add(LightBatch.Disc, end.X, end.Y, 26f * scale, 26f * scale, 0f, c, 0.9f * beat);
+                _lights.Add(LightBatch.Star, end.X, end.Y, 34f * scale, 34f * scale, 0.3f, Mix(c, Color.White, 0.6f), beat);
+            }
+            DrawLights();
+        }
+
+        private void DrawLeg(Bitmap art, int slot, float bx, float by, float k, float scale, float swing, bool far, DragonVisualLoadout gear, int clipW, int clipH)
+        {
+            float size = far ? 116f : 133f;
+            float angle = _bodyPitch + (far ? 0.57f - 0.55f * PerchBlend : 0.77f - 0.60f * PerchBlend) + swing;
+            PointF hip = Place(bx, by, _bodyPitch, k, far ? 30f : -34f, (far ? 49f : 51f) - 14f * PerchBlend);
+            DrawPart(art, slot, hip, angle, k, new PointF(180f, 145f), size, size, far ? 0.70f : 1f, clipW, clipH);
+            CompositeMeshLayer();
+
+            float t = size / Tex;
+            Func<float, float, PointF> at = delegate(float tx, float ty) { return Place(hip.X, hip.Y, angle, k, (tx - 180f) * t, (ty - 145f) * t); };
+            if (gear.ArmorCode > 0)
+            {
+                PointF p = at(200f, 308f);
+                GearBatch b = NextBatch();
+                b.Add(GearModels.Anklet(gear.ArmorCode), GearFrame.Facing(p.X, p.Y, angle, _yaw, k).Then(0f, 0f, 0f, 0f, -0.95f, 0f, 1f).Then(0f, -6f, 0f, 0.8f, 0f, 0f, far ? 0.95f : 1.1f), 1);
+                b.Draw(Target);
+            }
+            if (gear.ClawCode > 0)
+                DrawClaws(at(335f, 392f), new PointF[] { at(462f, 325f), at(462f, 438f), at(375f, 482f), at(262f, 462f) }, (far ? 0.66f : 0.76f) * scale, gear.ClawCode, far, far ? 1 : 5, clipW, clipH);
         }
 
         private float HeadAngle()
@@ -523,9 +677,20 @@ namespace DesktopDragon3D
             return new PointF(anchorX + _yaw * k * (x * cs - y * sn), anchorY + k * (x * sn + y * cs));
         }
 
-        private void DrawPart(Bitmap art, int slot, PointF anchor, float angle, float k, PointF pivot, float w, float h, int clipW, int clipH)
+        // A little more picture than there are pixels on screen: turned feathers stay crisp.
+        private const float Dense = 1.2f;
+
+        private PremulTextureBuffer LightPart(Bitmap art, int slot, float w, float h, float k, float dim, float xx, float xy, float yx, float yy)
         {
-            PremulTextureBuffer tex = GetMip(slot, art, w * k, h * k);
+            SkinSurface s = GetSurface(slot, art, w * k * Dense, h * k * Dense);
+            s.Aim(xx, xy, yx, yy);
+            return s.Light(_style, _animTime, dim, UnitPx / Math.Max(0.4f * UnitPx, k * Dense), slot & 15);
+        }
+
+        private void DrawPart(Bitmap art, int slot, PointF anchor, float angle, float k, PointF pivot, float w, float h, float dim, int clipW, int clipH)
+        {
+            float cs = (float)Math.Cos(angle), sn = (float)Math.Sin(angle), side = _yaw >= 0f ? 1f : -1f;
+            PremulTextureBuffer tex = LightPart(art, slot, w, h, k, dim, side * cs, sn, -side * sn, cs);
             float x0 = -pivot.X * w / Tex, x1 = (Tex - pivot.X) * w / Tex;
             float y0 = -pivot.Y * h / Tex, y1 = (Tex - pivot.Y) * h / Tex;
             PointF a = Place(anchor.X, anchor.Y, angle, k, x0, y0);
@@ -535,34 +700,72 @@ namespace DesktopDragon3D
             DrawQuad(tex, a.X, a.Y, b.X, b.Y, c.X, c.Y, d.X, d.Y, 0f, 1f, 0f, 1f, clipW, clipH);
         }
 
-        // The wing beats by folding vertically; the tips follow the shoulder a moment later, so it bends like a real one.
-        private void DrawWing(Bitmap art, int slot, float bx, float by, float k, PointF joint, PointF pivot,
-            float w, float h, float restAngle, float foldedAngle, float beat, int clipW, int clipH)
+        private struct WingShape
         {
-            float fold = PerchBlend * PerchBlend * (3f - 2f * PerchBlend);
-            PointF anchor = Place(bx, by, _bodyPitch, k, joint.X, joint.Y);
-            float flying = restAngle + 0.29f * (float)Math.Cos(beat);
-            float angle = _bodyPitch + flying + (foldedAngle - flying) * fold;
-            float width = w * ((1f - 0.10f * (float)Math.Sin(beat)) * (1f - fold) + 0.80f * fold);
-            float foldedHeight = 0.34f + 0.012f * (float)Math.Sin(_animTime * 1.9);
+            public PointF Joint, Pivot;
+            public float W, H, Rest, Folded, Beat;
+        }
 
+        private WingShape NearWing()
+        {
+            WingShape w = new WingShape();
+            w.Joint = new PointF(12f, -26f); w.Pivot = new PointF(453f, 397f);
+            w.W = w.H = _stage.NearWing;
+            w.Rest = 0.04f; w.Folded = -0.46f; w.Beat = (float)_flap;
+            return w;
+        }
+
+        private WingShape FarWing()
+        {
+            WingShape w = new WingShape();
+            w.Joint = new PointF(40f, -43f); w.Pivot = new PointF(450f, 400f);
+            w.W = _stage.FarWingW; w.H = _stage.FarWingH;
+            w.Rest = 0.68f; w.Folded = -0.34f; w.Beat = (float)_flap + 0.19f;
+            return w;
+        }
+
+        private float Fold { get { return PerchBlend * PerchBlend * (3f - 2f * PerchBlend); } }
+
+        private float WingAngle(WingShape w)
+        {
+            float flying = w.Rest + 0.29f * (float)Math.Cos(w.Beat);
+            return flying + (w.Folded - flying) * Fold;
+        }
+
+        // How far the wing is opened at some distance from the shoulder: 1 = flat towards the viewer, below 0 = seen from behind.
+        private float WingOpen(WingShape w, float reach)
+        {
+            float open = 0.24f + 0.76f * (float)Math.Cos(w.Beat - 0.85f * reach);
+            open *= 1.4f - 0.4f * open * open;      // hurry through the moment the wing is seen edge-on
+            return open + (0.34f + 0.012f * (float)Math.Sin(_animTime * 1.9) - open) * Fold;
+        }
+
+        // The wing beats by folding vertically; the tips follow the shoulder a moment later, so it bends like a real one,
+        // and a small wave runs out through the flight feathers.
+        private PointF WingPoint(WingShape w, float bx, float by, float k, float tx, float ty)
+        {
+            float u = tx - w.Pivot.X, v = ty - w.Pivot.Y, fold = Fold;
+            float reach = (float)Math.Sqrt(u * u + v * v) / 600f;
+            float width = w.W * ((1f - 0.10f * (float)Math.Sin(w.Beat)) * (1f - fold) + 0.80f * fold);
+            float ripple = 11f * reach * reach * (float)Math.Sin(_wave * 2.3 - reach * 5.0 + ty * 0.012) * (1f - fold) * (0.6f + 0.8f * _flight);
+            PointF anchor = Place(bx, by, _bodyPitch, k, w.Joint.X, w.Joint.Y);
+            return Place(anchor.X, anchor.Y, _bodyPitch + WingAngle(w), k, u * width / Tex, v * w.H / Tex * WingOpen(w, reach) + ripple);
+        }
+
+        private void DrawWing(Bitmap art, int slot, WingShape w, float bx, float by, float k, float dim, int clipW, int clipH)
+        {
             for (int r = 0; r <= WingGrid; r++)
-            {
-                float v = r / (float)WingGrid * Tex - pivot.Y;
                 for (int c = 0; c <= WingGrid; c++)
                 {
-                    float u = c / (float)WingGrid * Tex - pivot.X;
-                    float reach = (float)Math.Sqrt(u * u + v * v) / 600f;
-                    float open = 0.24f + 0.76f * (float)Math.Cos(beat - 0.85f * reach);
-                    open *= 1.4f - 0.4f * open * open;      // hurry through the moment the wing is seen edge-on
-                    open += (foldedHeight - open) * fold;
-                    PointF p = Place(anchor.X, anchor.Y, angle, k, u * width / Tex, v * h / Tex * open);
+                    PointF p = WingPoint(w, bx, by, k, c * Tex / WingGrid, r * Tex / WingGrid);
                     _wx[r, c] = p.X;
                     _wy[r, c] = p.Y;
                 }
-            }
 
-            PremulTextureBuffer tex = GetMip(slot, art, w * k, h * k);
+            float angle = _bodyPitch + WingAngle(w), open = WingOpen(w, 0.6f), cs = (float)Math.Cos(angle), sn = (float)Math.Sin(angle), side = _yaw >= 0f ? 1f : -1f;
+            float flat = Clamp(open * 1.4f, -1f, 1f);
+            // Raised wings catch the light, lowered ones turn away from it.
+            PremulTextureBuffer tex = LightPart(art, slot, w.W, w.H, k, dim * (0.95f + 0.09f * flat), side * cs, sn, -side * sn * flat, cs * flat);
             for (int r = 0; r < WingGrid; r++)
                 for (int c = 0; c < WingGrid; c++)
                     DrawQuad(tex,
@@ -573,10 +776,11 @@ namespace DesktopDragon3D
         }
 
         // Lays the feather picture along its chain, from the quill (pivot) out to the tip (left edge of the picture).
-        private void DrawFeather(Bitmap art, int slot, FeatherChain c, int winX, int winY, PointF pivot, float w, float h, int clipW, int clipH)
+        private void DrawFeather(Bitmap art, int slot, FeatherChain c, int winX, int winY, PointF pivot, float w, float h, float k, int clipW, int clipH)
         {
-            PremulTextureBuffer tex = GetMip(slot, art, w, h);
             int n = c.Segments;
+            float tx = c.DrawX[0] - c.DrawX[n], ty = c.DrawY[0] - c.DrawY[n], tl = Math.Max(0.001f, (float)Math.Sqrt(tx * tx + ty * ty));
+            PremulTextureBuffer tex = LightPart(art, slot, w / k, h / k, k, 0.94f, tx / tl, ty / tl, -ty / tl, tx / tl);
             float up = -pivot.Y * h / Tex, down = (Tex - pivot.Y) * h / Tex;
 
             // The bit of picture behind the pivot lies hidden under the body.
@@ -614,44 +818,6 @@ namespace DesktopDragon3D
             u0 *= um; u1 *= um; v0 *= vm; v1 *= vm;
             RasterizeTexturedTri(x0, y0, u0, v0, x1, y1, u1, v0, x2, y2, u1, v1, tex, clipW, clipH);
             RasterizeTexturedTri(x0, y0, u0, v0, x2, y2, u1, v1, x3, y3, u0, v1, tex, clipW, clipH);
-        }
-
-        // Pre-shrunk copy close to the size on screen, so feathers stay crisp without flickering.
-        private PremulTextureBuffer GetMip(int slot, Bitmap art, float w, float h)
-        {
-            int lw = MipLevel(art.Width, w), lh = MipLevel(art.Height, h);
-            int key = (slot << 16) | (lw << 8) | lh;
-            PremulTextureBuffer buf;
-            if (_mips.TryGetValue(key, out buf)) return buf;
-            if (_mips.Count > 40) _mips.Clear();
-            using (Bitmap small = ScaledSpriteCache.ResizeHq(art, MipSize(art.Width, lw), MipSize(art.Height, lh)))
-                buf = new PremulTextureBuffer(small);
-            _mips[key] = buf;
-            return buf;
-        }
-
-        private static int MipLevel(int full, float wanted)
-        {
-            return Math.Max(0, Math.Min(16, (int)Math.Floor(4.0 * Math.Log(full / Math.Max(1.0, wanted), 2.0))));
-        }
-
-        private static int MipSize(int full, int level)
-        {
-            return Math.Max(8, (int)Math.Round(full * Math.Pow(2.0, -level / 4.0)));
-        }
-
-        private void DrawEvolutionGlow(Graphics g, PointF c, float radius, RealmInfo realm)
-        {
-            using (GraphicsPath gp = new GraphicsPath())
-            {
-                gp.AddEllipse(c.X - radius, c.Y - radius, radius * 2f, radius * 2f);
-                using (PathGradientBrush pg = new PathGradientBrush(gp))
-                {
-                    pg.CenterColor = Color.FromArgb((int)(235 * _evolveGlow), 255, 250, 215);
-                    pg.SurroundColors = new Color[] { Color.FromArgb(0, realm.PrimaryColor) };
-                    g.FillPath(pg, gp);
-                }
-            }
         }
 
         private static float Ease(float dt, float rate)

@@ -20,12 +20,12 @@ namespace DesktopDragon3D
             int curHp, int maxHp, float respawnTimer, float hitFlashTimer, float invulnTimer,
             string speechText, float speechTimer,
             int phoenixStar = 0, bool nirvanaReady = false, float nirvanaCooldown = 0f,
-            int dragonStar = 0)
+            int dragonStar = 0, float headRoom = 0f)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
-            float anchorY = headLocalY - Math.Max(46f, 56f * scale);
+            float anchorY = headLocalY - Math.Max(Math.Max(46f, 56f * scale), headRoom + 13f);
 
             // 1. Golden Invulnerability / Nirvana Fire Shield Aura
             if (invulnTimer > 0.05f)

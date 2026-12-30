@@ -37,7 +37,9 @@
 
 ### 4. 🛒 Nút `MENU` Nổi Cạnh Màn Hình, Cày Chay & Phòng Mặc Thử 3D
 - **Cày chay thực lực (`Lv.1 → Lv.100+`, 8 Đại Cảnh Giới)**: Mọi lượt gõ bàn phím và click chuột được gộp thành **Tổng Tích Lũy** để lên cấp và nhận **Điểm Đổi Quà**.
-- **44 Thần Trang có hình ảnh 3D qua 8 nhóm**: *Skin Rồng, Phun Lửa, Áo Giáp, Long Bào, Mũ Miện, Mắt Rồng, Râu Rồng, Móng Vuốt*.
+- **44 Thần Trang có hình ảnh 3D qua 8 nhóm**: *Skin, Phun Lửa, Áo Giáp, Long Bào, Mũ Miện, Mắt, Râu, Móng Vuốt*.
+- **Rồng và Phượng Hoàng đều mặc được cả 44 món**: tên, mô tả và ảnh của món đồ đổi theo linh thú đang xuất chiến (Long Bào thành Vũ Y, Râu Rồng thành Mào Phượng...).
+- **Trang bị là mô hình 3D thật**: giáp, vương miện, hào quang, long châu là khối kim loại và đá quý có ánh sáng, phản chiếu; dải lụa bay theo chuyển động; vảy và lông vũ được chiếu sáng theo hướng quay của thân.
 - **Phòng Mặc Thử Rồng 3D**: Hỗ trợ cả chế độ **`◧ Ô Nhỏ Bên Cạnh`** và **`⛶ Mở Rộng Lớn`**, cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên chú Rồng 3D bên cạnh trước khi đổi điểm.
 
 ### 5. ⚔ Phòng Bạn Bè Xuyên Internet (Mã 6 Số) & LAN + Chiến Đấu PvP & Phòng Chat
@@ -63,7 +65,7 @@
 
 - **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tới đuôi.
 - **Chiến Đấu PvP Long – Phượng Tranh Bá & Tuyệt Kỹ Niết Bàn Trùng Sinh**:
-  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với hệ **Phun Lửa** đang trang bị và cộng hưởng từ tu luyện Rồng.
+  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với hệ **Phun Lửa** đang trang bị. Máu, Công, Giáp của tu luyện Rồng và các trang bị khác được cộng hưởng khoảng 30%.
   - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long ⇄ Phượng Hoàng** ngay trong Sảnh Đấu Trường.
   - **Nội tại Niết Bàn Trùng Sinh**: Khi bị đánh cạn máu trong PvP mà ấn `★Niết Bàn` đang sẵn sàng, Phượng Hoàng **không bị hạ gục** mà lập tức hóa **Đại Hỏa Hoàn Niết Bàn 3D**, hồi lại **`32% → 70% Máu`** (tùy bậc sao, hồi chiêu `44s → 28s`), nhận Khiên Lửa Bất Tử `2.5 giây` và nổ sát thương diện rộng ra xung quanh!
 
@@ -101,6 +103,12 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `CloudAndHubForms.cs`: Tổ Mây Vân Đài 3D, bộ đếm Raw Input toàn cục (Phím + Chuột), Nút `MENU` nổi ở cạnh màn hình.
 - `ShopFittingRoomForm.cs`: Cửa hàng trang bị có ảnh 3D (chế độ Ô Nhỏ / Mở To) và Phòng Mặc Thử Rồng 3D trực tiếp.
 - `PhoenixMascot.cs`: Bảng sao của Phượng Hoàng Lửa (EXP, kích cỡ) và bộ dựng hình theo khớp: cánh, thân, đuôi.
+- `Gear3D.cs`: Bộ dựng khối 3D cho trang bị: lưới tam giác, vật liệu (vàng, thép, đá quý, lụa) và ánh sáng.
+- `GearModels.cs`: Mô hình của từng món: vương miện, hào quang, giáp, cổ áo, long châu.
+- `MascotWardrobe.cs`: Mặc trang bị lên Rồng và Phượng Hoàng: lụa, mũ, móng vuốt, mắt, vệt sáng.
+- `MascotSkins.cs`: Chất liệu của các skin: chiếu sáng vảy và lông, dải ngân hà, dung nham, cầu vồng.
+- `MascotEffects.cs`: Lửa, băng, sét, hào quang và dải lụa dùng chung.
+- `ShopIcons.cs`: Chụp ảnh các món đồ cho Bảo Các (`DesktopDragon.exe --render-shop-atlas assets`).
 - `PortalEntrance.cs`: Màn dịch chuyển khi vào phòng PK: thời gian biểu, mây, tia sét, tinh thể và vòng bay quanh cổng.
 - `PortalSurface.cs`: Cổng dịch chuyển 3D dựng bằng chiếu tia: vòng kim loại khắc cổ tự và đường hầm xoáy.
 - `FrameEngine.cs`: Đồng hồ khung hình chạy theo tần số quét của màn hình (60/75/144 Hz…), mặt vẽ trong suốt dùng chung bộ nhớ với Windows và chia việc vẽ cho mọi nhân CPU.

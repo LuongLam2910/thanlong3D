@@ -25,7 +25,7 @@ $resArgs = @(
     "/resource:$dir\assets\body_meta.cfg,body_meta.cfg",
     "/resource:$dir\assets\cloud_nest.png,cloud_nest.png",
     "/resource:$dir\assets\shop_icons_atlas.png,shop_icons_atlas.png",
-    "/resource:$dir\assets\breath_vfx_atlas.png,breath_vfx_atlas.png"
+    "/resource:$dir\assets\shop_icons_phoenix.png,shop_icons_phoenix.png"
 )
 
 for ($p = 0; $p -lt 9; $p++) {
@@ -34,11 +34,6 @@ for ($p = 0; $p -lt 9; $p++) {
     $resArgs += "/resource:$dir\assets\head_roar_tier$p.png,head_roar_tier$p.png"
     $resArgs += "/resource:$dir\assets\body_tier$p.png,body_tier$p.png"
     $resArgs += "/resource:$dir\assets\leg_tier$p.png,leg_tier$p.png"
-}
-
-for ($i = 1; $i -le 4; $i++) {
-    $resArgs += "/resource:$dir\assets\hat_$i.png,hat_$i.png"
-    $resArgs += "/resource:$dir\assets\armor_$i.png,armor_$i.png"
 }
 
 for ($s = 1; $s -le 5; $s++) {
@@ -55,6 +50,12 @@ $resArgs += "$dir\UpdateKey.cs"
 $resArgs += "$dir\AppUpdater.cs"
 $resArgs += "$dir\DragonModels.cs"
 $resArgs += "$dir\FrameEngine.cs"
+$resArgs += "$dir\Gear3D.cs"
+$resArgs += "$dir\GearModels.cs"
+$resArgs += "$dir\MascotEffects.cs"
+$resArgs += "$dir\MascotSkins.cs"
+$resArgs += "$dir\MascotWardrobe.cs"
+$resArgs += "$dir\ShopIcons.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
 $resArgs += "$dir\PortalSurface.cs"
 $resArgs += "$dir\PortalEntrance.cs"
