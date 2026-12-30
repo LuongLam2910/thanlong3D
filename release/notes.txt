@@ -1,4 +1,3 @@
-- Thêm linh thú thứ năm: Ngộ Không, đủ 5 sao từ Thạch Hầu đến Huyền Giáp Đại Thánh. Vào Cửa hàng, chọn thẻ Ngộ Không rồi bấm Xuất chiến.
-- Ngộ Không chạy theo chuột, tung cước khi phun lửa hoặc ra chiêu, nhảy lên khi lên sao và khi rời tổ. Bạn bè trong phòng cũng thấy.
-- Cửa hàng xếp lại cho đủ năm linh thú. Khung xem thử Ngủ / thức không còn cắt mất đầu con cao.
-- Muốn thấy Ngộ Không của nhau, mọi người trong phòng cần cập nhật lên 1.9.0. Máy chưa cập nhật sẽ thấy một con rồng cùng số sao.
+- Thần Long có bộ chiêu riêng khi PK. Q bắn một tia, bấm Q lần nữa thì tách làm hai sang hai bên. W gọi các ngôi sao xoay quanh mình. E làm gai đá trồi lên, hất tung và làm choáng. R khóa một người, ngắm rồi bắn luồng sức mạnh lớn đuổi theo tới cùng.
+- Pikachu có hình mới theo từng sao: Điện Quang, Mega Lucario, Mega Charizard Y, Mega Rayquaza và Lục Đạo. Khi PK có bốn chiêu sấm sét riêng. Số sao và EXP giữ nguyên.
+- Muốn thấy đúng chiêu của nhau, mọi người trong phòng cần cập nhật lên 1.10.0.
