@@ -19,20 +19,16 @@ namespace DesktopDragon3D
         public readonly int Star;
         public readonly long RequiredExp;   // inputs collected while the phoenix is the active mascot
         public readonly float Scale;        // body size of this star
-        public readonly int PlumeCount;     // long tail feathers
-        public readonly float PlumeStretch; // how much longer than drawn they are
         public readonly PointF Beak;        // where fire comes out, in the 512 px head picture
         public readonly RectangleF Eye;     // center (X, Y) and radii (Width, Height) in the 512 px head picture
         public readonly RealmInfo Look;     // name and colors, in the shape the rest of the UI already uses
 
-        public PhoenixStage(int star, long requiredExp, float scale, int plumeCount, float plumeStretch,
+        public PhoenixStage(int star, long requiredExp, float scale,
             PointF beak, RectangleF eye, string name, Color primary, Color glow)
         {
             Star = star;
             RequiredExp = requiredExp;
             Scale = scale;
-            PlumeCount = plumeCount;
-            PlumeStretch = plumeStretch;
             Beak = beak;
             Eye = eye;
             Look = new RealmInfo(star - 1, star, name, 0, primary, glow, PhoenixRenderer.BodyPoints);
@@ -45,8 +41,6 @@ namespace DesktopDragon3D
         public float HeadSize { get { return Star == 1 ? 290f : 224f; } }
         public float TailW { get { return 270f + 48f * (Star - 1); } }
         public float TailH { get { return 205f + 15f * (Star - 1); } }
-        public float PlumeW { get { return (325f + 48f * (Star - 1)) * PlumeStretch; } }
-        public float PlumeH { get { return 215f * (1f + 0.35f * (PlumeStretch - 1f)); } }
     }
 
     internal static class PhoenixCatalog
@@ -55,11 +49,11 @@ namespace DesktopDragon3D
 
         public static readonly PhoenixStage[] Stages = new PhoenixStage[]
         {
-            new PhoenixStage(1, 0,     0.55f, 2, 1.05f, new PointF(434f, 330f), new RectangleF(352f, 266f, 42f, 40f), "Phượng Non",           Color.FromArgb(255, 205, 95),  Color.FromArgb(255, 228, 140)),
-            new PhoenixStage(2, 1500,  0.66f, 3, 1.25f, new PointF(455f, 290f), new RectangleF(366f, 228f, 17f, 12f), "Tiểu Hỏa Phượng",      Color.FromArgb(255, 160, 65),  Color.FromArgb(255, 205, 110)),
-            new PhoenixStage(3, 8000,  0.77f, 3, 1.45f, new PointF(453f, 293f), new RectangleF(387f, 229f, 19f, 12f), "Xích Viêm Phượng",     Color.FromArgb(255, 105, 60),  Color.FromArgb(255, 175, 80)),
-            new PhoenixStage(4, 30000, 0.88f, 4, 1.60f, new PointF(450f, 286f), new RectangleF(379f, 220f, 26f, 15f), "Kim Diễm Phượng",      Color.FromArgb(255, 200, 70),  Color.FromArgb(255, 130, 55)),
-            new PhoenixStage(5, 90000, 1.00f, 5, 1.75f, new PointF(447f, 290f), new RectangleF(395f, 231f, 20f, 11f), "Thần Phượng Niết Bàn", Color.FromArgb(255, 226, 105), Color.FromArgb(255, 110, 60))
+            new PhoenixStage(1, 0,     0.55f, new PointF(434f, 330f), new RectangleF(352f, 266f, 42f, 40f), "Phượng Non",           Color.FromArgb(255, 205, 95),  Color.FromArgb(255, 228, 140)),
+            new PhoenixStage(2, 1500,  0.66f, new PointF(455f, 290f), new RectangleF(366f, 228f, 17f, 12f), "Tiểu Hỏa Phượng",      Color.FromArgb(255, 160, 65),  Color.FromArgb(255, 205, 110)),
+            new PhoenixStage(3, 8000,  0.77f, new PointF(453f, 293f), new RectangleF(387f, 229f, 19f, 12f), "Xích Viêm Phượng",     Color.FromArgb(255, 105, 60),  Color.FromArgb(255, 175, 80)),
+            new PhoenixStage(4, 30000, 0.88f, new PointF(450f, 286f), new RectangleF(379f, 220f, 26f, 15f), "Kim Diễm Phượng",      Color.FromArgb(255, 200, 70),  Color.FromArgb(255, 130, 55)),
+            new PhoenixStage(5, 90000, 1.00f, new PointF(447f, 290f), new RectangleF(395f, 231f, 20f, 11f), "Thần Phượng Niết Bàn", Color.FromArgb(255, 226, 105), Color.FromArgb(255, 110, 60))
         };
 
         public static PhoenixStage Get(int star)
@@ -105,7 +99,6 @@ namespace DesktopDragon3D
         public readonly Bitmap Wing;
         public readonly Bitmap WingFar;
         public readonly Bitmap Tail;
-        public readonly Bitmap Plume;
         public readonly Bitmap Leg;
         public readonly Bitmap LegFar;
 
@@ -117,14 +110,13 @@ namespace DesktopDragon3D
             Wing = Load("wing", star);
             WingFar = AssetLoader.CreateTintedCopy(Wing, 0.70f, 1f);
             Tail = Load("tail", star);
-            Plume = Load("plume", star);
             Leg = Load("leg", star);
             LegFar = AssetLoader.CreateTintedCopy(Leg, 0.70f, 1f);
         }
 
         public void Dispose()
         {
-            foreach (Bitmap b in new Bitmap[] { Head, HeadAsleep, Body, Wing, WingFar, Tail, Plume, Leg, LegFar })
+            foreach (Bitmap b in new Bitmap[] { Head, HeadAsleep, Body, Wing, WingFar, Tail, Leg, LegFar })
                 b.Dispose();
         }
 
@@ -176,7 +168,7 @@ namespace DesktopDragon3D
     // =========================================================================
     // PHOENIX RENDERER: jointed bird built from the parts of one star.
     // The body rolls through the air like a wave that starts at the head and runs out
-    // through long, soft tail feathers. Fire, particles and sleep bubbles come from the dragon.
+    // through a short, soft tail. Fire, particles and sleep bubbles come from the dragon.
     // Rig units: X forward, Y down, origin in the middle of the body, angles in radians (positive = nose down).
     // =========================================================================
     internal sealed class PhoenixRenderer : Dragon3DRenderer
@@ -185,11 +177,9 @@ namespace DesktopDragon3D
         private const float UnitPx = 0.41f;     // screen pixels per rig unit at scale 1
         private const float Tex = 512f;         // the pivots below are given in a 512 px picture
         private const int WingGrid = 8;
-        private const int MaxPlumes = 5;
 
         private static readonly PointF HeadJoint = new PointF(98f, -36f);
         private static readonly PointF HeadPivot = new PointF(248f, 383f);
-        private static readonly PointF PlumePivot = new PointF(470f, 272f);
         private static readonly PointF TailPivot = new PointF(457f, 239f);
 
         // A soft feather: joints that trail behind the bird, plus a wave travelling to the tip.
@@ -210,7 +200,6 @@ namespace DesktopDragon3D
         }
 
         private readonly FeatherChain _tail = new FeatherChain(12);
-        private readonly FeatherChain[] _plumes = new FeatherChain[MaxPlumes];
         private bool _feathersReady = false;
 
         private readonly Dictionary<int, PremulTextureBuffer> _mips = new Dictionary<int, PremulTextureBuffer>();
@@ -230,10 +219,7 @@ namespace DesktopDragon3D
         private float _prevHeadX = float.NaN, _prevHeadY = float.NaN;
         private float _evolveGlow = 0f;
 
-        public PhoenixRenderer(DragonAssetBundle assets) : base(assets)
-        {
-            for (int i = 0; i < MaxPlumes; i++) _plumes[i] = new FeatherChain(18);
-        }
+        public PhoenixRenderer(DragonAssetBundle assets) : base(assets) { }
 
         public int Star
         {
@@ -254,7 +240,7 @@ namespace DesktopDragon3D
         // Space the bird needs while flying to the right, around its head joint, in pixels at scale 1.
         public RectangleF GetFlightBox()
         {
-            float left = -HeadJoint.X - 80f - 0.80f * _stage.PlumeW;
+            float left = -HeadJoint.X - 80f - 0.89f * _stage.TailW;
             float right = (_stage.Beak.X - HeadPivot.X) * _stage.HeadSize / Tex + 14f;
             float top = 10f - 0.95f * _stage.NearWing;
             float bottom = 10f + 0.56f * _stage.NearWing;
@@ -405,18 +391,6 @@ namespace DesktopDragon3D
             float tailLen = _stage.TailW * TailPivot.X / Tex * k;
             StepChain(_tail, dt, root, tailLen, 0.04f, 0.10f * awake + 0.45f * PerchBlend,
                 15f, 7f, 0.15f * awake + 0.02f, 3.2f, 1.0f);
-
-            root = Place(_bodyX, _bodyY, _bodyPitch, k, -77f, 10f);
-            float plumeLen = _stage.PlumeW * PlumePivot.X / Tex * k;
-            int count = _stage.PlumeCount;
-            for (int i = 0; i < count; i++)
-            {
-                float spread = count == 1 ? 0.5f : i / (float)(count - 1);
-                float elevation = 0.30f - 0.48f * spread;       // the lowest feather is drawn first
-                float length = plumeLen * (1f - 0.10f * Math.Abs(spread - 0.45f) * 2f);
-                StepChain(_plumes[i], dt, root, length, elevation, 0.16f * awake + (0.95f - 0.25f * spread) * PerchBlend,
-                    11f, 2.6f + 3f * PerchBlend, 0.40f * awake + 0.07f, 5.6f, 0.4f + i * 0.55f);
-            }
         }
 
         // elevation: angle below the horizontal at the root; droop: how much further the tip hangs.
@@ -485,10 +459,9 @@ namespace DesktopDragon3D
                 else if (i == 3) { Jx[i] = beak.X; Jy[i] = beak.Y; }
                 else
                 {
-                    FeatherChain c = _plumes[(i - 4) % _stage.PlumeCount];
-                    int node = Math.Max(2, c.Segments - 2 * ((i - 4) / _stage.PlumeCount));
-                    Jx[i] = c.DrawX[node];
-                    Jy[i] = c.DrawY[node];
+                    int node = Math.Max(2, _tail.Segments - (i - 4) % 5);
+                    Jx[i] = _tail.DrawX[node];
+                    Jy[i] = _tail.DrawY[node];
                 }
             }
         }
@@ -520,9 +493,6 @@ namespace DesktopDragon3D
             DrawPart(art.LegFar, 1, Place(bx, by, _bodyPitch, k, 30f, 49f - 14f * PerchBlend), _bodyPitch + 0.57f + legSwing - 0.55f * PerchBlend,
                 k, new PointF(180f, 145f), 116f, 116f, clipW, clipH);
 
-            float plumeH = _stage.PlumeH * k;
-            for (int i = 0; i < _stage.PlumeCount; i++)
-                DrawFeather(art.Plume, 2, _plumes[i], winX, winY, PlumePivot, _stage.PlumeW * k, plumeH, clipW, clipH);
             DrawFeather(art.Tail, 3, _tail, winX, winY, TailPivot, _stage.TailW * k, _stage.TailH * k, clipW, clipH);
 
             DrawPart(art.Body, 4, new PointF(bx, by), _bodyPitch - 0.03f, k, new PointF(256f, 256f), 310f, 296f, clipW, clipH);

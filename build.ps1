@@ -41,7 +41,7 @@ for ($i = 1; $i -le 4; $i++) {
 }
 
 for ($s = 1; $s -le 5; $s++) {
-    foreach ($part in "head", "body", "wing", "tail", "plume", "leg", "portrait") {
+    foreach ($part in "head", "body", "wing", "tail", "leg", "portrait") {
         $resArgs += "/resource:$dir\assets\phoenix_${part}_$s.png,phoenix_${part}_$s.png"
     }
 }

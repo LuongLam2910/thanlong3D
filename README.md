@@ -51,7 +51,7 @@
 
 ### 7. 🔥 Linh Thú Thứ Hai: Phượng Hoàng Lửa (`1★ → 5★`)
 - **Đổi linh thú bất cứ lúc nào**: mở Cửa Hàng → tab **Linh Thú** → *Phượng Hoàng Lửa* → **Xuất Chiến** (hoặc `MENU` → **Linh Thú**). Có sẵn từ đầu, không cần đổi điểm.
-- **Nuôi lớn như pet**: khi phượng hoàng đang xuất chiến, mỗi phím gõ hoặc click cho nó 1 EXP. Đủ EXP thì tiến hóa, to hơn, đổi hình dáng và thêm lông đuôi.
+- **Nuôi lớn như pet**: khi phượng hoàng đang xuất chiến, mỗi phím gõ hoặc click cho nó 1 EXP. Đủ EXP thì tiến hóa, to hơn và đổi hình dáng.
 
 | Sao | Tên | EXP cần |
 |---|---|---|
@@ -61,7 +61,7 @@
 | 4★ | Kim Diễm Phượng | 30.000 |
 | 5★ | Thần Phượng Niết Bàn | 90.000 |
 
-- **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tận chót đuôi dài.
+- **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tới đuôi.
 - **Chiến Đấu PvP Long – Phượng Tranh Bá & Tuyệt Kỹ Niết Bàn Trùng Sinh**:
   - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với hệ **Phun Lửa** đang trang bị và cộng hưởng từ tu luyện Rồng.
   - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long ⇄ Phượng Hoàng** ngay trong Sảnh Đấu Trường.
@@ -100,9 +100,9 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `DragonModels.cs`: Quản lý dữ liệu tu luyện, lưu trữ, bộ icon vector, thanh trượt vàng RPG và nạp tài nguyên 3D.
 - `CloudAndHubForms.cs`: Tổ Mây Vân Đài 3D, bộ đếm Raw Input toàn cục (Phím + Chuột), Nút `MENU` nổi ở cạnh màn hình.
 - `ShopFittingRoomForm.cs`: Cửa hàng trang bị có ảnh 3D (chế độ Ô Nhỏ / Mở To) và Phòng Mặc Thử Rồng 3D trực tiếp.
-- `PhoenixMascot.cs`: Bảng sao của Phượng Hoàng Lửa (EXP, kích cỡ, số lông đuôi) và bộ dựng hình theo khớp: cánh, thân, đuôi dài.
+- `PhoenixMascot.cs`: Bảng sao của Phượng Hoàng Lửa (EXP, kích cỡ) và bộ dựng hình theo khớp: cánh, thân, đuôi.
 - `MascotRoomForm.cs`: Phòng Linh Thú để chọn Rồng hoặc Phượng Hoàng và xem trước 5 sao.
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
 - `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
 - `release.ps1`, `release/`: Phát hành và ký bản mới.
-- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|plume|leg|portrait}_{1..5}.png`.
+- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`.
