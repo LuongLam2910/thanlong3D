@@ -1577,7 +1577,7 @@ namespace DesktopDragon3D
             NotifyUi();
         }
 
-        // Main 60-FPS Simulation, Interpolation, Combat Tick & State Sync
+        // Per-Frame Simulation, Interpolation, Combat Tick & State Sync
         public void StepRoomAndCombat(
             float dt,
             Rectangle screenBounds,
@@ -1634,7 +1634,7 @@ namespace DesktopDragon3D
                 }
             }
 
-            // 3. Smooth 60-FPS Dead-Reckoning Interpolation & Prune Disconnected Peers
+            // 3. Smooth Dead-Reckoning Interpolation & Prune Disconnected Peers
             DateTime now = DateTime.UtcNow;
             List<string> timedOut = null;
             foreach (KeyValuePair<string, RemoteDragonPeer> kv in Peers)

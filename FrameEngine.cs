@@ -1,0 +1,660 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace DesktopDragon3D
+{
+    // =========================================================================
+    // SEE-THROUGH WINDOW SURFACE: GDI+, OUR OWN RASTERIZERS AND WINDOWS ALL SHARE
+    // ONE BLOCK OF MEMORY, SO SHOWING A FRAME NEEDS NO COPY OR CONVERSION
+    // =========================================================================
+    internal sealed unsafe class LayeredCanvas : IDisposable
+    {
+        public readonly int Width;
+        public readonly int Height;
+        public readonly Bitmap Bitmap;      // premultiplied ARGB view of the surface
+
+        private readonly int* _bits;
+        private IntPtr _memDc, _dib, _oldBitmap;
+        private Rectangle _used = Rectangle.Empty;      // pixels left by the last frame
+        private Rectangle _shown = Rectangle.Empty;     // pixels the window shows now
+        private IntPtr _shownBy = IntPtr.Zero;
+        private readonly List<Layer> _layers = new List<Layer>();      // waiting to be drawn, back to front
+
+        private struct Layer
+        {
+            public int Top, Bottom;
+            public FrameWork.RowWork Draw;
+        }
+
+        public LayeredCanvas(int width, int height)
+        {
+            Width = Math.Max(1, width);
+            Height = Math.Max(1, height);
+
+            BITMAPINFOHEADER head = new BITMAPINFOHEADER();
+            head.biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER));
+            head.biWidth = Width;
+            head.biHeight = -Height;        // top row first
+            head.biPlanes = 1;
+            head.biBitCount = 32;
+
+            IntPtr bits;
+            _memDc = NativeMethods.CreateCompatibleDC(IntPtr.Zero);
+            _dib = CreateDIBSection(_memDc, ref head, 0, out bits, IntPtr.Zero, 0);
+            if (_dib == IntPtr.Zero || bits == IntPtr.Zero)
+            {
+                NativeMethods.DeleteDC(_memDc);
+                throw new Win32Exception("Could not create a drawing surface of " + Width + "x" + Height + ".");
+            }
+            _oldBitmap = NativeMethods.SelectObject(_memDc, _dib);
+            _bits = (int*)bits;
+            Bitmap = new Bitmap(Width, Height, Width * 4, PixelFormat.Format32bppPArgb, bits);
+        }
+
+        public int* Row(int y)
+        {
+            return _bits + (long)y * Width;
+        }
+
+        // Adds something that can draw any of its rows independently. Collecting several of these lets the cores share
+        // the work once instead of once per picture.
+        public void Add(int top, int bottom, FrameWork.RowWork draw)
+        {
+            Layer l = new Layer();
+            l.Top = Math.Max(0, top);
+            l.Bottom = Math.Min(Height, bottom);
+            l.Draw = draw;
+            if (l.Top < l.Bottom) _layers.Add(l);
+        }
+
+        // Draws what was added so far. Needed before anything else draws on the surface with GDI+ (g).
+        public void Finish(Graphics g)
+        {
+            if (_layers.Count == 0) return;
+            if (g != null) g.Flush(FlushIntention.Sync);
+            int top = Height, bottom = 0;
+            for (int i = 0; i < _layers.Count; i++)
+            {
+                top = Math.Min(top, _layers[i].Top);
+                bottom = Math.Max(bottom, _layers[i].Bottom);
+            }
+            FrameWork.Rows(top, bottom, 2000, delegate(int from, int to)
+            {
+                for (int i = 0; i < _layers.Count; i++)
+                {
+                    int a = Math.Max(from, _layers[i].Top), b = Math.Min(to, _layers[i].Bottom);
+                    if (a < b) _layers[i].Draw(a, b);
+                }
+            });
+            _layers.Clear();
+        }
+
+        // Empties the surface for a new frame.
+        public Graphics BeginFrame()
+        {
+            _layers.Clear();
+            ClearRect(_used);
+            _used = Rectangle.Empty;
+            return Graphics.FromImage(Bitmap);
+        }
+
+        // Shows the surface at this screen position. Only the part that changed is handed to Windows.
+        public bool Push(IntPtr hwnd, int x, int y, byte opacity)
+        {
+            if (hwnd == IntPtr.Zero || _dib == IntPtr.Zero) return false;
+            Finish(null);
+            GdiFlush();
+            _used = FindUsedRect();
+            Rectangle dirty = _used;
+            if (_shownBy != hwnd) dirty = new Rectangle(0, 0, Width, Height);
+            else if (!_shown.IsEmpty) dirty = dirty.IsEmpty ? _shown : Rectangle.Union(dirty, _shown);
+            if (dirty.IsEmpty) dirty = new Rectangle(0, 0, 1, 1);
+
+            NativeMethods.POINT to = new NativeMethods.POINT(x, y), from = new NativeMethods.POINT(0, 0);
+            NativeMethods.SIZE size = new NativeMethods.SIZE(Width, Height);
+            NativeMethods.BLENDFUNCTION blend = new NativeMethods.BLENDFUNCTION();
+            blend.BlendOp = NativeMethods.AC_SRC_OVER;
+            blend.SourceConstantAlpha = opacity;
+            blend.AlphaFormat = NativeMethods.AC_SRC_ALPHA;
+            RECT rc;
+            rc.Left = dirty.Left; rc.Top = dirty.Top; rc.Right = dirty.Right; rc.Bottom = dirty.Bottom;
+
+            UPDATELAYEREDWINDOWINFO info = new UPDATELAYEREDWINDOWINFO();
+            info.cbSize = (uint)sizeof(UPDATELAYEREDWINDOWINFO);
+            info.pptDst = &to;
+            info.psize = &size;
+            info.hdcSrc = _memDc;
+            info.pptSrc = &from;
+            info.pblend = &blend;
+            info.dwFlags = NativeMethods.ULW_ALPHA;
+            info.prcDirty = &rc;
+            if (UpdateLayeredWindowIndirect(hwnd, ref info))
+            {
+                _shown = _used;
+                _shownBy = hwnd;
+                return true;
+            }
+            _shownBy = IntPtr.Zero;     // send everything next time
+            return false;
+        }
+
+        private void ClearRect(Rectangle rc)
+        {
+            if (rc.IsEmpty) return;
+            FrameWork.Rows(rc.Top, rc.Bottom, rc.Width, delegate(int from, int to)
+            {
+                for (int y = from; y < to; y++)
+                {
+                    int* p = Row(y) + rc.Left;
+                    int n = rc.Width;
+                    if ((n & 1) != 0) p[--n] = 0;
+                    for (int i = 0; i < n; i += 2) *(long*)(p + i) = 0L;
+                }
+            });
+        }
+
+        // The smallest rectangle around everything that is not fully empty. Looking at the pixels themselves
+        // means nothing can be forgotten, so no frame leaves traces behind.
+        private Rectangle FindUsedRect()
+        {
+            int left = Width, right = -1, top = Height, bottom = -1;
+            object gate = new object();
+            FrameWork.Rows(0, Height, Width, delegate(int from, int to)
+            {
+                int l = Width, r = -1, t = Height, b = -1;
+                for (int y = from; y < to; y++)
+                {
+                    int* row = Row(y);
+                    int x = 0, end = Width & ~7;
+                    while (x < end)
+                    {
+                        long* q = (long*)(row + x);
+                        if ((q[0] | q[1] | q[2] | q[3]) != 0L) break;
+                        x += 8;
+                    }
+                    while (x < Width && row[x] == 0) x++;
+                    if (x == Width) continue;
+                    int e = Width - 1;
+                    while (row[e] == 0) e--;
+                    if (x < l) l = x;
+                    if (e > r) r = e;
+                    if (t == Height) t = y;
+                    b = y;
+                }
+                if (b < 0) return;
+                lock (gate)
+                {
+                    left = Math.Min(left, l);
+                    right = Math.Max(right, r);
+                    top = Math.Min(top, t);
+                    bottom = Math.Max(bottom, b);
+                }
+            });
+            return bottom < 0 ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+        }
+
+        // Lays rows of premultiplied pixels (same size as the surface) over what is already there. empty: and wipes them.
+        public void BlendRows(int[] pixels, Rectangle rc, int fromRow, int toRow, bool empty)
+        {
+            int left = Math.Max(0, rc.Left), right = Math.Min(Width, rc.Right);
+            fixed (int* source = pixels)
+            {
+                for (int y = Math.Max(fromRow, rc.Top); y < Math.Min(toRow, rc.Bottom); y++)
+                {
+                    int* s = source + (long)y * Width, d = Row(y);
+                    for (int x = left; x < right; x++)
+                    {
+                        uint c = (uint)s[x];
+                        if (c == 0u) continue;
+                        d[x] = c >= 0xFF000000u ? (int)c : Over(c, (uint)d[x]);
+                        if (empty) s[x] = 0;
+                    }
+                }
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int Over(uint src, uint dst)
+        {
+            uint inv = 255u - (src >> 24);
+            uint rb = (dst & 0x00FF00FFu) * inv + 0x00800080u;
+            uint ag = ((dst >> 8) & 0x00FF00FFu) * inv + 0x00800080u;
+            rb = ((rb + ((rb >> 8) & 0x00FF00FFu)) >> 8) & 0x00FF00FFu;
+            ag = (ag + ((ag >> 8) & 0x00FF00FFu)) & 0xFF00FF00u;
+            return (int)(src + (rb | ag));
+        }
+
+        private const int CubicSteps = 64;
+        private static readonly int[] CubicWeights = BuildCubicWeights();
+
+        private static int[] BuildCubicWeights()
+        {
+            int[] w = new int[(CubicSteps + 1) * 4];
+            for (int i = 0; i <= CubicSteps; i++)
+            {
+                double t = i / (double)CubicSteps, t2 = t * t, t3 = t2 * t;
+                w[i * 4] = (int)Math.Round(128.0 * (-t3 + 2.0 * t2 - t));
+                w[i * 4 + 2] = (int)Math.Round(128.0 * (-3.0 * t3 + 4.0 * t2 + t));
+                w[i * 4 + 3] = (int)Math.Round(128.0 * (t3 - t2));
+                w[i * 4 + 1] = 256 - w[i * 4] - w[i * 4 + 2] - w[i * 4 + 3];
+            }
+            return w;
+        }
+
+        // Draws a picture moved, turned and mirrored by m, with bicubic filtering so it stays sharp while it turns.
+        public void DrawSprite(PremulTextureBuffer tex, Matrix m, float left, float top)
+        {
+            float[] e = m.Elements;
+            float det = e[0] * e[3] - e[1] * e[2];
+            if (Math.Abs(det) < 1e-6f) return;
+            // screen -> picture
+            float ux = e[3] / det, uy = -e[2] / det, vx = -e[1] / det, vy = e[0] / det;
+
+            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+            for (int i = 0; i < 4; i++)
+            {
+                float px = left + ((i & 1) == 0 ? 0f : tex.Width), py = top + ((i & 2) == 0 ? 0f : tex.Height);
+                float sx = px * e[0] + py * e[2] + e[4], sy = px * e[1] + py * e[3] + e[5];
+                minX = Math.Min(minX, sx); maxX = Math.Max(maxX, sx);
+                minY = Math.Min(minY, sy); maxY = Math.Max(maxY, sy);
+            }
+            int x0 = Math.Max(0, (int)Math.Floor(minX) - 1), x1 = Math.Min(Width - 1, (int)Math.Ceiling(maxX) + 1);
+            int y0 = Math.Max(0, (int)Math.Floor(minY) - 1), y1 = Math.Min(Height - 1, (int)Math.Ceiling(maxY) + 1);
+            if (x0 > x1 || y0 > y1) return;
+
+            float u0 = (x0 + 0.5f - e[4]) * ux - e[5] * uy - left - 0.5f;
+            float v0 = (x0 + 0.5f - e[4]) * vx - e[5] * vy - top - 0.5f;
+            Add(y0, y1 + 1, delegate(int from, int to)
+            {
+                fixed (int* texels = tex.Pixels, weights = CubicWeights)
+                {
+                    for (int y = from; y < to; y++)
+                    {
+                        float u = u0 + (y + 0.5f) * uy, v = v0 + (y + 0.5f) * vy;
+                        int first = 0, last = x1 - x0;
+                        Clip(u + 1f, ux, ref first, ref last);
+                        Clip(tex.Width - u, -ux, ref first, ref last);
+                        Clip(v + 1f, vx, ref first, ref last);
+                        Clip(tex.Height - v, -vx, ref first, ref last);
+                        int* d = Row(y) + x0;
+                        for (int i = first; i <= last; i++)
+                        {
+                            uint c = SampleCubic(texels, tex.Width, tex.Height, u + i * ux, v + i * vx, weights);
+                            if (c == 0u) continue;
+                            d[i] = c >= 0xFF000000u ? (int)c : Over(c, (uint)d[i]);
+                        }
+                    }
+                }
+            });
+        }
+
+        // Narrows [first, last] to where start + step * i >= 0.
+        private static void Clip(float start, float step, ref int first, ref int last)
+        {
+            if (step > 1e-6f) first = Math.Max(first, (int)Math.Ceiling(Math.Max(-1e6f, Math.Min(1e6f, -start / step))));
+            else if (step < -1e-6f) last = Math.Min(last, (int)Math.Floor(Math.Max(-1e6f, Math.Min(1e6f, -start / step))));
+            else if (start < 0f) last = -1;
+        }
+
+        private static uint SampleCubic(int* tex, int tw, int th, float u, float v, int* weights)
+        {
+            int iu = (int)Math.Floor(u), iv = (int)Math.Floor(v);
+            int* wx = weights + (int)((u - iu) * CubicSteps) * 4;
+            int* wy = weights + (int)((v - iv) * CubicSteps) * 4;
+            int a = 0, r = 0, g = 0, b = 0;
+            bool inside = iu >= 1 && iv >= 1 && iu + 2 < tw && iv + 2 < th;
+            for (int j = 0; j < 4; j++)
+            {
+                int ty = iv - 1 + j;
+                if (!inside && (ty < 0 || ty >= th)) continue;
+                int* row = tex + ty * tw + iu - 1;
+                uint c0, c1, c2, c3;
+                if (inside)
+                {
+                    c0 = (uint)row[0]; c1 = (uint)row[1]; c2 = (uint)row[2]; c3 = (uint)row[3];
+                }
+                else
+                {
+                    c0 = iu >= 1 && iu - 1 < tw ? (uint)row[0] : 0u;
+                    c1 = iu >= 0 && iu < tw ? (uint)row[1] : 0u;
+                    c2 = iu >= -1 && iu + 1 < tw ? (uint)row[2] : 0u;
+                    c3 = iu >= -2 && iu + 2 < tw ? (uint)row[3] : 0u;
+                }
+                if ((c0 | c1 | c2 | c3) == 0u) continue;
+                int w0 = wx[0], w1 = wx[1], w2 = wx[2], w3 = wx[3], w = wy[j];
+                a += w * ((int)(c0 >> 24) * w0 + (int)(c1 >> 24) * w1 + (int)(c2 >> 24) * w2 + (int)(c3 >> 24) * w3);
+                r += w * ((int)((c0 >> 16) & 255u) * w0 + (int)((c1 >> 16) & 255u) * w1 + (int)((c2 >> 16) & 255u) * w2 + (int)((c3 >> 16) & 255u) * w3);
+                g += w * ((int)((c0 >> 8) & 255u) * w0 + (int)((c1 >> 8) & 255u) * w1 + (int)((c2 >> 8) & 255u) * w2 + (int)((c3 >> 8) & 255u) * w3);
+                b += w * ((int)(c0 & 255u) * w0 + (int)(c1 & 255u) * w1 + (int)(c2 & 255u) * w2 + (int)(c3 & 255u) * w3);
+            }
+            a = (a + 32768) >> 16;
+            if (a <= 0) return 0u;
+            if (a > 255) a = 255;
+            r = (r + 32768) >> 16; g = (g + 32768) >> 16; b = (b + 32768) >> 16;
+            if (r < 0) r = 0; else if (r > a) r = a;
+            if (g < 0) g = 0; else if (g > a) g = a;
+            if (b < 0) b = 0; else if (b > a) b = a;
+            return ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | (uint)b;
+        }
+
+        public void Dispose()
+        {
+            if (_dib == IntPtr.Zero) return;
+            Bitmap.Dispose();
+            NativeMethods.SelectObject(_memDc, _oldBitmap);
+            NativeMethods.DeleteObject(_dib);
+            NativeMethods.DeleteDC(_memDc);
+            _dib = IntPtr.Zero;
+            _memDc = IntPtr.Zero;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFOHEADER
+        {
+            public uint biSize;
+            public int biWidth;
+            public int biHeight;
+            public ushort biPlanes;
+            public ushort biBitCount;
+            public uint biCompression;
+            public uint biSizeImage;
+            public int biXPelsPerMeter;
+            public int biYPelsPerMeter;
+            public uint biClrUsed;
+            public uint biClrImportant;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct UPDATELAYEREDWINDOWINFO
+        {
+            public uint cbSize;
+            public IntPtr hdcDst;
+            public NativeMethods.POINT* pptDst;
+            public NativeMethods.SIZE* psize;
+            public IntPtr hdcSrc;
+            public NativeMethods.POINT* pptSrc;
+            public uint crKey;
+            public NativeMethods.BLENDFUNCTION* pblend;
+            public uint dwFlags;
+            public RECT* prcDirty;
+        }
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER bmi, uint usage, out IntPtr bits, IntPtr section, uint offset);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool GdiFlush();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UpdateLayeredWindowIndirect(IntPtr hwnd, ref UPDATELAYEREDWINDOWINFO info);
+    }
+
+    // Shares the rows of a picture between the processor cores.
+    internal static class FrameWork
+    {
+        public delegate void RowWork(int fromRow, int toRow);
+
+        // cost: roughly how many pixels one row takes; small jobs are done right here.
+        public static void Rows(int from, int to, int cost, RowWork work)
+        {
+            int rows = to - from;
+            if (rows <= 0) return;
+            int cores = Environment.ProcessorCount;
+            if (cores < 2 || (long)rows * cost < 24000L)
+            {
+                work(from, to);
+                return;
+            }
+            int parts = Math.Min((rows + 3) / 4, cores * 3);
+            Parallel.For(0, parts, delegate(int i)
+            {
+                work(from + (int)((long)rows * i / parts), from + (int)((long)rows * (i + 1) / parts));
+            });
+        }
+    }
+
+    // =========================================================================
+    // FRAME CLOCK: ONE FRAME PER SCREEN REFRESH OF THE MONITOR THE MASCOT IS ON
+    // =========================================================================
+    internal sealed class FrameClock : NativeWindow, IDisposable
+    {
+        private const int WM_NEXT_FRAME = 0x8000 + 0x3D;
+        private const double CalmFramesPerSecond = 36.0;
+
+        private readonly Action<float> _onFrame;
+        private readonly System.Windows.Forms.Timer _watchdog;
+        private readonly Thread _thread;
+        private volatile bool _stop;
+        private volatile string _device;
+        private volatile bool _calm;
+        private volatile int _every = 1;    // show a frame every n-th refresh
+        private int _queued;
+        private long _refreshAt;            // Stopwatch ticks of the refresh the queued frame belongs to
+        private long _lastFrameAt;
+        private double _workMs;
+        private double _refreshMs = 1000.0 / 60.0;
+        private bool _inFrame;
+
+        public FrameClock(Action<float> onFrame)
+        {
+            _onFrame = onFrame;
+            _device = Screen.PrimaryScreen.DeviceName;
+            _lastFrameAt = Stopwatch.GetTimestamp();
+            CreateHandle(new CreateParams());
+
+            _thread = new Thread(WaitForRefreshes);
+            _thread.IsBackground = true;
+            _thread.Name = "Screen refresh";
+            _thread.Priority = ThreadPriority.AboveNormal;
+            _thread.Start();
+
+            // Keeps the app alive (input, saving) when the screen stops refreshing, for example while it is switched off.
+            _watchdog = new System.Windows.Forms.Timer();
+            _watchdog.Interval = 200;
+            _watchdog.Tick += delegate
+            {
+                long now = Stopwatch.GetTimestamp();
+                if (Milliseconds(now - _lastFrameAt) > 350.0) RunFrame(now);
+            };
+            _watchdog.Start();
+        }
+
+        public double RefreshRate { get { return 1000.0 / Volatile.Read(ref _refreshMs); } }
+
+        // The monitor whose refreshes set the pace. calm: hardly anything moves, so fewer frames do.
+        public void Follow(Point where, bool calm)
+        {
+            string device = Screen.FromPoint(where).DeviceName;
+            if (device != _device) _device = device;
+            _calm = calm;
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg != WM_NEXT_FRAME)
+            {
+                base.WndProc(ref m);
+                return;
+            }
+            try { RunFrame(Interlocked.Read(ref _refreshAt)); }
+            finally { Interlocked.Exchange(ref _queued, 0); }
+        }
+
+        private void RunFrame(long at)
+        {
+            if (_inFrame || _stop) return;
+            _inFrame = true;
+            try
+            {
+                // Time runs from refresh to refresh, so uneven drawing times never show up as uneven motion.
+                float dt = (float)(Milliseconds(at - _lastFrameAt) / 1000.0);
+                if (dt <= 0f) dt = 0.001f;
+                _lastFrameAt = at;
+                long begin = Stopwatch.GetTimestamp();
+                _onFrame(Math.Min(0.1f, dt));
+                double spent = Milliseconds(Stopwatch.GetTimestamp() - begin);
+                _workMs += (Math.Min(spent, 200.0) - _workMs) * 0.08;
+                ChoosePace();
+            }
+            finally { _inFrame = false; }
+        }
+
+        // When a frame does not fit into one refresh, an even half rate looks smoother than a rate that keeps jumping.
+        private void ChoosePace()
+        {
+            double refresh = Volatile.Read(ref _refreshMs);
+            int now = _every, next = now;
+            if (_workMs > refresh * now * 0.90) next = now + 1;
+            else if (now > 1 && _workMs < refresh * (now - 1) * 0.80) next = now - 1;
+            if (_calm) next = Math.Max(next, (int)Math.Round(1000.0 / refresh / CalmFramesPerSecond));
+            _every = Math.Max(1, Math.Min(12, next));
+        }
+
+        private void WaitForRefreshes()
+        {
+            string device = null;
+            uint adapter = 0;
+            uint source = 0;
+            int count = 0;
+            long previous = Stopwatch.GetTimestamp();
+            while (!_stop)
+            {
+                string wanted = _device;
+                if (wanted != device)
+                {
+                    CloseAdapter(ref adapter);
+                    device = wanted;
+                    OpenAdapter(device, out adapter, out source);
+                }
+
+                if (!WaitForRefresh(adapter, source)) Thread.Sleep(15);
+                long now = Stopwatch.GetTimestamp();
+                double gap = Milliseconds(now - previous);
+                if (gap < 1.0)      // the wait did not wait: never spin
+                {
+                    Thread.Sleep(10);
+                    now = Stopwatch.GetTimestamp();
+                    gap = Milliseconds(now - previous);
+                }
+                previous = now;
+                double refresh = Volatile.Read(ref _refreshMs);
+                // A long gap is mostly a refresh this thread slept through, so it hardly counts.
+                if (gap < 50.0) Volatile.Write(ref _refreshMs, refresh + (gap - refresh) * (gap < refresh * 1.5 ? 0.04 : 0.002));
+
+                if (++count < _every) continue;
+                if (Interlocked.CompareExchange(ref _queued, 1, 0) != 0) continue;   // still drawing: take the next refresh
+                count = 0;
+                Interlocked.Exchange(ref _refreshAt, now);
+                if (!PostMessage(Handle, WM_NEXT_FRAME, IntPtr.Zero, IntPtr.Zero)) Interlocked.Exchange(ref _queued, 0);
+            }
+            CloseAdapter(ref adapter);
+        }
+
+        private static bool WaitForRefresh(uint adapter, uint source)
+        {
+            if (adapter != 0)
+            {
+                D3DKMT_WAITFORVERTICALBLANKEVENT wait = new D3DKMT_WAITFORVERTICALBLANKEVENT();
+                wait.hAdapter = adapter;
+                wait.VidPnSourceId = source;
+                if (D3DKMTWaitForVerticalBlankEvent(ref wait) == 0) return true;
+            }
+            try { return DwmFlush() == 0; }
+            catch (DllNotFoundException) { return false; }
+        }
+
+        private static void OpenAdapter(string device, out uint adapter, out uint source)
+        {
+            adapter = 0;
+            source = 0;
+            IntPtr dc = CreateDC(device, null, null, IntPtr.Zero);
+            if (dc == IntPtr.Zero) return;
+            try
+            {
+                D3DKMT_OPENADAPTERFROMHDC open = new D3DKMT_OPENADAPTERFROMHDC();
+                open.hDc = dc;
+                if (D3DKMTOpenAdapterFromHdc(ref open) == 0)
+                {
+                    adapter = open.hAdapter;
+                    source = open.VidPnSourceId;
+                }
+            }
+            catch (EntryPointNotFoundException) { }
+            finally { NativeMethods.DeleteDC(dc); }
+        }
+
+        private static void CloseAdapter(ref uint adapter)
+        {
+            if (adapter == 0) return;
+            uint handle = adapter;
+            adapter = 0;
+            D3DKMTCloseAdapter(ref handle);
+        }
+
+        private static double Milliseconds(long ticks)
+        {
+            return ticks * 1000.0 / Stopwatch.Frequency;
+        }
+
+        public void Dispose()
+        {
+            if (_stop) return;
+            _stop = true;
+            _watchdog.Dispose();
+            _thread.Join(300);
+            DestroyHandle();
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct D3DKMT_OPENADAPTERFROMHDC
+        {
+            public IntPtr hDc;
+            public uint hAdapter;
+            public uint LuidLow;
+            public int LuidHigh;
+            public uint VidPnSourceId;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct D3DKMT_WAITFORVERTICALBLANKEVENT
+        {
+            public uint hAdapter;
+            public uint hDevice;
+            public uint VidPnSourceId;
+        }
+
+        [DllImport("gdi32.dll")]
+        private static extern int D3DKMTOpenAdapterFromHdc(ref D3DKMT_OPENADAPTERFROMHDC info);
+
+        [DllImport("gdi32.dll")]
+        private static extern int D3DKMTWaitForVerticalBlankEvent(ref D3DKMT_WAITFORVERTICALBLANKEVENT info);
+
+        [DllImport("gdi32.dll")]
+        private static extern int D3DKMTCloseAdapter(ref uint adapter);
+
+        [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr CreateDC(string driver, string device, string port, IntPtr mode);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmFlush();
+
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    }
+}

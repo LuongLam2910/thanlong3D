@@ -482,22 +482,28 @@ namespace DesktopDragon3D
             }
         }
 
-        private static void WriteRegistrySeal(DragonStateData st)
+        private static byte[] SerializeRegistrySeal(DragonStateData st)
+        {
+            using (MemoryStream ms = new MemoryStream())
+            using (BinaryWriter bw = new BinaryWriter(ms, Encoding.UTF8))
+            {
+                bw.Write(st.VaultSequence);
+                bw.Write(st.PlayerUid ?? "");
+                bw.Write(st.SpentPoints);
+                bw.Write(st.TotalClicks + st.TotalKeys);
+                bw.Flush();
+                return ms.ToArray();
+            }
+        }
+
+        private static void WriteRegistrySeal(byte[] seal)
         {
             try
             {
-                using (MemoryStream ms = new MemoryStream())
-                using (BinaryWriter bw = new BinaryWriter(ms, Encoding.UTF8))
+                byte[] sealedAnchor = SealBytesForCurrentMachine(seal);
+                using (RegistryKey rk = Registry.CurrentUser.CreateSubKey(RegSealSubKey))
                 {
-                    bw.Write(st.VaultSequence);
-                    bw.Write(st.PlayerUid ?? "");
-                    bw.Write(st.SpentPoints);
-                    bw.Write(st.TotalClicks + st.TotalKeys);
-                    byte[] sealedAnchor = SealBytesForCurrentMachine(ms.ToArray());
-                    using (RegistryKey rk = Registry.CurrentUser.CreateSubKey(RegSealSubKey))
-                    {
-                        if (rk != null) rk.SetValue(RegSealValue, sealedAnchor, RegistryValueKind.Binary);
-                    }
+                    if (rk != null) rk.SetValue(RegSealValue, sealedAnchor, RegistryValueKind.Binary);
                 }
             }
             catch { }
@@ -543,13 +549,59 @@ namespace DesktopDragon3D
 
         public static void SaveSecure(DragonStateData st)
         {
-            if (st == null || st.EphemeralQaMode) return;
+            PendingSave save = TakeSnapshot(st);
+            if (save != null) WriteSnapshot(save);
+        }
+
+        // Copies the state now and encrypts and writes it on another thread.
+        public static void SaveSecureInBackground(DragonStateData st)
+        {
+            PendingSave save = TakeSnapshot(st);
+            if (save != null) System.Threading.ThreadPool.QueueUserWorkItem(delegate { WriteSnapshot(save); });
+        }
+
+        private sealed class PendingSave
+        {
+            public long Order;
+            public byte[] Plain;
+            public byte[] Seal;
+        }
+
+        private static readonly object _writeGate = new object();
+        private static long _lastOrder;         // snapshots taken so far
+        private static long _writtenOrder;      // the newest snapshot on disk
+
+        private static PendingSave TakeSnapshot(DragonStateData st)
+        {
+            if (st == null || st.EphemeralQaMode) return null;
             try
             {
                 st.EnsureTodayDate();
                 st.VaultSequence++;
-                byte[] plain = SerializeStateBinary(st);
-                byte[] encrypted = SealBytesForCurrentMachine(plain);
+                PendingSave save = new PendingSave();
+                save.Plain = SerializeStateBinary(st);
+                save.Seal = SerializeRegistrySeal(st);
+                save.Order = System.Threading.Interlocked.Increment(ref _lastOrder);
+                return save;
+            }
+            catch { return null; }
+        }
+
+        private static void WriteSnapshot(PendingSave save)
+        {
+            lock (_writeGate)
+            {
+                if (save.Order < _writtenOrder) return;     // a newer save got here first
+                _writtenOrder = save.Order;
+                WriteVaultFiles(save);
+            }
+        }
+
+        private static void WriteVaultFiles(PendingSave save)
+        {
+            try
+            {
+                byte[] encrypted = SealBytesForCurrentMachine(save.Plain);
 
                 string dir = VaultDirectory;
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
@@ -564,7 +616,7 @@ namespace DesktopDragon3D
                 }
                 File.Move(tmpPath, PrimaryVaultPath);
 
-                WriteRegistrySeal(st);
+                WriteRegistrySeal(save.Seal);
 
                 // Ensure no plaintext .cfg ever lingers next to the executable!
                 if (File.Exists(LegacyPlainCfgPath))

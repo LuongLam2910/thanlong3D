@@ -18,7 +18,14 @@ namespace DesktopDragon3D
 
         private readonly DragonStateData _state;
         private readonly Bitmap _cloudBitmap;
-        private Bitmap _canvas;
+        private LayeredCanvas _canvas;
+        private const float RedrawEvery = 1f / 32f;     // the cloud bobs slowly; more frames would not be visible
+        private float _sinceDraw = 1f;
+        private bool _drawnHover;
+        private bool _hiddenShown;
+        private PremulTextureBuffer _cloudTexture;      // the cloud at its size on screen
+        private PremulTextureBuffer _plaque;            // score plaque, redrawn when its text changes
+        private string _plaqueKey = "";
         private int _winW;
         private int _winH;
         private float _appliedScale = -1f;
@@ -244,7 +251,10 @@ namespace DesktopDragon3D
             _appliedScale = sc;
 
             if (_canvas != null) _canvas.Dispose();
-            _canvas = new Bitmap(_winW, _winH, PixelFormat.Format32bppArgb);
+            _canvas = new LayeredCanvas(_winW, _winH);
+            _cloudTexture = null;
+            _plaqueKey = "";
+            _sinceDraw = RedrawEvery;
             Size = new Size(_winW, _winH);
 
             if (keepBottomRightAnchor && _state.NestX != int.MinValue && oldW > 0)
@@ -413,7 +423,9 @@ namespace DesktopDragon3D
                     NativeMethods.SetClickThrough(Handle, true);
                     _appliedClickThrough = true;
                 }
-                NativeMethods.PushLayeredBitmap(Handle, _canvas, _state.NestX, _state.NestY, 0);
+                if (!_hiddenShown) _canvas.Push(Handle, _state.NestX, _state.NestY, 0);
+                _hiddenShown = true;
+                _sinceDraw = RedrawEvery;
                 return;
             }
             else if (_appliedClickThrough && IsHandleCreated)
@@ -422,14 +434,19 @@ namespace DesktopDragon3D
                 _appliedClickThrough = false;
             }
 
+            _sinceDraw += dt;
+            if (_sinceDraw < RedrawEvery && _drawnHover == _isHovered && !_isDragging) return;
+            _sinceDraw = 0f;
+            _drawnHover = _isHovered;
+            _hiddenShown = false;
+
             float sc = _state.NestScale;
             RealmInfo realm = _state.GetActiveLook();
             float prog = _state.GetActiveProgress01();
             float bobY = (float)Math.Sin(_animTime * 2.0) * 3.8f;
 
-            using (Graphics g = Graphics.FromImage(_canvas))
+            using (Graphics g = _canvas.BeginFrame())
             {
-                g.Clear(Color.Transparent);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
@@ -454,7 +471,14 @@ namespace DesktopDragon3D
                     }
                 }
 
-                g.DrawImage(_cloudBitmap, cloudX, cloudY, cloudW, cloudH);
+                if (_cloudTexture == null)
+                {
+                    using (Bitmap fit = ScaledSpriteCache.ResizeHq(_cloudBitmap, Math.Max(2, (int)Math.Round(cloudW * sc)), Math.Max(2, (int)Math.Round(cloudH * sc))))
+                        _cloudTexture = new PremulTextureBuffer(fit);
+                }
+                using (Matrix place = new Matrix(1f, 0f, 0f, 1f, cloudX * sc, cloudY * sc))
+                    _canvas.DrawSprite(_cloudTexture, place, 0f, 0f);
+                _canvas.Finish(g);
 
                 // Hover mini-pills at top of cloud: [★ Linh Thú] [⚔ PK • Chat] ... [Ẩn/Hiện Điểm] [✕ Ẩn ổ]
                 if (_isHovered)
@@ -501,76 +525,27 @@ namespace DesktopDragon3D
                 // COMPACT SCORE PLAQUE BELOW CLOUD (Hidden completely when ShowHudAlways == false -> "Chỉ có tổ"!)
                 if (_state.ShowHudAlways)
                 {
-                    float cardW = 276f;
-                    float cardH = 56f;
-                    float cardX = (BaseW - cardW) * 0.5f;
-                    float cardY = BaseH - cardH - 5f;
-
-                    using (GraphicsPath cardPath = UiDraw.RoundRect(cardX, cardY, cardW, cardH, 11f))
+                    int pulse = (int)(_energyPulse * 3f);
+                    string key = _state.GetActiveTitle() + "|" + _isHovered + "|" + pulse + "|" + _state.FollowMouseMode + "|" + prog + "|"
+                        + _state.TotalExp + "|" + _state.AvailablePoints + "|" + realm.PrimaryColor.ToArgb() + "|" + realm.GlowColor.ToArgb();
+                    if (key != _plaqueKey || _plaque == null || _plaque.Width != _winW || _plaque.Height != _winH)
                     {
-                        using (LinearGradientBrush bgBr = new LinearGradientBrush(
-                            new RectangleF(cardX, cardY, cardW, cardH),
-                            Color.FromArgb(_isHovered ? 236 : 204, 22, 17, 30),
-                            Color.FromArgb(_isHovered ? 245 : 216, 13, 10, 19),
-                            LinearGradientMode.Vertical))
+                        _plaqueKey = key;
+                        using (Bitmap picture = new Bitmap(_winW, _winH, PixelFormat.Format32bppPArgb))
                         {
-                            g.FillPath(bgBr, cardPath);
-                        }
-                        int bAlpha = Math.Min(255, (int)(135 + (_isHovered ? 80 : 0) + _energyPulse * 35));
-                        using (Pen bPen = new Pen(Color.FromArgb(bAlpha, realm.PrimaryColor), 1.3f))
-                        {
-                            g.DrawPath(bPen, cardPath);
+                            using (Graphics pg = Graphics.FromImage(picture))
+                            {
+                                pg.SmoothingMode = SmoothingMode.AntiAlias;
+                                pg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                                pg.ScaleTransform(sc, sc);
+                                DrawPlaque(pg, sc, realm, prog, pulse / 3f);
+                            }
+                            _plaque = new PremulTextureBuffer(picture);
                         }
                     }
-
-                    // Line 1: Lv.X • Realm + [Cửa Hàng] + [Theo chuột / Ngủ ở tổ]
-                    using (Font fTitle = new Font("Segoe UI", 7.8f, FontStyle.Bold))
-                    using (SolidBrush bRealm = new SolidBrush(realm.PrimaryColor))
-                    {
-                        g.DrawString(_state.GetActiveTitle(), fTitle, bRealm, cardX + 9f, cardY + 5f);
-                    }
-
-                    RectangleF shopBase = new RectangleF(cardX + cardW - 135f, cardY + 4f, 60f, 17f);
-                    _rectShopBtn = new RectangleF(shopBase.X * sc, shopBase.Y * sc, shopBase.Width * sc, shopBase.Height * sc);
-                    DrawMiniPill(g, shopBase, "Cửa Hàng", Color.FromArgb(220, 102, 64, 18), Color.FromArgb(240, 255, 210, 90));
-
-                    string modeStr = _state.FollowMouseMode ? "Theo chuột" : "Ngủ ở tổ";
-                    Color mBg = _state.FollowMouseMode ? Color.FromArgb(210, 26, 92, 66) : Color.FromArgb(210, 74, 52, 110);
-                    Color mBd = _state.FollowMouseMode ? Color.FromArgb(235, 90, 240, 170) : Color.FromArgb(235, 195, 155, 255);
-                    DrawMiniPill(g, new RectangleF(cardX + cardW - 71f, cardY + 4f, 63f, 17f), modeStr, mBg, mBd);
-
-                    // Line 2: Sleek EXP Bar
-                    float barX = cardX + 9f;
-                    float barY = cardY + 25f;
-                    float barW = cardW - 18f;
-                    float barH = 7.5f;
-                    using (GraphicsPath tPath = UiDraw.RoundRect(barX, barY, barW, barH, 3.5f))
-                    using (SolidBrush tBr = new SolidBrush(Color.FromArgb(175, 42, 36, 56)))
-                    {
-                        g.FillPath(tBr, tPath);
-                    }
-                    float fillW = Math.Max(7f, barW * Math.Max(0.02f, prog));
-                    using (GraphicsPath fPath = UiDraw.RoundRect(barX, barY, fillW, barH, 3.5f))
-                    using (LinearGradientBrush fBr = new LinearGradientBrush(
-                        new RectangleF(barX, barY, fillW + 1f, barH), realm.PrimaryColor, realm.GlowColor, LinearGradientMode.Horizontal))
-                    {
-                        g.FillPath(fBr, fPath);
-                    }
-
-                    // Line 3: MERGED UNIFIED TOTAL ("Tổng tích lũy: X lượt") & Spendable Points with crisp Vector Gem Icon!
-                    string totalMerged = string.Format("Tổng tích lũy: {0:N0} lượt", _state.TotalExp);
-                    string ptsStr = string.Format("{0:N0} điểm", _state.AvailablePoints);
-                    using (Font fSub = new Font("Segoe UI", 7.3f, FontStyle.Regular))
-                    using (Font fPts = new Font("Segoe UI", 7.5f, FontStyle.Bold))
-                    using (SolidBrush bSub = new SolidBrush(Color.FromArgb(228, 224, 220, 238)))
-                    using (SolidBrush bPts = new SolidBrush(Color.FromArgb(250, 255, 220, 105)))
-                    {
-                        g.DrawString(totalMerged, fSub, bSub, cardX + 9f, cardY + 36f);
-                        SizeF psz = g.MeasureString(ptsStr, fPts);
-                        float pxRight = cardX + cardW - 8f;
-                        g.DrawString(ptsStr, fPts, bPts, pxRight - psz.Width, cardY + 35.5f);
-                        UiDraw.DrawGemIcon(g, pxRight - psz.Width - 7f, cardY + 42.5f, 4.8f, Color.FromArgb(95, 240, 200));
-                    }
+                    PremulTextureBuffer plaque = _plaque;
+                    Rectangle whole = new Rectangle(0, 0, _winW, _winH);
+                    _canvas.Add(0, _winH, delegate(int from, int to) { _canvas.BlendRows(plaque.Pixels, whole, from, to, false); });
                 }
                 else
                 {
@@ -578,7 +553,82 @@ namespace DesktopDragon3D
                 }
             }
 
-            NativeMethods.PushLayeredBitmap(Handle, _canvas, _state.NestX, _state.NestY, 255);
+            _canvas.Push(Handle, _state.NestX, _state.NestY, 255);
+        }
+
+        // Title, buttons, EXP bar and totals below the cloud.
+        private void DrawPlaque(Graphics g, float sc, RealmInfo realm, float prog, float pulse)
+        {
+            float cardW = 276f;
+            float cardH = 56f;
+            float cardX = (BaseW - cardW) * 0.5f;
+            float cardY = BaseH - cardH - 5f;
+
+            using (GraphicsPath cardPath = UiDraw.RoundRect(cardX, cardY, cardW, cardH, 11f))
+            {
+                using (LinearGradientBrush bgBr = new LinearGradientBrush(
+                    new RectangleF(cardX, cardY, cardW, cardH),
+                    Color.FromArgb(_isHovered ? 236 : 204, 22, 17, 30),
+                    Color.FromArgb(_isHovered ? 245 : 216, 13, 10, 19),
+                    LinearGradientMode.Vertical))
+                {
+                    g.FillPath(bgBr, cardPath);
+                }
+                int bAlpha = Math.Min(255, (int)(135 + (_isHovered ? 80 : 0) + pulse * 35));
+                using (Pen bPen = new Pen(Color.FromArgb(bAlpha, realm.PrimaryColor), 1.3f))
+                {
+                    g.DrawPath(bPen, cardPath);
+                }
+            }
+
+            // Line 1: Lv.X • Realm + [Cửa Hàng] + [Theo chuột / Ngủ ở tổ]
+            using (Font fTitle = new Font("Segoe UI", 7.8f, FontStyle.Bold))
+            using (SolidBrush bRealm = new SolidBrush(realm.PrimaryColor))
+            {
+                g.DrawString(_state.GetActiveTitle(), fTitle, bRealm, cardX + 9f, cardY + 5f);
+            }
+
+            RectangleF shopBase = new RectangleF(cardX + cardW - 135f, cardY + 4f, 60f, 17f);
+            _rectShopBtn = new RectangleF(shopBase.X * sc, shopBase.Y * sc, shopBase.Width * sc, shopBase.Height * sc);
+            DrawMiniPill(g, shopBase, "Cửa Hàng", Color.FromArgb(220, 102, 64, 18), Color.FromArgb(240, 255, 210, 90));
+
+            string modeStr = _state.FollowMouseMode ? "Theo chuột" : "Ngủ ở tổ";
+            Color mBg = _state.FollowMouseMode ? Color.FromArgb(210, 26, 92, 66) : Color.FromArgb(210, 74, 52, 110);
+            Color mBd = _state.FollowMouseMode ? Color.FromArgb(235, 90, 240, 170) : Color.FromArgb(235, 195, 155, 255);
+            DrawMiniPill(g, new RectangleF(cardX + cardW - 71f, cardY + 4f, 63f, 17f), modeStr, mBg, mBd);
+
+            // Line 2: Sleek EXP Bar
+            float barX = cardX + 9f;
+            float barY = cardY + 25f;
+            float barW = cardW - 18f;
+            float barH = 7.5f;
+            using (GraphicsPath tPath = UiDraw.RoundRect(barX, barY, barW, barH, 3.5f))
+            using (SolidBrush tBr = new SolidBrush(Color.FromArgb(175, 42, 36, 56)))
+            {
+                g.FillPath(tBr, tPath);
+            }
+            float fillW = Math.Max(7f, barW * Math.Max(0.02f, prog));
+            using (GraphicsPath fPath = UiDraw.RoundRect(barX, barY, fillW, barH, 3.5f))
+            using (LinearGradientBrush fBr = new LinearGradientBrush(
+                new RectangleF(barX, barY, fillW + 1f, barH), realm.PrimaryColor, realm.GlowColor, LinearGradientMode.Horizontal))
+            {
+                g.FillPath(fBr, fPath);
+            }
+
+            // Line 3: MERGED UNIFIED TOTAL ("Tổng tích lũy: X lượt") & Spendable Points with crisp Vector Gem Icon!
+            string totalMerged = string.Format("Tổng tích lũy: {0:N0} lượt", _state.TotalExp);
+            string ptsStr = string.Format("{0:N0} điểm", _state.AvailablePoints);
+            using (Font fSub = new Font("Segoe UI", 7.3f, FontStyle.Regular))
+            using (Font fPts = new Font("Segoe UI", 7.5f, FontStyle.Bold))
+            using (SolidBrush bSub = new SolidBrush(Color.FromArgb(228, 224, 220, 238)))
+            using (SolidBrush bPts = new SolidBrush(Color.FromArgb(250, 255, 220, 105)))
+            {
+                g.DrawString(totalMerged, fSub, bSub, cardX + 9f, cardY + 36f);
+                SizeF psz = g.MeasureString(ptsStr, fPts);
+                float pxRight = cardX + cardW - 8f;
+                g.DrawString(ptsStr, fPts, bPts, pxRight - psz.Width, cardY + 35.5f);
+                UiDraw.DrawGemIcon(g, pxRight - psz.Width - 7f, cardY + 42.5f, 4.8f, Color.FromArgb(95, 240, 200));
+            }
         }
 
         private static void DrawMiniPill(Graphics g, RectangleF rc, string text, Color bg, Color border)
@@ -613,7 +663,9 @@ namespace DesktopDragon3D
         private const int OrbSize = 46;
         private readonly DragonStateData _state;
         private Bitmap _iconBmp;
-        private readonly Bitmap _canvas;
+        private readonly LayeredCanvas _canvas;
+        private string _drawnKey = "";
+        private Bitmap _drawnIcon;
 
         private bool _hovered = false;
         private bool _mouseDown = false;
@@ -628,7 +680,7 @@ namespace DesktopDragon3D
         {
             _state = state;
             _iconBmp = headBmp;
-            _canvas = new Bitmap(OrbSize, OrbSize, PixelFormat.Format32bppArgb);
+            _canvas = new LayeredCanvas(OrbSize, OrbSize);
 
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -764,9 +816,14 @@ namespace DesktopDragon3D
             _animTime += dt;
             RealmInfo realm = _state.GetActiveLook();
 
-            using (Graphics g = Graphics.FromImage(_canvas))
+            // Nothing on the medallion moves by itself, so it is only drawn when something changed.
+            string key = _hovered + "|" + menuOpen + "|" + realm.PrimaryColor.ToArgb() + "|" + _state.OrbX + "|" + _state.OrbY;
+            if (key == _drawnKey && _iconBmp == _drawnIcon) return;
+            _drawnKey = key;
+            _drawnIcon = _iconBmp;
+
+            using (Graphics g = _canvas.BeginFrame())
             {
-                g.Clear(Color.Transparent);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
 
@@ -820,7 +877,7 @@ namespace DesktopDragon3D
             }
 
             byte op = (byte)((_hovered || menuOpen) ? 255 : 195);
-            NativeMethods.PushLayeredBitmap(Handle, _canvas, _state.OrbX, _state.OrbY, op);
+            if (!_canvas.Push(Handle, _state.OrbX, _state.OrbY, op)) _drawnKey = "";
         }
 
         protected override void Dispose(bool disposing)

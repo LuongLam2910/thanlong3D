@@ -20,6 +20,7 @@ $resArgs = @(
     "/out:$dir\DesktopDragon.exe",
     "/win32icon:$dir\dragon.ico",
     "/debug-",
+    "/unsafe",
     "/reference:System.dll,System.Core.dll,System.Security.dll,System.Drawing.dll,System.Windows.Forms.dll",
     "/resource:$dir\assets\body_meta.cfg,body_meta.cfg",
     "/resource:$dir\assets\cloud_nest.png,cloud_nest.png",
@@ -50,6 +51,7 @@ $resArgs += "$dir\AppVersion.cs"
 $resArgs += "$dir\UpdateKey.cs"
 $resArgs += "$dir\AppUpdater.cs"
 $resArgs += "$dir\DragonModels.cs"
+$resArgs += "$dir\FrameEngine.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
 $resArgs += "$dir\SecurityVault.cs"
 $resArgs += "$dir\CombatAndMultiplayer.cs"

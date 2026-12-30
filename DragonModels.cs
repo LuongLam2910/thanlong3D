@@ -116,24 +116,6 @@ namespace DesktopDragon3D
             ref uint pcbSize,
             uint cbSizeHeader);
 
-        [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
-        public static extern bool UpdateLayeredWindow(
-            IntPtr hwnd,
-            IntPtr hdcDst,
-            ref POINT pptDst,
-            ref SIZE psize,
-            IntPtr hdcSrc,
-            ref POINT pptSrc,
-            uint crKey,
-            ref BLENDFUNCTION pblend,
-            uint dwFlags);
-
-        [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
-        public static extern IntPtr GetDC(IntPtr hWnd);
-
-        [DllImport("user32.dll", ExactSpelling = true)]
-        public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
-
         [DllImport("gdi32.dll", ExactSpelling = true, SetLastError = true)]
         public static extern IntPtr CreateCompatibleDC(IntPtr hDC);
 
@@ -165,44 +147,6 @@ namespace DesktopDragon3D
             int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
             int next = clickThrough ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT);
             if (next != ex) SetWindowLong(hwnd, GWL_EXSTYLE, next);
-        }
-
-        public static void PushLayeredBitmap(IntPtr hwnd, Bitmap canvas, int x, int y, byte opacity)
-        {
-            if (hwnd == IntPtr.Zero || canvas == null) return;
-
-            IntPtr screenDc = GetDC(IntPtr.Zero);
-            IntPtr memDc = CreateCompatibleDC(screenDc);
-            IntPtr hBitmap = IntPtr.Zero;
-            IntPtr oldBitmap = IntPtr.Zero;
-
-            try
-            {
-                hBitmap = canvas.GetHbitmap(Color.FromArgb(0));
-                oldBitmap = SelectObject(memDc, hBitmap);
-
-                SIZE size = new SIZE(canvas.Width, canvas.Height);
-                POINT pointSource = new POINT(0, 0);
-                POINT topPos = new POINT(x, y);
-
-                BLENDFUNCTION blend = new BLENDFUNCTION();
-                blend.BlendOp = AC_SRC_OVER;
-                blend.BlendFlags = 0;
-                blend.SourceConstantAlpha = opacity;
-                blend.AlphaFormat = AC_SRC_ALPHA;
-
-                UpdateLayeredWindow(hwnd, screenDc, ref topPos, ref size, memDc, ref pointSource, 0, ref blend, ULW_ALPHA);
-            }
-            finally
-            {
-                if (hBitmap != IntPtr.Zero)
-                {
-                    SelectObject(memDc, oldBitmap);
-                    DeleteObject(hBitmap);
-                }
-                DeleteDC(memDc);
-                ReleaseDC(IntPtr.Zero, screenDc);
-            }
         }
     }
 
@@ -853,6 +797,12 @@ namespace DesktopDragon3D
         public void Save()
         {
             DragonSecurityVault.SaveSecure(this);
+        }
+
+        // For the regular autosave: encrypting takes a few hundred milliseconds and would freeze the mascot.
+        public void SaveInBackground()
+        {
+            DragonSecurityVault.SaveSecureInBackground(this);
         }
     }
 
