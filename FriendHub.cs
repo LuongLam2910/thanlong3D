@@ -121,7 +121,36 @@ namespace DesktopDragon3D
         private const int FileVersion = 1;
         private const int KeepDays = 14;
 
-        private enum Say : byte { Accept = 1, Ack = 2, Hello = 3, Here = 4, Beat = 5, Bye = 6, Unfriend = 7, Chat = 8, GroupInfo = 9, GroupLeave = 10 }
+        private enum Say : byte { Accept = 1, Ack = 2, Hello = 3, Here = 4, Beat = 5, Bye = 6, Unfriend = 7, Chat = 8, GroupInfo = 9, GroupLeave = 10,
+            Locked = 11,                    // one of 7 to 10, locked with a key of its own (since 1.7.0)
+            Keys = 12                       // the two agree on where those keys start
+        }
+
+        private enum KeyStep : byte { Ask = 0, Offer = 1, Answer = 2 }
+
+        private sealed class KeyOffer
+        {
+            public byte[] Private;
+            public long Time;
+        }
+
+        // What the user shares with one other person. The one whose code sorts first leads: only the leader
+        // starts a session, always with a fresh offer of the follower, so the two cannot disagree about it.
+        private sealed class PersonKeys
+        {
+            public string Code;
+            public byte[] Public;
+            public Ratchet Session;         // null: none yet, or an app from before 1.7.0
+            public long TheirTime;          // of the newest offer or answer taken from them
+            public long MyTime;
+            public List<KeyOffer> Offers = new List<KeyOffer>();        // follower: not answered yet
+            public bool Checked;            // the user has compared the safety number
+
+            // Known only while the app runs
+            public bool Asked;
+            public DateTime TroubleUtc;     // since when something cannot be read; MinValue: nothing
+            public DateTime NextRepairUtc;
+        }
 
         private sealed class OutLetter
         {
@@ -130,6 +159,8 @@ namespace DesktopDragon3D
             public string ToCode;
             public byte[] ToPublic;
             public byte[] Body;
+            public byte[] Locked;           // the body as it travels; every repeat is the same
+            public byte[] LockedWith;       // the session it was locked in
             public Guid Group;              // the group it belongs to, or empty
             public DateTime Utc;
             public DateTime NextTryUtc;
@@ -151,6 +182,8 @@ namespace DesktopDragon3D
         private readonly Dictionary<string, FriendKeys> _keysOut = new Dictionary<string, FriendKeys>();
         private readonly Dictionary<string, FriendKeys> _keysIn = new Dictionary<string, FriendKeys>();
         private readonly Dictionary<string, FriendKeys> _boxes = new Dictionary<string, FriendKeys>();
+
+        private readonly Dictionary<string, PersonKeys> _people = new Dictionary<string, PersonKeys>();
 
         private readonly Queue<byte[]> _arrived = new Queue<byte[]>();
         private readonly Queue<Guid> _taken = new Queue<Guid>();
@@ -299,6 +332,7 @@ namespace DesktopDragon3D
                 WriteId(bw, r.Id);
                 WriteProfile(bw);
             });
+            SendKeys(KeysOf(r.Code, r.Public));     // always: the other one may have forgotten the old session
             SayHello(thread.Friend);
             return thread;
         }
@@ -515,7 +549,11 @@ namespace DesktopDragon3D
             }
             if (again)
             {
-                foreach (FriendContact f in Friends) SayHello(f);
+                foreach (FriendContact f in Friends)
+                {
+                    SayHello(f);
+                    if (!f.Gone) WantSession(f.Code, f.Public);
+                }
                 foreach (OutLetter o in _outbox) if (o.Tries > 0) o.NextTryUtc = Earlier(o.NextTryUtc, now.AddSeconds(5));
                 _nextPumpUtc = now;
                 _nextBeatUtc = now.AddSeconds(60);
@@ -566,6 +604,13 @@ namespace DesktopDragon3D
             DateTime now = DateTime.UtcNow;
             _nextPumpUtc = now.AddSeconds(1);
             if (!IsConnected) return;
+            foreach (PersonKeys p in _people.Values)
+            {
+                if (p.TroubleUtc == DateTime.MinValue || (now - p.TroubleUtc).TotalSeconds < 10 || now < p.NextRepairUtc) continue;
+                p.TroubleUtc = DateTime.MinValue;
+                p.NextRepairUtc = now.AddSeconds(60);
+                SendKeys(p);
+            }
             int budget = 60;
             for (int i = 0; i < _outbox.Count && budget > 0; i++)
             {
@@ -583,7 +628,8 @@ namespace DesktopDragon3D
                 o.Tries++;
                 o.NextTryUtc = now.AddSeconds(SecondsToNextTry(o.Tries));
                 Guid id = o.Id;
-                SendSealed(o.ToPublic, o.ToCode, o.Type, o.Id, o.Utc, o.Body, true, delegate(bool taken)
+                byte[] locked = Lock(o);
+                SendSealed(o.ToPublic, o.ToCode, locked == null ? o.Type : Say.Locked, o.Id, o.Utc, locked ?? o.Body, true, delegate(bool taken)
                 {
                     if (taken) lock (_arrived) _taken.Enqueue(id);
                 });
@@ -593,7 +639,7 @@ namespace DesktopDragon3D
                 if (r.NextTryUtc > now || (now - r.Utc).TotalDays > KeepDays) continue;
                 r.Tries++;
                 r.NextTryUtc = now.AddSeconds(SecondsToNextTry(r.Tries));
-                _wire.Send(FriendIdentity.TopicOf(r.Code), BoxOf(r.Code).Seal(WriteRequest(r.Id)), true, null);
+                _wire.Send(FriendIdentity.TopicOf(r.Code), BoxOf(r.Code).Seal(SecureBox.Pad(WriteRequest(r.Id), AroundPrivate)), true, null);
             }
         }
 
@@ -657,6 +703,7 @@ namespace DesktopDragon3D
         // Goes into the outbox until the reader confirms it.
         private void Post(Say type, Guid id, byte[] toPublic, string toCode, Guid group, Action<BinaryWriter> body)
         {
+            if (type == Say.Chat || type == Say.GroupInfo) WantSession(toCode, toPublic);
             _outbox.Add(new OutLetter { Id = id, Type = type, ToPublic = toPublic, ToCode = toCode, Body = Write(body), Group = group, Utc = DateTime.UtcNow });
             _nextPumpUtc = DateTime.MinValue;
             Touch();
@@ -676,18 +723,176 @@ namespace DesktopDragon3D
             Whisper(Say.Hello, f.HelloId, f, WriteProfile);
         }
 
+        // ---------------------------------------------------------------------
+        // Keys of their own for every message (Ratchet). Friends with an app from before 1.7.0 never
+        // answer an offer, and keep getting what they can read.
+        // ---------------------------------------------------------------------
+        private PersonKeys KeysOf(string code, byte[] publicKey)
+        {
+            PersonKeys p;
+            if (!_people.TryGetValue(code, out p)) _people[code] = p = new PersonKeys { Code = code, Public = publicKey };
+            return p;
+        }
+
+        private bool Leads(PersonKeys p) { return string.CompareOrdinal(_me.Code, p.Code) < 0; }
+
+        private void WantSession(string code, byte[] publicKey)
+        {
+            PersonKeys p = KeysOf(code, publicKey);
+            if (p.Session == null && !p.Asked) SendKeys(p);
+        }
+
+        // Start over: the leader asks for an offer, the follower makes one.
+        private void SendKeys(PersonKeys p)
+        {
+            p.Asked = true;
+            if (Leads(p)) PostKeys(p, KeyStep.Ask, 0, new byte[FriendIdentity.PublicSize], new byte[FriendIdentity.PublicSize]);
+            else MakeOffer(p);
+        }
+
+        private void MakeOffer(PersonKeys p)
+        {
+            KeyOffer offer = new KeyOffer { Private = SecureBox.NewPrivateKey(), Time = NextTime(p) };
+            p.Offers.Add(offer);
+            if (p.Offers.Count > 4) p.Offers.RemoveAt(0);
+            PostKeys(p, KeyStep.Offer, offer.Time, SecureBox.PublicOf(offer.Private), new byte[FriendIdentity.PublicSize]);
+        }
+
+        private static long NextTime(PersonKeys p)
+        {
+            return p.MyTime = Math.Max(DateTime.UtcNow.Ticks, p.MyTime + 1);
+        }
+
+        private void PostKeys(PersonKeys p, KeyStep step, long time, byte[] key, byte[] answerTo)
+        {
+            _outbox.RemoveAll(delegate(OutLetter o) { return o.Type == Say.Keys && o.ToCode == p.Code; });
+            Post(Say.Keys, Guid.NewGuid(), p.Public, p.Code, Guid.Empty, delegate(BinaryWriter bw)
+            {
+                bw.Write((byte)step);
+                bw.Write(time);
+                bw.Write(key);
+                bw.Write(answerTo);
+            });
+            // Ahead of the messages that need these keys, but after the letter that makes the two friends.
+            OutLetter keys = _outbox[_outbox.Count - 1];
+            _outbox.RemoveAt(_outbox.Count - 1);
+            _outbox.Insert(_outbox.FindLastIndex(delegate(OutLetter o) { return o.Type == Say.Accept && o.ToCode == p.Code; }) + 1, keys);
+        }
+
+        private void TakeKeys(PersonKeys p, BinaryReader br)
+        {
+            KeyStep step = (KeyStep)br.ReadByte();
+            long time = br.ReadInt64();
+            byte[] key = br.ReadBytes(FriendIdentity.PublicSize), answerTo = br.ReadBytes(FriendIdentity.PublicSize);
+            if (answerTo.Length != FriendIdentity.PublicSize) return;
+            if (step == KeyStep.Ask)
+            {
+                if (Leads(p)) return;
+                p.Asked = true;
+                KeyOffer last = p.Offers.Count == 0 ? null : p.Offers[p.Offers.Count - 1];
+                if (last == null) MakeOffer(p);
+                else PostKeys(p, KeyStep.Offer, last.Time, SecureBox.PublicOf(last.Private), new byte[FriendIdentity.PublicSize]);
+                return;
+            }
+            if (time <= p.TheirTime) return;            // an old one, late
+            if (step == KeyStep.Offer && Leads(p))
+            {
+                byte[] answer = SecureBox.NewPrivateKey();
+                StartSession(p, Ratchet.Lead(_me.PrivateBlob, p.Public, answer, key), time);
+                PostKeys(p, KeyStep.Answer, NextTime(p), SecureBox.PublicOf(answer), key);
+            }
+            else if (step == KeyStep.Answer && !Leads(p))
+            {
+                KeyOffer mine = p.Offers.Find(delegate(KeyOffer o) { return SecureBox.Same(SecureBox.PublicOf(o.Private), answerTo); });
+                if (mine == null) return;
+                StartSession(p, Ratchet.Follow(_me.PrivateBlob, p.Public, mine.Private, key), time);
+                p.Offers.RemoveAll(delegate(KeyOffer o) { return o.Time <= mine.Time; });
+            }
+        }
+
+        private void StartSession(PersonKeys p, Ratchet session, long time)
+        {
+            p.Session = session;
+            p.TheirTime = time;
+            p.TroubleUtc = DateTime.MinValue;
+            foreach (OutLetter o in _outbox)
+                if (o.ToCode == p.Code && MustLock(o.Type) && o.Tries > 0) o.NextTryUtc = DateTime.MinValue;     // the old lock may be unreadable now
+            _nextPumpUtc = DateTime.MinValue;
+            Touch();
+        }
+
+        private static bool MustLock(Say type) { return type >= Say.Unfriend && type <= Say.GroupLeave; }
+
+        // Null when the letter goes without a lock of its own.
+        private byte[] Lock(OutLetter o)
+        {
+            PersonKeys p;
+            if (!MustLock(o.Type) || !_people.TryGetValue(o.ToCode, out p) || p.Session == null) return null;
+            if (o.Locked == null || !SecureBox.Same(o.LockedWith, p.Session.Id))
+            {
+                o.Locked = p.Session.Seal(SecureBox.Join(new byte[] { (byte)o.Type }, o.Body));
+                o.LockedWith = p.Session.Id;
+                Touch();
+            }
+            return Write(delegate(BinaryWriter bw) { bw.Write(o.Locked.Length); bw.Write(o.Locked); });
+        }
+
+        private bool TakeLocked(PersonKeys p, Guid id, byte[] from, FriendContact friend, DateTime written, BinaryReader br)
+        {
+            int size = br.ReadInt32();
+            if (size < 0 || size > 32768) return true;
+            Ratchet after = null;
+            byte[] plain = p.Session == null ? null : p.Session.Open(br.ReadBytes(size), out after);
+            if (plain == null || plain.Length == 0)
+            {
+                if (p.TroubleUtc == DateTime.MinValue) p.TroubleUtc = DateTime.UtcNow;      // Pump asks for new keys if this lasts
+                return false;
+            }
+            p.TroubleUtc = DateTime.MinValue;
+            using (BinaryReader inside = new BinaryReader(new MemoryStream(plain), Encoding.UTF8))
+            {
+                Say type = (Say)inside.ReadByte();
+                if (MustLock(type) && !Take(type, id, from, p.Code, friend, written, inside)) return false;     // comes again, so its key stays
+            }
+            p.Session = after;
+            return true;
+        }
+
+        // Every message to and from this friend has a key of its own.
+        public bool HasSession(FriendContact f)
+        {
+            PersonKeys p;
+            return _people.TryGetValue(f.Code, out p) && p.Session != null;
+        }
+
+        public string SafetyNumber(FriendContact f) { return _me.SafetyNumber(f.Public); }
+
+        public bool IsChecked(FriendContact f)
+        {
+            PersonKeys p;
+            return _people.TryGetValue(f.Code, out p) && p.Checked;
+        }
+
+        public void SetChecked(FriendContact f, bool yes)
+        {
+            KeysOf(f.Code, f.Public).Checked = yes;
+            Touch();
+        }
+
+        private const int AroundPrivate = 1 + FriendIdentity.PublicSize + 48;       // what SendSealed puts around the padded part
+
         private void SendSealed(byte[] toPublic, string toCode, Say type, Guid id, DateTime utc, byte[] body, bool keep, Action<bool> done)
         {
             FriendKeys keys;
             if (!_keysOut.TryGetValue(toCode, out keys)) _keysOut[toCode] = keys = _me.KeysFor(toPublic, true);
-            byte[] inner = keys.Seal(Write(delegate(BinaryWriter bw)
+            byte[] inner = keys.Seal(SecureBox.Pad(Write(delegate(BinaryWriter bw)
             {
                 bw.Write((byte)type);
                 WriteId(bw, id);
                 bw.Write(utc.Ticks);
                 bw.Write(DateTime.UtcNow.Ticks);
                 bw.Write(body);
-            }));
+            }), 0));
             byte[] outer = BoxOf(toCode).Seal(Write(delegate(BinaryWriter bw)
             {
                 bw.Write((byte)1);
@@ -766,10 +971,10 @@ namespace DesktopDragon3D
             string code = FriendIdentity.CodeOf(from);
             if (code == _me.Code) return;
             FriendContact friend = FindFriend(code);
-            bool owesAnswer = _outbox.Exists(delegate(OutLetter o) { return o.ToCode == code; });
+            bool owesAnswer = Owes(code);
             bool blocked = _blocked.Contains(code);
             if (blocked && !owesAnswer) return;
-            bool known = friend != null || owesAnswer || Threads.Exists(delegate(ChatThread t) { return t.Group != null && t.Group.Find(code) != null; });
+            bool known = friend != null || owesAnswer || InSomeGroup(code);
             if (!known && SentRequests.Count == 0) return;
 
             FriendKeys keys;
@@ -808,7 +1013,16 @@ namespace DesktopDragon3D
                 bool isNew = !_seen.Contains(id);
                 if (isNew)
                 {
-                    if (!Take(type, id, from, code, friend, written, br)) return;
+                    PersonKeys p = known ? KeysOf(code, from) : null;
+                    // Once somebody writes with keys of their own, a message without one is not believed.
+                    if (MustLock(type) && p != null && p.Session != null && p.Session.Confirmed) return;
+                    if (type == Say.Keys || type == Say.Locked)
+                    {
+                        if (p == null) return;                  // not friends yet; it comes again
+                        if (type == Say.Keys) TakeKeys(p, br);
+                        else if (!TakeLocked(p, id, from, friend, written, br)) return;
+                    }
+                    else if (!Take(type, id, from, code, friend, written, br)) return;
                     MarkSeen(id);
                     Touch();
                 }
@@ -1217,6 +1431,34 @@ namespace DesktopDragon3D
                 foreach (string code in _blocked) bw.Write(code);
                 bw.Write(_seenOrder.Count);
                 foreach (Guid id in _seenOrder) WriteId(bw, id);
+
+                // Since 1.7.0. Older versions stop reading before this.
+                bw.Write(_people.Count);
+                foreach (PersonKeys p in _people.Values)
+                {
+                    bw.Write(p.Public);
+                    bw.Write(p.Checked);
+                    bw.Write(p.TheirTime);
+                    bw.Write(p.MyTime);
+                    bw.Write(p.Offers.Count);
+                    foreach (KeyOffer o in p.Offers)
+                    {
+                        bw.Write(o.Time);
+                        bw.Write(o.Private.Length);
+                        bw.Write(o.Private);
+                    }
+                    bw.Write(p.Session != null);
+                    if (p.Session != null) p.Session.Write(bw);
+                }
+                foreach (OutLetter o in _outbox)
+                {
+                    bw.Write(o.Locked != null);
+                    if (o.Locked == null) continue;
+                    bw.Write(o.LockedWith.Length);
+                    bw.Write(o.LockedWith);
+                    bw.Write(o.Locked.Length);
+                    bw.Write(o.Locked);
+                }
             });
         }
 
@@ -1287,8 +1529,35 @@ namespace DesktopDragon3D
                 }
                 for (int n = br.ReadInt32(); n > 0; n--) _blocked.Add(br.ReadString());
                 for (int n = br.ReadInt32(); n > 0; n--) MarkSeen(ReadId(br));
+                if (br.BaseStream.Position < br.BaseStream.Length) ReadPeople(br);
                 _me = me;
             }
+        }
+
+        private void ReadPeople(BinaryReader br)
+        {
+            for (int n = br.ReadInt32(); n > 0; n--)
+            {
+                PersonKeys p = new PersonKeys { Public = br.ReadBytes(FriendIdentity.PublicSize), Checked = br.ReadBoolean(), TheirTime = br.ReadInt64(), MyTime = br.ReadInt64() };
+                p.Code = FriendIdentity.CodeOf(p.Public);
+                for (int k = br.ReadInt32(); k > 0; k--) p.Offers.Add(new KeyOffer { Time = br.ReadInt64(), Private = br.ReadBytes(br.ReadInt32()) });
+                if (br.ReadBoolean()) p.Session = Ratchet.Read(br);
+                // Keys of people the user has nothing to do with any more are forgotten.
+                if (FindFriend(p.Code) != null || Owes(p.Code) || InSomeGroup(p.Code)) _people[p.Code] = p;
+            }
+            foreach (OutLetter o in _outbox)
+            {
+                if (!br.ReadBoolean()) continue;
+                o.LockedWith = br.ReadBytes(br.ReadInt32());
+                o.Locked = br.ReadBytes(br.ReadInt32());
+            }
+        }
+
+        private bool Owes(string code) { return _outbox.Exists(delegate(OutLetter o) { return o.ToCode == code; }); }
+
+        private bool InSomeGroup(string code)
+        {
+            return Threads.Exists(delegate(ChatThread t) { return t.Group != null && t.Group.Find(code) != null; });
         }
 
         private void Load()
@@ -1310,6 +1579,7 @@ namespace DesktopDragon3D
                     Requests.Clear();
                     SentRequests.Clear();
                     _outbox.Clear();
+                    _people.Clear();
                     _blocked.Clear();
                     _seen.Clear();
                     _seenOrder.Clear();
@@ -1362,7 +1632,6 @@ namespace DesktopDragon3D
             }
             if (_dirty) Save(true);
             _wire.Dispose();
-            if (_me != null) _me.Dispose();
         }
 
         // ---------------------------------------------------------------------
@@ -1370,6 +1639,8 @@ namespace DesktopDragon3D
         // ---------------------------------------------------------------------
         public static string RunSelfTest()
         {
+            string fault = SecureBox.SelfTest() ?? Ratchet.SelfTest();
+            if (fault != null) return fault;
             LocalFriendWire.Post post = new LocalFriendWire.Post();
             string folder = Path.Combine(Path.GetTempPath(), "tl3d_friends_" + Guid.NewGuid().ToString("N"));
             Func<string, FriendHub> open = delegate(string name)
@@ -1403,6 +1674,40 @@ namespace DesktopDragon3D
                 ChatLine sent = an.Threads[0].Lines[an.Threads[0].Lines.Count - 1];
                 if (got.Text != "Chào Bình!\nTối đấu không?" || binh.Threads[0].Unread != 1 || sent.Got != 1) return "FAIL: Friends: message or its confirmation got lost";
 
+                // Both have the same session and the same safety number, and a stolen identity opens no message.
+                PersonKeys ka = an._people[binh.MyCode], kb = binh._people[an.MyCode];
+                if (ka.Session == null || kb.Session == null || !SecureBox.Same(ka.Session.Id, kb.Session.Id)) return "FAIL: Friends: no common session";
+                if (an.SafetyNumber(an.Friends[0]) != binh.SafetyNumber(binh.Friends[0])) return "FAIL: Friends: safety numbers differ";
+                an.SendText(an.Threads[0], "Chào");
+                byte[] outer = FriendIdentity.BoxKeys(binh.MyCode).Open(post.Last);
+                byte[] envelope = binh._me.KeysFor(an._me.Public, false).Open(SecureBox.Part(outer, 65, outer.Length - 65));
+                if (envelope == null || (Say)envelope[0] != Say.Locked) return "FAIL: Friends: message without a key of its own";
+                int size = post.Last.Length;
+                an.SendText(an.Threads[0], "Một câu dài hơn hẳn để xem độ dài có lộ ra ngoài hay không");
+                if (post.Last.Length != size) return "FAIL: Friends: the size tells how much was written";
+                settle();
+
+                // Either side loses its keys, as after a crash: new ones are agreed on and nothing gets lost.
+                foreach (FriendHub loser in new FriendHub[] { an, binh })
+                {
+                    loser._people.Clear();
+                    foreach (FriendHub writer in new FriendHub[] { an, binh })
+                    {
+                        writer.SendText(writer.Threads[0], "Vẫn tới");
+                        settle();
+                    }
+                    foreach (FriendHub h in all)
+                        foreach (PersonKeys p in h._people.Values)
+                            if (p.TroubleUtc != DateTime.MinValue) p.TroubleUtc = DateTime.UtcNow.AddMinutes(-1);
+                    foreach (FriendHub h in all) h._nextPumpUtc = DateTime.MinValue;
+                    settle();
+                    if (an._outbox.Count + binh._outbox.Count > 0) return "FAIL: Friends: lost keys were not replaced";
+                    if (!SecureBox.Same(an._people[binh.MyCode].Session.Id, binh._people[an.MyCode].Session.Id)) return "FAIL: Friends: different sessions after a repair";
+                }
+                if (binh.Threads[0].Unread != 5 || an.Threads[0].Unread != 2) return "FAIL: Friends: message lost or doubled while keys were replaced";
+                binh.MarkRead(binh.Threads[0]);
+                binh.Threads[0].Unread = 1;
+
                 // Bình closes the app; An writes; Bình comes back and finds everything.
                 all.Remove(binh);
                 binh.Dispose();
@@ -1410,9 +1715,10 @@ namespace DesktopDragon3D
                 if (an.Friends[0].IsOnline) return "FAIL: Friends: goodbye not noticed";
                 an.SendText(an.Threads[0], "Khi nào mở máy thì đọc nhé");
                 settle();
-                if (sent.Got != 1 || an.Threads[0].Lines[an.Threads[0].Lines.Count - 1].Got != 0) return "FAIL: Friends: confirmed by nobody";
+                if (an.Threads[0].Lines[an.Threads[0].Lines.Count - 1].Got != 0) return "FAIL: Friends: confirmed by nobody";
                 binh = open("Bình");
                 all.Add(binh);
+                if (!binh.HasSession(binh.Friends[0])) return "FAIL: Friends: keys were not saved";
                 settle();
                 got = binh.Threads[0].Lines[binh.Threads[0].Lines.Count - 1];
                 if (got.Text != "Khi nào mở máy thì đọc nhé" || binh.Threads[0].Unread != 2) return "FAIL: Friends: message for a closed app got lost";
@@ -1464,7 +1770,7 @@ namespace DesktopDragon3D
                 settle();
                 if (!binh.Friends[0].Gone || binh.SendText(binh.Threads[0], "Ơ kìa")) return "FAIL: Friends: ended friendship is still open";
                 foreach (FriendHub h in all) if (h._outbox.Count > 0) return "FAIL: Friends: outbox not empty";
-                return "PASS: Friends, offline messages, repeats, groups, blocking and saved history verified!";
+                return "PASS: Friends, AES-256-GCM, key ratchet and repair, offline messages, repeats, groups, blocking and saved history verified!";
             }
             finally
             {

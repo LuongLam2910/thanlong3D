@@ -453,7 +453,88 @@ namespace DesktopDragon3D
     }
 
     // =========================================================================
-    // ROOM PACKET AES-256 + HMAC-SHA256 END-TO-END ENCRYPTION
+    // WHAT LOCKS A ROOM, WORKED OUT ONCE FROM ITS CODE
+    // Codes of ten letters (made by the app since 1.7.0) are random enough that nobody can try them all,
+    // because each try costs a noticeable moment. The six digits of older versions and of LAN rooms can be
+    // guessed; they only keep out people who do not try.
+    // =========================================================================
+    internal sealed class RoomKeys
+    {
+        public const int StrongLength = 10;
+        private const string Letters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";      // no I, L, O, U: they are misread
+        private const int Rounds = 300000;
+
+        private readonly string _code;
+        private readonly object _gate = new object();
+        private string _topic;
+        private byte[] _key;                    // null: a short code
+
+        public RoomKeys(string roomCode)
+        {
+            _code = RoomPacketCrypto.NormalizeRoomCode(roomCode);
+        }
+
+        // Takes up to a second the first time, so the connection asks for it on its own thread.
+        public string Topic
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (_topic == null) WorkOut();
+                    return _topic;
+                }
+            }
+        }
+
+        private void WorkOut()
+        {
+            if (_code.Length != StrongLength)
+            {
+                _topic = RoomPacketCrypto.DeriveRoomMqttTopic(_code);
+                return;
+            }
+            byte[] slow = SecureBox.DeriveSlowly(_code.Replace('O', '0').Replace('I', '1').Replace('L', '1'), "TL3D_ROOM_V7", Rounds, 32);
+            byte[] all = SecureBox.Derive(slow, new byte[32], Encoding.ASCII.GetBytes("TL3D_ROOM_V7"), 44);
+            _key = SecureBox.Part(all, 0, 32);
+            StringBuilder sb = new StringBuilder("tl3d/v7/r/");
+            for (int i = 32; i < all.Length; i++) sb.Append(all[i].ToString("x2"));
+            _topic = sb.ToString();
+        }
+
+        public static string NewCode()
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (byte b in SecureBox.Random(StrongLength)) sb.Append(Letters[b & 31]);
+            return sb.ToString();
+        }
+
+        public static string Show(string code)
+        {
+            return code.Length != StrongLength ? code : code.Substring(0, 5) + "-" + code.Substring(5);
+        }
+
+        public byte[] Seal(string text)
+        {
+            if (_topic == null) WorkOutOnce();
+            return _key == null ? RoomPacketCrypto.EncryptRoomMessage(_code, text) : SecureBox.Seal(_key, Encoding.UTF8.GetBytes(text), new byte[0]);
+        }
+
+        private void WorkOutOnce() { GC.KeepAlive(Topic); }
+
+        // Null when it was not sealed for this room.
+        public string Open(byte[] packet)
+        {
+            string text;
+            if (_topic == null) WorkOutOnce();
+            if (_key == null) return RoomPacketCrypto.TryDecryptRoomMessage(_code, packet, out text) ? text : null;
+            byte[] plain = SecureBox.Open(_key, packet, new byte[0]);
+            return plain == null ? null : Encoding.UTF8.GetString(plain);
+        }
+    }
+
+    // =========================================================================
+    // SHORT ROOM CODES: AES-256 + HMAC-SHA256
     // =========================================================================
     internal static class RoomPacketCrypto
     {
@@ -472,7 +553,7 @@ namespace DesktopDragon3D
         public static string NormalizeRoomCode(string code)
         {
             if (string.IsNullOrEmpty(code)) return "000000";
-            return code.Trim().ToUpperInvariant().Replace(" ", "");
+            return code.Trim().ToUpperInvariant().Replace(" ", "").Replace("-", "");
         }
 
         private static void DeriveRoomKeys(string roomCode, out byte[] aesKey, out byte[] macKey)
@@ -592,7 +673,8 @@ namespace DesktopDragon3D
         private const int TlsPort = 8883;
 
         private readonly string[] _hosts = RelayHosts;
-        private readonly string _topic;
+        private readonly Func<string> _topicOf;
+        private string _topic;
         private readonly string _clientId;
         private readonly bool _mailbox;         // the broker keeps the topic's messages while this client is away
         private int _packetId;
@@ -611,9 +693,10 @@ namespace DesktopDragon3D
         public bool IsConnected { get { return _connected; } }
         public string ActiveBroker { get { return _activeBroker; } }
 
-        public MqttTlsRelayClient(string topic, string playerUid)
+        // topicOf is asked on the connection's own thread, because it may take a while.
+        public MqttTlsRelayClient(Func<string> topicOf, string playerUid)
         {
-            _topic = topic;
+            _topicOf = topicOf;
             _clientId = "TL3D_" + (playerUid ?? "X") + "_" + Guid.NewGuid().ToString("N").Substring(0, 6);
         }
 
@@ -697,6 +780,7 @@ namespace DesktopDragon3D
         {
             int hostIdx = 0;
             int failures = 0;
+            if (_topicOf != null) _topic = _topicOf();
             while (_running)
             {
                 string host = _hosts[hostIdx % _hosts.Length];
@@ -1472,6 +1556,7 @@ namespace DesktopDragon3D
         public bool IsOnlineRelay = true;
         public bool IsHost = false;
         public string RoomCode = "";
+        private volatile RoomKeys _keys;
         public int RoomEntrySerial = 0;     // goes up on every room entry: the mascot then arrives through a vortex
         public string ConnectionStatus = "Chưa vào phòng";
         public bool IsTransportConnected = false;
@@ -1549,15 +1634,10 @@ namespace DesktopDragon3D
             }
         }
 
-        public string CreateRandom6DigitRoomCode()
-        {
-            return _rng.Next(100000, 999999).ToString(CultureInfo.InvariantCulture);
-        }
-
-        public void HostOrJoinOnlineRoom(string code6, bool asCreator)
+        public void HostOrJoinOnlineRoom(string code, bool asCreator)
         {
             LeaveRoom(false);
-            RoomCode = RoomPacketCrypto.NormalizeRoomCode(code6);
+            EnterRoomCode(code);
             IsOnlineRelay = true;
             IsHost = asCreator;
             BeginRoomEntry();
@@ -1568,20 +1648,19 @@ namespace DesktopDragon3D
             LocalRespawnTimer = 0f;
 
             ConnectionStatus = "Đang kết nối Internet...";
-            string topic = RoomPacketCrypto.DeriveRoomMqttTopic(RoomCode);
-            _mqttClient = new MqttTlsRelayClient(topic, _state.PlayerUid);
+            _mqttClient = new MqttTlsRelayClient(RoomTopic(_keys), _state.PlayerUid);
             _mqttClient.ConnectionStateChanged += OnTransportStateChanged;
             _mqttClient.PayloadReceived += OnEncryptedPayloadReceived;
             _mqttClient.Start();
 
-            AddSystemChat("Bạn vào phòng " + RoomCode + ".");
+            AddSystemChat("Bạn vào phòng " + RoomKeys.Show(RoomCode) + ".");
             NotifyUi();
         }
 
         public void HostLanRoom()
         {
             LeaveRoom(false);
-            RoomCode = CreateRandom6DigitRoomCode();
+            EnterRoomCode(_rng.Next(100000, 999999).ToString(CultureInfo.InvariantCulture));       // the LAN beacon tells it to everybody nearby anyway
             IsOnlineRelay = false;
             IsHost = true;
             BeginRoomEntry();
@@ -1603,7 +1682,7 @@ namespace DesktopDragon3D
         public void JoinLanRoom(string hostIp, int port, string roomCode)
         {
             LeaveRoom(false);
-            RoomCode = RoomPacketCrypto.NormalizeRoomCode(roomCode);
+            EnterRoomCode(roomCode);
             IsOnlineRelay = false;
             IsHost = false;
             BeginRoomEntry();
@@ -1621,6 +1700,14 @@ namespace DesktopDragon3D
             AddSystemChat("Bạn vào phòng LAN " + RoomCode + ".");
             NotifyUi();
         }
+
+        private void EnterRoomCode(string code)
+        {
+            RoomCode = RoomPacketCrypto.NormalizeRoomCode(code);
+            _keys = new RoomKeys(RoomCode);
+        }
+
+        private static Func<string> RoomTopic(RoomKeys keys) { return delegate { return keys.Topic; }; }
 
         private void BeginRoomEntry()
         {
@@ -1676,9 +1763,8 @@ namespace DesktopDragon3D
 
         private void OnEncryptedPayloadReceived(byte[] raw)
         {
-            string plain;
-            if (!RoomPacketCrypto.TryDecryptRoomMessage(RoomCode, raw, out plain))
-                return;
+            string plain = _keys.Open(raw);
+            if (plain == null) return;
 
             lock (_queueLock)
             {
@@ -1689,8 +1775,8 @@ namespace DesktopDragon3D
 
         private void SendEncryptedPacket(string plain)
         {
-            if (!InRoom) return;
-            byte[] enc = RoomPacketCrypto.EncryptRoomMessage(RoomCode, plain);
+            if (!InRoom || !IsTransportConnected || _keys == null) return;
+            byte[] enc = _keys.Seal(plain);
             if (IsOnlineRelay && _mqttClient != null) _mqttClient.Publish(enc);
             else if (!IsOnlineRelay && _lanTransport != null) _lanTransport.Publish(enc);
         }
@@ -2458,6 +2544,12 @@ namespace DesktopDragon3D
                 return "FAIL: Room AES-256 packet failed valid decrypt";
             if (RoomPacketCrypto.TryDecryptRoomMessage("111111", pkt, out dec))
                 return "FAIL: Wrong room code decrypted room packet!";
+            string strong = RoomKeys.NewCode(), other = RoomKeys.NewCode();
+            RoomKeys room = new RoomKeys(strong), same = new RoomKeys(RoomKeys.Show(strong).ToLowerInvariant()), wrong = new RoomKeys(other);
+            if (same.Topic != room.Topic || same.Open(room.Seal("Xin chào")) != "Xin chào")
+                return "FAIL: The same room code gave other keys";
+            if (wrong.Topic == room.Topic || wrong.Open(room.Seal("Xin chào")) != null)
+                return "FAIL: Another room code opened the room";
 
             // Test Live Localhost LAN Host <-> Client Handshake & Encrypted State Sync
             using (DragonRoomManager host = new DragonRoomManager(sNewbie))

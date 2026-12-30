@@ -300,7 +300,7 @@ namespace DesktopDragon3D
                 if (line.Kind == ChatLineKind.RoomInvite)
                 {
                     TextRenderer.DrawText(g, line.IsMine ? "Đã mời vào phòng đấu" : "Mời bạn vào phòng đấu", UiKit.Text(13f, true), new Point(b.X + padX, b.Y + UiKit.U(9)), UiKit.Gold, TextFormatFlags.NoPadding);
-                    TextRenderer.DrawText(g, "Mã phòng: " + line.Text, UiKit.Text(13f), new Point(b.X + padX, b.Y + UiKit.U(31)), UiKit.White, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                    TextRenderer.DrawText(g, "Mã phòng: " + RoomKeys.Show(line.Text), UiKit.Text(13f), new Point(b.X + padX, b.Y + UiKit.U(31)), UiKit.White, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                     if (!line.IsMine)
                     {
                         Rectangle j = p.Join;
@@ -867,9 +867,10 @@ namespace DesktopDragon3D
             _groupRows.Bounds = new Rectangle(pad, UiKit.U(124), inner, _btnGroupBack.Top - UiKit.U(136));
 
             _confirmTitle.Bounds = new Rectangle(pad, UiKit.U(150), inner, UiKit.U(32));
-            _confirmText.Bounds = new Rectangle(pad, UiKit.U(190), inner, UiKit.U(70));
-            _btnYes.Bounds = new Rectangle(w / 2 - UiKit.U(156), UiKit.U(270), UiKit.U(150), UiKit.U(34));
-            _btnNo.Bounds = new Rectangle(w / 2 + UiKit.U(6), UiKit.U(270), UiKit.U(150), UiKit.U(34));
+            int textHeight = Math.Max(UiKit.U(70), TextRenderer.MeasureText(_confirmText.Text, _confirmText.Font, new Size(inner, 0), TextFormatFlags.WordBreak).Height + UiKit.U(18));
+            _confirmText.Bounds = new Rectangle(pad, UiKit.U(190), inner, textHeight);
+            _btnYes.Bounds = new Rectangle(w / 2 - UiKit.U(156), _confirmText.Bottom + UiKit.U(10), UiKit.U(150), UiKit.U(34));
+            _btnNo.Bounds = new Rectangle(w / 2 + UiKit.U(6), _btnYes.Top, UiKit.U(150), UiKit.U(34));
         }
 
         // ---------------------------------------------------------------------
@@ -945,9 +946,12 @@ namespace DesktopDragon3D
             _confirmTitle.Text = title;
             _confirmText.Text = text;
             _btnYes.Text = yes;
+            UiKit.Paint(_btnYes, UiKit.End);
+            _btnNo.Text = "Không";
             _whenYes = whenYes;
             _whenNo = whenNo;
             Open(Page.Confirm);
+            Arrange();
             _btnNo.Focus();
         }
 
@@ -1153,7 +1157,7 @@ namespace DesktopDragon3D
 
         private void InviteToNewRoom()
         {
-            _room.HostOrJoinOnlineRoom(_room.CreateRandom6DigitRoomCode(), true);
+            _room.HostOrJoinOnlineRoom(RoomKeys.NewCode(), true);
             _hub.SendRoomInvite(_thread, _room.RoomCode);
             Reload();
         }
@@ -1174,6 +1178,7 @@ namespace DesktopDragon3D
             else
             {
                 string name = thread.Friend.Name;
+                menu.Items.Add("Kiểm tra bảo mật").Click += delegate { ShowSafety(thread); };
                 menu.Items.Add(thread.Friend.Gone ? "Xóa cuộc trò chuyện" : "Hủy kết bạn").Click += delegate
                 {
                     AskFirst(thread.Friend.Gone ? "Xóa cuộc trò chuyện?" : "Hủy kết bạn với " + name + "?", "Tin nhắn với " + name + " trên máy này sẽ bị xóa.", thread.Friend.Gone ? "Xóa" : "Hủy kết bạn", delegate { _hub.RemoveFriend(thread.Friend, false); _thread = null; LeavePage(); }, back);
@@ -1184,6 +1189,17 @@ namespace DesktopDragon3D
                 };
             }
             menu.Show(_btnMore, new Point(0, _btnMore.Height + 2));
+        }
+
+        private void ShowSafety(ChatThread thread)
+        {
+            FriendContact f = thread.Friend;
+            bool done = _hub.IsChecked(f);
+            string text = _hub.SafetyNumber(f) + "\n\nGọi điện hoặc gặp " + f.Name + " và đọc các số này cho nhau. Giống hệt nhau nghĩa là không có ai đứng giữa đọc lén."
+                + (_hub.HasSession(f) ? "" : "\n\nTin nhắn đã được mã hóa. Khi " + f.Name + " mở bản mới nhất, mỗi tin sẽ có thêm khóa riêng.");
+            AskFirst((done ? "✓ Đã kiểm tra: " : "Mã an toàn với ") + f.Name, text, done ? "Bỏ đánh dấu" : "Các số giống nhau", delegate { _hub.SetChecked(f, !done); OpenThread(thread); }, delegate { OpenThread(thread); });
+            UiKit.Paint(_btnYes, done ? UiKit.Plain : UiKit.Go);
+            _btnNo.Text = "Quay lại";
         }
 
         private bool _groupReady;

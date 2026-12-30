@@ -12,14 +12,11 @@ namespace DesktopDragon3D
     // The code is all a friend needs to find this mailbox. Messages are locked with a
     // secret that only the two key pairs can work out, so the relays never see their text.
     // =========================================================================
-    internal sealed class FriendIdentity : IDisposable
+    internal sealed class FriendIdentity
     {
-        public const int PublicSize = 64;
-        private const int BlobHeader = 8;
+        public const int PublicSize = SecureBox.PublicSize;
         private const string CodeLetters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";      // no I, L, O, U: they are misread
-        private static readonly byte[] PublicBlobStart = new byte[] { 0x45, 0x43, 0x4B, 0x31, 32, 0, 0, 0 };    // "ECK1", 32 bytes per coordinate
 
-        private readonly CngKey _key;
         public readonly byte[] PrivateBlob;
         public readonly byte[] Public;
         public readonly string Code;
@@ -27,18 +24,14 @@ namespace DesktopDragon3D
         public FriendIdentity(byte[] privateBlob)
         {
             PrivateBlob = privateBlob;
-            _key = CngKey.Import(privateBlob, CngKeyBlobFormat.EccPrivateBlob);
-            Public = new byte[PublicSize];
-            Buffer.BlockCopy(privateBlob, BlobHeader, Public, 0, PublicSize);
+            CngKey.Import(privateBlob, CngKeyBlobFormat.EccPrivateBlob).Dispose();      // throws when it is damaged
+            Public = SecureBox.PublicOf(privateBlob);
             Code = CodeOf(Public);
         }
 
         public static FriendIdentity Create()
         {
-            CngKeyCreationParameters how = new CngKeyCreationParameters();
-            how.ExportPolicy = CngExportPolicies.AllowPlaintextExport;
-            using (CngKey key = CngKey.Create(CngAlgorithm.ECDiffieHellmanP256, null, how))
-                return new FriendIdentity(key.Export(CngKeyBlobFormat.EccPrivateBlob));
+            return new FriendIdentity(SecureBox.NewPrivateKey());
         }
 
         // Only this user can know it, so nobody else can empty the mailbox.
@@ -47,25 +40,27 @@ namespace DesktopDragon3D
             get { return "TL3DF_" + Hex(Hash("TL3D_FRIEND_MAILBOX_V1|", PrivateBlob), 12); }
         }
 
+        // The envelope between two people. Its keys never change: they prove who wrote, and hide everything
+        // that is not a message. The messages inside have keys of their own, see Ratchet.
         public FriendKeys KeysFor(byte[] otherPublic, bool sending)
         {
-            byte[] blob = new byte[BlobHeader + PublicSize];
-            Buffer.BlockCopy(PublicBlobStart, 0, blob, 0, BlobHeader);
-            Buffer.BlockCopy(otherPublic, 0, blob, BlobHeader, PublicSize);
-            using (CngKey other = CngKey.Import(blob, CngKeyBlobFormat.EccPublicBlob))
-            using (ECDiffieHellmanCng dh = new ECDiffieHellmanCng(_key))
-            {
-                dh.KeyDerivationFunction = ECDiffieHellmanKeyDerivationFunction.Hash;
-                dh.HashAlgorithm = CngAlgorithm.Sha256;
-                byte[] secret = dh.DeriveKeyMaterial(other);
-                byte[] from = sending ? Public : otherPublic, to = sending ? otherPublic : Public;
-                return new FriendKeys(Hash("TL3D_FRIEND_AES_V1|", secret, from, to), Hash("TL3D_FRIEND_MAC_V1|", secret, from, to));
-            }
+            byte[] secret = SecureBox.Agree(PrivateBlob, otherPublic);
+            byte[] from = sending ? Public : otherPublic, to = sending ? otherPublic : Public;
+            return new FriendKeys(Hash("TL3D_FRIEND_AES_V1|", secret, from, to), Hash("TL3D_FRIEND_MAC_V1|", secret, from, to));
         }
 
-        public void Dispose()
+        // Forty digits that are the same on both sides only when nobody stands in between.
+        public string SafetyNumber(byte[] otherPublic)
         {
-            _key.Dispose();
+            bool first = string.CompareOrdinal(Code, CodeOf(otherPublic)) < 0;
+            byte[] h = Hash("TL3D_SAFETY_NUMBER_V1|", first ? Public : otherPublic, first ? otherPublic : Public);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++)
+            {
+                if (i > 0) sb.Append(i == 4 ? "\n" : "  ");
+                sb.Append((BitConverter.ToUInt32(h, i * 4) % 100000).ToString("00000"));
+            }
+            return sb.ToString();
         }
 
         // Fifteen letters of hash and one that catches typing mistakes.
@@ -257,6 +252,7 @@ namespace DesktopDragon3D
             public readonly Dictionary<string, List<byte[]>> Waiting = new Dictionary<string, List<byte[]>>();
             public int Copies = 2;          // as if both relays delivered
             public bool LoseEverything;
+            public byte[] Last;
         }
 
         private readonly Post _post;
@@ -282,6 +278,7 @@ namespace DesktopDragon3D
         public void Send(string topic, byte[] packet, bool keep, Action<bool> done)
         {
             LocalFriendWire to;
+            _post.Last = packet;
             if (!_post.LoseEverything)
             {
                 if (_post.Open.TryGetValue(topic, out to))

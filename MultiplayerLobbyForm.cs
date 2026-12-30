@@ -616,9 +616,9 @@ namespace DesktopDragon3D
             _btnCreate = Add(_enter, "Tạo phòng mới", UiKit.Main, delegate
             {
                 SaveName();
-                _room.HostOrJoinOnlineRoom(_room.CreateRandom6DigitRoomCode(), true);
+                _room.HostOrJoinOnlineRoom(RoomKeys.NewCode(), true);
             });
-            _code = UiKit.Box("Nhập mã phòng", 10);
+            _code = UiKit.Box("Nhập mã phòng", 14);
             OnEnter(_code, JoinByCode);
             _enter.Controls.Add(_code);
             _btnJoin = Add(_enter, "Vào phòng", UiKit.Go, JoinByCode);
@@ -978,7 +978,7 @@ namespace DesktopDragon3D
 
             ShowUnread();
             _btnMascot.Text = "Linh thú: " + MascotCatalog.GetName(_state.ActiveMascot) + " " + _state.GetMascotStar(_state.ActiveMascot) + "★ ▾";
-            _roomCode.Text = "Phòng " + _room.RoomCode;
+            _roomCode.Text = "Phòng " + RoomKeys.Show(_room.RoomCode);
             _btnCopy.Text = "Sao chép mã";
             _btnInvite.Visible = _room.IsOnlineRelay;
             _pvp.On = _room.PvpEnabled;

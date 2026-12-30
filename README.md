@@ -1,6 +1,6 @@
 # 🐉 Thần Long 3D Bảo Các & Đấu Trường Online (Desktop Dragon 3D)
 
-Ứng dụng thú cưng & đấu trường **Rồng Phương Đông 3D Online** sống động ngay trên màn hình Windows Desktop — sử dụng công nghệ **dựng lưới xương sống Spine-3D liền khối (76 trạm Catmull-Rom)**, **Phun Lửa 3D HDR ngẩng đầu há hàm**, **Phòng Bạn Bè Online 6 Số & Mạng LAN**, **Chiến Đấu PvP theo sức mạnh Skin/Giáp**, **Kết bạn, nhắn tin và nhóm chat**, cùng **Kho Lưu Trữ Mã Hóa Kép Chống Hack (DPAPI + AES-256 + HMAC-SHA256)**.
+Ứng dụng thú cưng & đấu trường **Rồng Phương Đông 3D Online** sống động ngay trên màn hình Windows Desktop — sử dụng công nghệ **dựng lưới xương sống Spine-3D liền khối (76 trạm Catmull-Rom)**, **Phun Lửa 3D HDR ngẩng đầu há hàm**, **Phòng Bạn Bè Online & Mạng LAN**, **Chiến Đấu PvP theo sức mạnh Skin/Giáp**, **Kết bạn, nhắn tin và nhóm chat**, cùng **Kho Lưu Trữ Mã Hóa Kép Chống Hack (DPAPI + AES-256 + HMAC-SHA256)**.
 
 ![Phòng đấu](docs/preview_pvp.png)
 
@@ -52,10 +52,10 @@
 - **Người nhận đang tắt ứng dụng vẫn nhận được tin** khi mở lại. Dưới tin của bạn có ghi *Đã gửi* hoặc *Đã nhận*.
 - **Mời vào phòng đấu** ngay trong cuộc trò chuyện; người nhận bấm **Vào phòng** là vào.
 - Có tin mới: số đếm trên nút `MENU`, thông báo của Windows và bong bóng trên đầu linh thú (chỉ nói ai nhắn, không hiện nội dung). Tắt bằng công tắc **Báo khi có tin nhắn mới**.
-- Tin nhắn mã hóa đầu cuối, đi qua hai máy chủ MQTT công cộng. Danh sách bạn bè và tin nhắn chỉ lưu trên máy và tài khoản Windows này. Cả hai người cần dùng bản có tính năng này.
+- Tin nhắn mã hóa đầu cuối, đi qua hai máy chủ MQTT công cộng. Từ bản 1.7.0, mỗi tin có khóa riêng dùng một lần (Double Ratchet, AES-256-GCM). Muốn chắc chắn không ai đứng giữa, mở **Tùy chọn → Kiểm tra bảo mật** và so các số với bạn mình. Danh sách bạn bè và tin nhắn chỉ lưu trên máy và tài khoản Windows này. Cả hai người cần dùng bản có tính năng này.
 
 ### 5b. ⚔ Phòng đấu qua Internet hoặc cùng Wi-Fi
-- **Vào phòng**: bấm **Tạo phòng mới** rồi gửi mã 6 số cho bạn bè, hoặc nhập mã của họ. Người dùng chung Wi-Fi có thể mở phòng LAN, máy khác tự thấy phòng.
+- **Vào phòng**: bấm **Tạo phòng mới** rồi gửi mã 10 ký tự cho bạn bè, hoặc nhập mã của họ. Người dùng chung Wi-Fi có thể mở phòng LAN, máy khác tự thấy phòng.
 - **Linh thú của mọi người bay trên màn hình của nhau** với đúng hình dáng, trang bị, thanh máu và lực chiến.
 - **Đánh nhau theo sức mạnh trang bị**: máu, công, giáp, chí mạng, xuyên giáp, hút máu, làm chậm. Giữ con lăn chuột và kéo để ngắm bắn, hoặc bật **Tự động đánh**. Tắt **Cho phép đánh nhau** nếu chỉ muốn bay cùng.
 - **Trò chuyện trong phòng** hiện thành bong bóng trên đầu linh thú.
@@ -142,6 +142,7 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `PortalEntrance.cs`: Màn dịch chuyển khi vào phòng PK: thời gian biểu, mây, tia sét, tinh thể và vòng bay quanh cổng.
 - `PortalSurface.cs`: Cổng dịch chuyển 3D dựng bằng chiếu tia: vòng kim loại khắc cổ tự và đường hầm xoáy.
 - `FrameEngine.cs`: Đồng hồ khung hình chạy theo tần số quét của màn hình (60/75/144 Hz…), mặt vẽ trong suốt dùng chung bộ nhớ với Windows và chia việc vẽ cho mọi nhân CPU.
+- `SecureBox.cs`: AES-256-GCM, ECDH, HKDF, PBKDF2 của Windows và khóa riêng cho từng tin nhắn (Double Ratchet).
 - `FriendWire.cs`: Danh tính, mã kết bạn, mã hóa và hộp thư trên máy chủ MQTT.
 - `FriendHub.cs`: Bạn bè, lời mời, tin nhắn, nhóm, gửi lại cho tới khi được xác nhận, lưu trữ và tự kiểm tra.
 - `FriendsForm.cs`: Cửa sổ Bạn bè & tin nhắn.
