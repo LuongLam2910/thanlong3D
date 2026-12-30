@@ -51,9 +51,12 @@ for ($s = 1; $s -le 5; $s++) {
     }
 }
 $resArgs += "/resource:$dir\assets\goat_armor_5.png,goat_armor_5.png"
+$resArgs += "/resource:$dir\assets\pikachu.png,pikachu.png"
 for ($s = 1; $s -le 5; $s++) {
-    foreach ($file in "pikachu_idle_$s.png", "pikachu_run_$s.jpg", "pikachu_run_${s}_alpha.png",
-        "wukong_idle_$s.png", "wukong_run_$s.jpg", "wukong_run_${s}_alpha.png",
+    if (Test-Path "$dir\assets\pikachu_$s.png") {
+        $resArgs += "/resource:$dir\assets\pikachu_$s.png,pikachu_$s.png"
+    }
+    foreach ($file in "wukong_idle_$s.png", "wukong_run_$s.jpg", "wukong_run_${s}_alpha.png",
         "wukong_kick_$s.jpg", "wukong_kick_${s}_alpha.png", "wukong_jump_$s.jpg", "wukong_jump_${s}_alpha.png") {
         $resArgs += "/resource:$dir\assets\$file,$file"
     }

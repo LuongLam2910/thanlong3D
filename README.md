@@ -66,7 +66,7 @@
 - **Điều khiển**: linh thú bay theo chuột, giữ chuột trái để phun lửa thường, giữ `Q W E R` để xem tầm chiêu rồi thả ra để tung (chuột phải để thôi), `B` về tổ hồi mana. Trỏ vào đối thủ thì linh thú giữ khoảng cách để ngắm.
 - **Đánh được mọi người trong phòng**, kể cả bạn chưa bấm PK: họ vẫn thấy chiêu, mất máu và bị trói như thường. Cả hai bên cần cùng phiên bản; bạn nào dùng bản cũ thì trên đầu hiện chữ nhắc cập nhật.
 - **Máu, hồi sinh, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
-- **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
+- **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; Pikachu: `W` 12%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
 - Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 500 • 2★ 750 • 3★ 1.125 • 4★ 1.688 • 5★ 2.531, tự hồi 2% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Tung đủ bốn chiêu ngay khi hồi thì chừng 40 giây là cạn, khoảng 15 `Q`, 8 `W`, 5 `E`, 2 `R`.
 - **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, và máu theo cấp sao: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, trang bị không cộng máu, công, giáp.
 
@@ -84,7 +84,7 @@
 | `E` | **Địa Long Chấn**: đất nứt rồi gai đá trồi lên, hất tung và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 10% | 7 giây |
 | `R` | **Thiên Long Phá Diệt**: khóa người gần con trỏ nhất, ngắm 1 giây (5★: 0,8 giây) rồi bắn luồng sức mạnh đuổi theo tới cùng, mất 50% máu; bị choáng lúc đang ngắm thì hỏng | 25% | 22,5 giây |
 
-Xích Dương, Pikachu và Ngộ Không đang dùng chiêu tạm.
+Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app. Xích Dương và Ngộ Không đang dùng chiêu tạm.
 
 ### 6. 🔒 Kho Lưu Trữ Mã Hóa Kép Chống Hack (`DPAPI + AES-256 + HMAC-SHA256`)
 - Không dùng file `.cfg` dạng chữ: Toàn bộ dữ liệu cày điểm được niêm phong nhị phân bằng **Windows OS DPAPI khóa theo phần cứng máy & tài khoản Windows** kết hợp **AES-256-CBC + chữ ký HMAC-SHA256** và **chốt chống tua ngược trong Registry**, cùng bộ lọc chống Auto-Clicker / gói tin sát thương giả mạo.
@@ -126,13 +126,13 @@ Xích Dương, Pikachu và Ngộ Không đang dùng chiêu tạm.
 
 | Sao | Tên | EXP cần |
 |---|---|---|
-| 1★ | Pikachu Nhí | 0 |
-| 2★ | Pikachu Tinh Nghịch | 1.500 |
-| 3★ | Pikachu Dũng Mãnh | 8.000 |
-| 4★ | Pikachu Vòng Ngọc | 30.000 |
-| 5★ | Pikachu Vương Miện | 90.000 |
+| 1★ | Pikachu Điện Quang | 0 |
+| 2★ | Pikachu Mega Lucario | 1.500 |
+| 3★ | Pikachu Mega Charizard Y | 8.000 |
+| 4★ | Pikachu Mega Rayquaza | 30.000 |
+| 5★ | Pikachu Lục Đạo | 90.000 |
 
-- **Đứng yên thì đứng hai chân, di chuyển thì chạy bốn chân** (16 khung hình, mỗi khung 30 ms). Quay sang trái thì lật ảnh.
+- **Đứng yên thì thỉnh thoảng tóe tia điện; di chuyển thì nhún nhảy, chúi người theo tốc độ và để lại vệt sét** vàng và xanh. Sao càng cao sét càng dày. Quay sang trái thì lật ảnh.
 - **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Pikachu sẽ thấy một con rồng cùng sao.
 
 ### 10. 🐒 Linh Thú Thứ Năm: Ngộ Không (`1★ → 5★`)
@@ -187,7 +187,7 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 
 - `GoatMascot.cs`: Bảng sao của Xích Dương và bộ dựng hình theo khớp: đầu, thân, đuôi, bốn chân biết gập khi chạy.
 - `PictureMascot.cs`: Bộ phát khung hình dùng chung cho các linh thú làm bằng ảnh vẽ sẵn: đứng, chạy, lật ảnh khi quay sang trái.
-- `PikachuMascot.cs`: Bảng sao của Pikachu: một ảnh đứng và 16 ảnh chạy cho mỗi sao.
+- `PikachuMascot.cs`: Bảng sao của Pikachu và phần chuyển động 2.5D: quay người, nhún, lướt, bay và tia điện theo từng sao.
 - `WukongMascot.cs`: Bảng sao của Ngộ Không: một ảnh đứng, 24 ảnh chạy, 24 ảnh đá và 24 ảnh nhảy cho mỗi sao.
 - `MascotTurn.cs`: Quay đầu trái/phải của rồng, phượng hoàng và dê: đầu vòng qua phía người xem, cổ, thân và đuôi lần lượt theo sau; dựng khối cho ảnh phẳng trong lúc quay.
 - `MascotCatalog.cs`: Danh sách linh thú dùng chung (tên, EXP, kích cỡ, bộ dựng hình). Thêm linh thú mới thì bắt đầu từ đây.
@@ -216,4 +216,4 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
 - `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
 - `release.ps1`, `release/`: Phát hành và ký bản mới.
-- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu_idle_{1..5}.png` và 16 khung chạy xếp 4 × 4 trong `pikachu_run_{1..5}.jpg` (màu) cùng `pikachu_run_{1..5}_alpha.png` (độ trong suốt). Ngộ Không có `wukong_idle_{1..5}.png` và các khung xếp 6 × 4 trong `wukong_{run|kick|jump}_{1..5}.jpg` cùng `_alpha.png`.
+- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu.png` (1★) và `pikachu_{2..5}.png`. Ngộ Không có `wukong_idle_{1..5}.png` và các khung xếp 6 × 4 trong `wukong_{run|kick|jump}_{1..5}.jpg` cùng `_alpha.png`.

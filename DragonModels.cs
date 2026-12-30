@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -1676,7 +1676,8 @@ namespace DesktopDragon3D
         private readonly Bitmap[] _dragonPortraits = new Bitmap[DragonCatalog.MaxStar];
         private readonly Dictionary<int, GoatStageArt> _goat = new Dictionary<int, GoatStageArt>();
         private readonly Bitmap[] _goatPortraits = new Bitmap[GoatCatalog.MaxStar];
-        private readonly Dictionary<int, PikachuStageArt> _pikachu = new Dictionary<int, PikachuStageArt>();
+        private readonly Bitmap[] _pikachuStars = new Bitmap[PikachuCatalog.MaxStar];
+        private readonly bool[] _pikachuFacesLeft = new bool[PikachuCatalog.MaxStar];
         private readonly Bitmap[] _pikachuPortraits = new Bitmap[PikachuCatalog.MaxStar];
         private readonly Dictionary<int, WukongStageArt> _wukong = new Dictionary<int, WukongStageArt>();
         private readonly Bitmap[] _wukongPortraits = new Bitmap[WukongCatalog.MaxStar], _wukongFaces = new Bitmap[WukongCatalog.MaxStar];
@@ -1729,30 +1730,27 @@ namespace DesktopDragon3D
         public Bitmap GetPikachuPortrait(int star)
         {
             int idx = Math.Max(1, Math.Min(PikachuCatalog.MaxStar, star)) - 1;
-            if (_pikachuPortraits[idx] == null) _pikachuPortraits[idx] = PikachuStageArt.MakePortrait(idx + 1);
+            if (_pikachuPortraits[idx] == null) _pikachuPortraits[idx] = PikachuPicture.MakePortrait(idx + 1);
             return _pikachuPortraits[idx];
         }
 
-        // The pictures of one star, loaded on first use and thrown away like those of the goat below.
-        public PikachuStageArt GetPikachuArt(int star)
+        public Bitmap GetPikachuPicture(int star, out bool facesLeft)
         {
-            PikachuStageArt art;
-            if (!_pikachu.TryGetValue(star, out art))
+            int idx = Math.Max(1, Math.Min(PikachuCatalog.MaxStar, star)) - 1;
+            if (_pikachuStars[idx] == null)
             {
-                if (_pikachu.Count >= 3)
-                {
-                    int now = Environment.TickCount;
-                    foreach (int old in new List<int>(_pikachu.Keys))
-                    {
-                        if (unchecked(now - _pikachu[old].LastUsed) < 5000) continue;
-                        _pikachu[old].Dispose();
-                        _pikachu.Remove(old);
-                    }
-                }
-                _pikachu[star] = art = new PikachuStageArt(star);
+                bool fl;
+                _pikachuStars[idx] = PikachuPicture.LoadForStar(idx + 1, out fl);
+                _pikachuFacesLeft[idx] = fl;
             }
-            art.LastUsed = Environment.TickCount;
-            return art;
+            facesLeft = _pikachuFacesLeft[idx];
+            return _pikachuStars[idx];
+        }
+
+        public Bitmap GetPikachuPicture()
+        {
+            bool fl;
+            return GetPikachuPicture(1, out fl);
         }
 
         public Bitmap GetWukongPortrait(int star)
@@ -1917,7 +1915,8 @@ namespace DesktopDragon3D
                 if (Palettes[i] != null) Palettes[i].Dispose();
 
             foreach (GoatStageArt art in _goat.Values) art.Dispose();
-            foreach (PikachuStageArt art in _pikachu.Values) art.Dispose();
+            foreach (Bitmap b in _pikachuStars)
+                if (b != null) b.Dispose();
             foreach (WukongStageArt art in _wukong.Values) art.Dispose();
             PictureSheet.Dispose(_wukongPortraits);
             PictureSheet.Dispose(_wukongFaces);
@@ -1945,7 +1944,7 @@ namespace DesktopDragon3D
 
     internal static class AssetLoader
     {
-        public static Bitmap LoadPng(string name)
+        public static Bitmap TryLoadPng(string name)
         {
             Assembly asm = Assembly.GetExecutingAssembly();
             Stream s = asm.GetManifestResourceStream(name);
@@ -1961,6 +1960,13 @@ namespace DesktopDragon3D
                 using (Bitmap tmp = new Bitmap(disk))
                     return new Bitmap(tmp);
             }
+            return null;
+        }
+
+        public static Bitmap LoadPng(string name)
+        {
+            Bitmap bmp = TryLoadPng(name);
+            if (bmp != null) return bmp;
             throw new FileNotFoundException("Missing 3D asset: " + name);
         }
 
