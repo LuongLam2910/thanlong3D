@@ -799,7 +799,7 @@ namespace DesktopDragon3D
         // What a mascot can wear. The phoenix has feathers, armor and crowns of its own; the rest it shares with the dragon.
         public static EquipCategory[] GetCategories(MascotKind kind)
         {
-            return kind == MascotKind.Phoenix ? PhoenixCategories : kind == MascotKind.Goat || kind == MascotKind.Pikachu ? BreathOnly : DragonCategories;
+            return kind == MascotKind.Phoenix ? PhoenixCategories : kind == MascotKind.Dragon ? DragonCategories : BreathOnly;
         }
 
         public static bool IsWornBy(EquipCategory cat, MascotKind kind)
@@ -1098,7 +1098,8 @@ namespace DesktopDragon3D
         public MascotKind ActiveMascot = MascotKind.Dragon;
         public long PhoenixExp = 0;             // grows only while the phoenix is the active mascot
         public long GoatExp = 0;                // the same for the goat
-        public long PikachuExp = 0;             // and for Pikachu
+        public long PikachuExp = 0;             // for Pikachu
+        public long WukongExp = 0;              // and for Ngộ Không
 
         // The star form each mascot rides out in, indexed by MascotKind. Off: always the highest star it has reached.
         public readonly bool[] PickStarOn = new bool[MascotCatalog.All.Length];
@@ -1182,7 +1183,7 @@ namespace DesktopDragon3D
         {
             get
             {
-                long others = Math.Max(0L, PhoenixExp) + Math.Max(0L, GoatExp) + Math.Max(0L, PikachuExp);
+                long others = Math.Max(0L, PhoenixExp) + Math.Max(0L, GoatExp) + Math.Max(0L, PikachuExp) + Math.Max(0L, WukongExp);
                 return Math.Max(0L, TotalExp - others);
             }
         }
@@ -1226,6 +1227,7 @@ namespace DesktopDragon3D
                 case MascotKind.Phoenix: return PhoenixExp;
                 case MascotKind.Goat: return GoatExp;
                 case MascotKind.Pikachu: return PikachuExp;
+                case MascotKind.Wukong: return WukongExp;
                 default: return DragonExp;
             }
         }
@@ -1266,6 +1268,7 @@ namespace DesktopDragon3D
             if (ActiveMascot == MascotKind.Phoenix) PhoenixExp++;
             else if (ActiveMascot == MascotKind.Goat) GoatExp++;
             else if (ActiveMascot == MascotKind.Pikachu) PikachuExp++;
+            else if (ActiveMascot == MascotKind.Wukong) WukongExp++;
         }
 
         public int GetDragonStar()
@@ -1310,7 +1313,7 @@ namespace DesktopDragon3D
             return form == reached ? reached + "★" : form + "★/" + reached + "★";
         }
 
-        // In the arena the goat and Pikachu have the strength of a dragon of their own star.
+        // In the arena the goat, Pikachu and Ngộ Không have the strength of a dragon of their own star.
         public int GetBattleDragonStar()
         {
             return GetMascotStar(ActiveMascot == MascotKind.Phoenix ? MascotKind.Dragon : ActiveMascot);
@@ -1655,6 +1658,8 @@ namespace DesktopDragon3D
         private readonly Bitmap[] _goatPortraits = new Bitmap[GoatCatalog.MaxStar];
         private readonly Dictionary<int, PikachuStageArt> _pikachu = new Dictionary<int, PikachuStageArt>();
         private readonly Bitmap[] _pikachuPortraits = new Bitmap[PikachuCatalog.MaxStar];
+        private readonly Dictionary<int, WukongStageArt> _wukong = new Dictionary<int, WukongStageArt>();
+        private readonly Bitmap[] _wukongPortraits = new Bitmap[WukongCatalog.MaxStar], _wukongFaces = new Bitmap[WukongCatalog.MaxStar];
 
         // Small full-body picture of the dragon at a given star (1★..5★), for cards and star tiles.
         public Bitmap GetDragonPortrait(int star)
@@ -1688,6 +1693,7 @@ namespace DesktopDragon3D
         {
             if (kind == MascotKind.Goat) return GetGoatPortrait(star);
             if (kind == MascotKind.Pikachu) return GetPikachuPortrait(star);
+            if (kind == MascotKind.Wukong) return GetWukongPortrait(star);
             return kind == MascotKind.Phoenix
                 ? GetPhoenixPortrait(star, state.GetEquippedItem(EquipCategory.PhoenixPlumage).VisualCode)
                 : GetDragonPortrait(star);
@@ -1726,6 +1732,54 @@ namespace DesktopDragon3D
                 _pikachu[star] = art = new PikachuStageArt(star);
             }
             art.LastUsed = Environment.TickCount;
+            return art;
+        }
+
+        public Bitmap GetWukongPortrait(int star)
+        {
+            int idx = Math.Max(1, Math.Min(WukongCatalog.MaxStar, star)) - 1;
+            if (_wukongPortraits[idx] == null) _wukongPortraits[idx] = WukongStageArt.MakePortrait(idx + 1);
+            return _wukongPortraits[idx];
+        }
+
+        public Bitmap GetWukongFace(int star)
+        {
+            int idx = Math.Max(1, Math.Min(WukongCatalog.MaxStar, star)) - 1;
+            if (_wukongFaces[idx] == null) _wukongFaces[idx] = WukongStageArt.MakeFace(idx + 1);
+            return _wukongFaces[idx];
+        }
+
+        // The pictures of one star, loaded on first use and thrown away like those of the goat below.
+        public WukongStageArt GetWukongArt(int star)
+        {
+            int now = Environment.TickCount;
+            WukongStageArt art;
+            if (!_wukong.TryGetValue(star, out art))
+            {
+                if (_wukong.Count >= 3)
+                {
+                    foreach (int old in new List<int>(_wukong.Keys))
+                    {
+                        if (unchecked(now - _wukong[old].LastUsed) < 5000) continue;
+                        _wukong[old].Dispose();
+                        _wukong.Remove(old);
+                    }
+                }
+                _wukong[star] = art = new WukongStageArt(star);
+            }
+            art.LastUsed = now;
+            art.DropUnusedMoves();
+            if (_wukong.Count > 1)
+            {
+                // Stars that were only looked at in the shop.
+                foreach (KeyValuePair<int, WukongStageArt> kv in _wukong)
+                {
+                    if (unchecked(now - kv.Value.LastUsed) < 60000) continue;
+                    kv.Value.Dispose();
+                    _wukong.Remove(kv.Key);
+                    break;      // the next one goes with the next picture
+                }
+            }
             return art;
         }
 
@@ -1844,6 +1898,9 @@ namespace DesktopDragon3D
 
             foreach (GoatStageArt art in _goat.Values) art.Dispose();
             foreach (PikachuStageArt art in _pikachu.Values) art.Dispose();
+            foreach (WukongStageArt art in _wukong.Values) art.Dispose();
+            PictureSheet.Dispose(_wukongPortraits);
+            PictureSheet.Dispose(_wukongFaces);
             foreach (Bitmap b in _pikachuPortraits)
                 if (b != null) b.Dispose();
             foreach (Bitmap b in _goatPortraits)

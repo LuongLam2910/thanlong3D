@@ -222,7 +222,8 @@ namespace DesktopDragon3D
         {
             Bitmap portrait = kind == MascotKind.Phoenix ? _assets.GetPhoenixPortrait(star, 0)
                 : kind == MascotKind.Goat ? _assets.GetGoatPortrait(star)
-                : kind == MascotKind.Pikachu ? _assets.GetPikachuPortrait(star) : _assets.GetDragonPortrait(star);
+                : kind == MascotKind.Pikachu ? _assets.GetPikachuPortrait(star)
+                : kind == MascotKind.Wukong ? _assets.GetWukongPortrait(star) : _assets.GetDragonPortrait(star);
             Color tint = MascotCatalog.GetLook(kind, star).PrimaryColor;
             Bitmap b = new Bitmap(size, size, PixelFormat.Format32bppPArgb);
             using (Graphics g = Graphics.FromImage(b))

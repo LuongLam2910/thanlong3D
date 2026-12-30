@@ -266,6 +266,12 @@ namespace DesktopDragon3D
             return new PointF(16f * scale, -24f * scale);
         }
 
+        // With PK on: called before every step with what the mascot is doing in the battle, or null outside of one.
+        public virtual void FollowFighter(PkFighter fighter) { }
+
+        // How far it reaches above the cushion while resting, at scale 1; 0 for those that lie down.
+        public virtual float RestingHeight { get { return 0f; } }
+
         // Where the mascot drifts while it hovers next to the cursor.
         public virtual PointF GetHoverSway(double time, float scale)
         {
@@ -1924,6 +1930,8 @@ namespace DesktopDragon3D
             _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Ease(4f, dt);
 
             float headAng = _portal == null ? peer.HeadAngDeg : (_portal.Facing > 0f ? 0f : 180f);
+            PkFighter fighter = fight != null ? fight.Find(peer.Uid) : null;
+            _renderer.FollowFighter(fighter);
             _renderer.StepKinematics(dt, hx, hy, headAng, scale, jointCount, speed, peer.VisualLoadout.WhiskerCode, new PointF(hx, hy), realm);
 
             if (peer.NirvanaBurstVisualTimer > 0.90f)
@@ -1939,7 +1947,6 @@ namespace DesktopDragon3D
                 _renderer.StreamContinuous3DBreath(dt, peer.VisualLoadout.BreathCode, scale, vx, vy, aimScreen);
             }
 
-            PkFighter fighter = fight != null ? fight.Find(peer.Uid) : null;
             _bodySide += (_renderer.FacingSign - _bodySide) * Ease(9f, dt);
             if (fighter != null)
             {
@@ -2020,6 +2027,7 @@ namespace DesktopDragon3D
         private readonly PhoenixRenderer _phoenixRenderer;
         private readonly GoatRenderer _goatRenderer;
         private readonly PikachuRenderer _pikachuRenderer;
+        private readonly WukongRenderer _wukongRenderer;
         private Dragon3DRenderer _renderer;     // the one of the active mascot
 
         private LayeredCanvas _canvas;
@@ -2071,6 +2079,7 @@ namespace DesktopDragon3D
             _phoenixRenderer = new PhoenixRenderer(assets);
             _goatRenderer = new GoatRenderer(assets);
             _pikachuRenderer = new PikachuRenderer(assets);
+            _wukongRenderer = new WukongRenderer(assets);
             SelectActiveRenderer();
 
             if (_room != null)
@@ -2109,6 +2118,7 @@ namespace DesktopDragon3D
             _lastStar = _state.GetMascotStar(_state.ActiveMascot);
             _renderer = _state.ActiveMascot == MascotKind.Goat ? _goatRenderer
                 : _state.ActiveMascot == MascotKind.Pikachu ? _pikachuRenderer
+                : _state.ActiveMascot == MascotKind.Wukong ? _wukongRenderer
                 : _state.ActiveMascot == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
             _renderer.FormStar = _state.GetFormStar(_state.ActiveMascot);
         }
@@ -2724,6 +2734,7 @@ namespace DesktopDragon3D
                 _offScreenVisibility = 1.0f;
             }
 
+            _renderer.FollowFighter(fighter);
             _renderer.StepKinematics(dt, _headX, _headY, _headAng, scale, jointCount, speed, gear.WhiskerCode, perch, realm);
 
             bool isActivelyFiring = activeBreathTarget.HasValue && (_room == null || _room.LocalRespawnTimer <= 0f);
@@ -2868,6 +2879,7 @@ namespace DesktopDragon3D
                 _phoenixRenderer.Dispose();
                 _goatRenderer.Dispose();
                 _pikachuRenderer.Dispose();
+                _wukongRenderer.Dispose();
                 EndPortal();
                 if (_canvas != null) _canvas.Dispose();
             }
@@ -3142,6 +3154,7 @@ namespace DesktopDragon3D
                 _state.ActiveMascot == MascotKind.Phoenix ? _assets.GetPhoenixArt(_state.GetFormStar(MascotKind.Phoenix), gear.SkinCode).Head
                 : _state.ActiveMascot == MascotKind.Goat ? _assets.GetGoatArt(_state.GetFormStar(MascotKind.Goat)).Head
                 : _state.ActiveMascot == MascotKind.Pikachu ? _assets.GetPikachuPortrait(_state.GetFormStar(MascotKind.Pikachu))
+                : _state.ActiveMascot == MascotKind.Wukong ? _assets.GetWukongFace(_state.GetFormStar(MascotKind.Wukong))
                 : _assets.Palettes[gear.PaletteIdx].HeadAwake);
         }
 

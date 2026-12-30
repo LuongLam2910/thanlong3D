@@ -52,7 +52,9 @@ for ($s = 1; $s -le 5; $s++) {
 }
 $resArgs += "/resource:$dir\assets\goat_armor_5.png,goat_armor_5.png"
 for ($s = 1; $s -le 5; $s++) {
-    foreach ($file in "pikachu_idle_$s.png", "pikachu_run_$s.jpg", "pikachu_run_${s}_alpha.png") {
+    foreach ($file in "pikachu_idle_$s.png", "pikachu_run_$s.jpg", "pikachu_run_${s}_alpha.png",
+        "wukong_idle_$s.png", "wukong_run_$s.jpg", "wukong_run_${s}_alpha.png",
+        "wukong_kick_$s.jpg", "wukong_kick_${s}_alpha.png", "wukong_jump_$s.jpg", "wukong_jump_${s}_alpha.png") {
         $resArgs += "/resource:$dir\assets\$file,$file"
     }
 }
@@ -73,7 +75,9 @@ $resArgs += "$dir\MascotTurn.cs"
 $resArgs += "$dir\ShopIcons.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
 $resArgs += "$dir\GoatMascot.cs"
+$resArgs += "$dir\PictureMascot.cs"
 $resArgs += "$dir\PikachuMascot.cs"
+$resArgs += "$dir\WukongMascot.cs"
 $resArgs += "$dir\MascotCatalog.cs"
 $resArgs += "$dir\GiftCodes.cs"
 $resArgs += "$dir\PortalSurface.cs"

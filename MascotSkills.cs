@@ -82,7 +82,7 @@ namespace DesktopDragon3D
 
     // =========================================================================
     // BỐN CHIÊU Q W E R CỦA TỪNG LINH THÚ
-    // Phượng Hoàng đã có bộ chiêu riêng. Thần Long, Xích Dương và Pikachu đang dùng CHIÊU TẠM, chờ thiết kế.
+    // Phượng Hoàng đã có bộ chiêu riêng. Thần Long, Xích Dương, Pikachu và Ngộ Không đang dùng CHIÊU TẠM, chờ thiết kế.
     // Chiêu thứ n mở khi linh thú đạt n sao; đủ 5 sao thì cả bốn chiêu dùng bản mạnh nhất.
     // Mọi người trong phòng phải dùng cùng một phiên bản thì chiêu mới giống nhau trên các máy.
     // =========================================================================
@@ -141,6 +141,7 @@ namespace DesktopDragon3D
         private static readonly MascotSkill[] Dragon = Temporary(Jade, 5);
         private static readonly MascotSkill[] Goat = Temporary(Crimson, 1);
         private static readonly MascotSkill[] Pikachu = Temporary(Flame, 0);
+        private static readonly MascotSkill[] Wukong = Temporary(Flame, 0);
 
         private static MascotSkill[] Temporary(Color glow, int flame)
         {
@@ -163,7 +164,7 @@ namespace DesktopDragon3D
         public static MascotSkill Get(MascotKind kind, int slot, int star)
         {
             if (kind == MascotKind.Phoenix) return (star >= MascotCatalog.MaxStar ? PhoenixBest : Phoenix)[slot];
-            return (kind == MascotKind.Goat ? Goat : kind == MascotKind.Pikachu ? Pikachu : Dragon)[slot];
+            return (kind == MascotKind.Goat ? Goat : kind == MascotKind.Pikachu ? Pikachu : kind == MascotKind.Wukong ? Wukong : Dragon)[slot];
         }
 
         // Máu đầy và mana đầy ở mỗi cấp sao: 10000 và 500, rồi 15000 và 750, 22500 và 1125...
