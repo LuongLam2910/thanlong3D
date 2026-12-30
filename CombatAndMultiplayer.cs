@@ -170,7 +170,7 @@ namespace DesktopDragon3D
         public static string GetStarPvpBadge(MascotKind kind, int star, DragonStateData state)
         {
             if (kind == MascotKind.Phoenix) return GetPhoenixStarPvpBadge(star, state);
-            return GetDragonStarPvpBadge(star, state, kind == MascotKind.Goat ? "Da Lửa" : "Long Lân");
+            return GetDragonStarPvpBadge(star, state, MascotCatalog.GetHideName(kind));
         }
 
         public static string GetPhoenixStarPvpBadge(int star, DragonStateData state)
@@ -352,8 +352,14 @@ namespace DesktopDragon3D
         // Compute damage per 0.12s flame hit tick (~8.3 ticks/sec while beam stays on target)
         public static int CalculateHitTickDamage(DragonCombatStats atk, DragonCombatStats def, Random rng, out bool isCrit)
         {
+            return CalculateHitDamage(atk, def, 0.24f, rng, out isCrit);
+        }
+
+        // One hit. power: 1 = the attacker's full attack power.
+        public static int CalculateHitDamage(DragonCombatStats atk, DragonCombatStats def, float power, Random rng, out bool isCrit)
+        {
             isCrit = rng.NextDouble() < atk.CritChance;
-            float raw = atk.AttackPower * 0.24f * (0.92f + (float)rng.NextDouble() * 0.16f);
+            float raw = atk.AttackPower * power * (0.92f + (float)rng.NextDouble() * 0.16f);
             if (isCrit) raw *= atk.CritMultiplier;
 
             float effDef = Math.Max(0f, def.Defense * (1.0f - atk.ArmorPen));
@@ -1434,9 +1440,10 @@ namespace DesktopDragon3D
         public string Nickname = "Người chơi";
         public int Level = 1;
         public float DragonScale = 0.75f;
-        public int DragonStar = 1;           // 1..5 = the star the friend's dragon (or goat) fights with
+        public int DragonStar = 1;           // 1..5 = the star the friend's dragon (or goat, or Pikachu) fights with
         public int PhoenixStar = 0;          // 1..5 = the friend is flying a phoenix of that star
         public int GoatStar = 0;             // 1..5 = the friend is riding out with a goat of that star
+        public int PikachuStar = 0;          // 1..5 = the friend is riding out with a Pikachu of that star
         public int PickedStar = 0;           // the lower form the friend chose to show (0 = not told)
         public readonly Dictionary<EquipCategory, string> EquippedMap = new Dictionary<EquipCategory, string>();
         public DragonVisualLoadout VisualLoadout;
@@ -1444,7 +1451,7 @@ namespace DesktopDragon3D
 
         public MascotKind Kind
         {
-            get { return PhoenixStar > 0 ? MascotKind.Phoenix : GoatStar > 0 ? MascotKind.Goat : MascotKind.Dragon; }
+            get { return PhoenixStar > 0 ? MascotKind.Phoenix : GoatStar > 0 ? MascotKind.Goat : PikachuStar > 0 ? MascotKind.Pikachu : MascotKind.Dragon; }
         }
 
         // What the friend's mascot looks like; its strength is that of BattleStar.
@@ -1459,6 +1466,7 @@ namespace DesktopDragon3D
             {
                 if (PhoenixStar > 0) return PhoenixStar;
                 if (GoatStar > 0) return GoatStar;
+                if (PikachuStar > 0) return PikachuStar;
                 return DragonStar > 0 ? DragonStar : DragonCatalog.StarForLevel(Level);
             }
         }
@@ -1509,6 +1517,10 @@ namespace DesktopDragon3D
 
         public DateTime LastPacketUtc = DateTime.UtcNow;
         public bool PoseInitialized = false;
+
+        // Fighting in the PK arena just now, so not on the desktop
+        public bool InArena = false;
+        public DateTime LastArenaUtc = DateTime.MinValue;
     }
 
     internal sealed class RoomChatMessage
@@ -1591,6 +1603,15 @@ namespace DesktopDragon3D
         public event Action<RoomChatMessage> ChatMessageAdded;
         public event Action LocalNirvanaTriggered;
         public event Action<string> FriendRequestArrived;
+
+        // The PK arena has a window and rules of its own; the room only carries its messages.
+        public bool InArena = false;
+        public event Action<RemoteDragonPeer, string[]> ArenaPacketReceived;
+
+        public void SendArenaPacket(string plain)
+        {
+            if (InRoom && IsTransportConnected) SendEncryptedPacket(plain);
+        }
 
         public bool LocalNirvanaReady
         {
@@ -1919,6 +1940,7 @@ namespace DesktopDragon3D
                     continue;
                 }
 
+                if (p.InArena && (now - p.LastArenaUtc).TotalSeconds > 4.0) p.InArena = false;
                 if (p.SpeechBubbleTimer > 0f) p.SpeechBubbleTimer = Math.Max(0f, p.SpeechBubbleTimer - dt);
                 if (p.HitFlashTimer > 0f) p.HitFlashTimer = Math.Max(0f, p.HitFlashTimer - dt);
                 if (p.InvulnTimer > 0f) p.InvulnTimer = Math.Max(0f, p.InvulnTimer - dt);
@@ -1958,7 +1980,7 @@ namespace DesktopDragon3D
 
             // 5. Broadcast Local 3D Dragon State at 18 Hz (~55ms)
             _stateBroadcastAccum += dt;
-            if (_stateBroadcastAccum >= 0.055f && IsTransportConnected)
+            if (_stateBroadcastAccum >= (InArena ? 0.5f : 0.055f) && IsTransportConnected)
             {
                 _stateBroadcastAccum = 0f;
                 BroadcastLocalState(screenBounds, localHeadX, localHeadY, localVelX, localVelY, localFacing, localHeadAng, localSleeping, localFiring, localMouthPos, localBreathAimRad);
@@ -1975,7 +1997,7 @@ namespace DesktopDragon3D
 
             foreach (RemoteDragonPeer enemy in Peers.Values)
             {
-                if (enemy.RespawnTimer > 0f || enemy.CurrentHp <= 0 || enemy.InvulnTimer > 0.05f)
+                if (enemy.InArena || enemy.RespawnTimer > 0f || enemy.CurrentHp <= 0 || enemy.InvulnTimer > 0.05f)
                     continue;
 
                 float ex = scr.Left + enemy.SmoothNormX * scr.Width;
@@ -2058,7 +2080,7 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
                 _state.GetCurrentLevel(),
@@ -2074,10 +2096,11 @@ namespace DesktopDragon3D
                 LocalKills, LocalDeaths,
                 _state.ActiveMascot == MascotKind.Phoenix ? _state.GetPhoenixStar() : 0,
                 LocalNirvanaReady ? 1 : 0,
-                _state.GetBattleDragonStar(),   // versions without the goat show a dragon of the same star instead
+                _state.GetBattleDragonStar(),   // versions without the goat or Pikachu show a dragon of the same star instead
                 string.Join(",", new string[] { GetEq(EquipCategory.PhoenixPlumage), GetEq(EquipCategory.PhoenixArmor), GetEq(EquipCategory.PhoenixCrown) }),
                 _state.ActiveMascot == MascotKind.Goat ? _state.GetMascotStar(MascotKind.Goat) : 0,
-                _state.GetFormStar(_state.ActiveMascot));
+                _state.GetFormStar(_state.ActiveMascot),
+                _state.ActiveMascot == MascotKind.Pikachu ? _state.GetMascotStar(MascotKind.Pikachu) : 0);
 
             SendEncryptedPacket(pkt);
         }
@@ -2162,6 +2185,9 @@ namespace DesktopDragon3D
                 int goatStar = 0;
                 if (p.Length >= 26) int.TryParse(p[25], out goatStar);
                 peer.GoatStar = Math.Max(0, Math.Min(GoatCatalog.MaxStar, goatStar));
+                int pikachuStar = 0;
+                if (p.Length >= 28) int.TryParse(p[27], out pikachuStar);
+                peer.PikachuStar = Math.Max(0, Math.Min(PikachuCatalog.MaxStar, pikachuStar));
                 int dStar = 0;
                 if (p.Length >= 24) int.TryParse(p[23], out dStar);
                 peer.DragonStar = (dStar >= 1 && dStar <= DragonCatalog.MaxStar)
@@ -2209,6 +2235,20 @@ namespace DesktopDragon3D
                     AddSystemChat(peer.Nickname + " đã vào phòng (" + species + ", lực chiến " + peer.Stats.CombatPower.ToString("N0") + ").");
                     NotifyUi();
                 }
+            }
+            else if (kind.StartsWith("PK", StringComparison.Ordinal))
+            {
+                RemoteDragonPeer peer;
+                if (p[1] == _state.PlayerUid || !Peers.TryGetValue(p[1], out peer)) return;
+                bool wasThere = peer.InArena;
+                peer.InArena = kind != "PKB";
+                peer.LastArenaUtc = peer.LastPacketUtc = DateTime.UtcNow;
+                if (peer.InArena && !wasThere && !InArena)
+                {
+                    AddSystemChat(peer.Nickname + " đã bật PK. Bấm nút PK trên màn hình để vào đấu.");
+                    NotifyUi();
+                }
+                if (ArenaPacketReceived != null) ArenaPacketReceived(peer, p);
             }
             else if (kind == "JOIN" && p.Length >= 5)
             {
@@ -2283,7 +2323,7 @@ namespace DesktopDragon3D
                 string atkUid = p[2];
                 string vicUid = p[3];
                 if (atkUid == _state.PlayerUid || !_seenEventIds.Add(eid)) return;
-                if (!PvpEnabled || vicUid != _state.PlayerUid) return;
+                if (!PvpEnabled || InArena || vicUid != _state.PlayerUid) return;
                 if (LocalRespawnTimer > 0f || LocalHp <= 0 || LocalInvulnTimer > 0f) return;
 
                 RemoteDragonPeer attacker;
@@ -2397,7 +2437,7 @@ namespace DesktopDragon3D
                 SpawnFloatingText(px, py - 34f, "Niết Bàn +" + healHp.ToString("N0"), Color.FromArgb(255, 226, 85), true);
 
                 // Apply AoE Nirvana Fire Nova blast damage if our mascot is within 305px!
-                if (PvpEnabled && LocalRespawnTimer <= 0f && LocalHp > 0 && LocalInvulnTimer <= 0f)
+                if (PvpEnabled && !InArena && LocalRespawnTimer <= 0f && LocalHp > 0 && LocalInvulnTimer <= 0f)
                 {
                     float d2 = (px - _lastLocalHeadX) * (px - _lastLocalHeadX) + (py - _lastLocalHeadY) * (py - _lastLocalHeadY);
                     if (d2 <= 305f * 305f)
@@ -2459,7 +2499,7 @@ namespace DesktopDragon3D
             float bestD2 = float.MaxValue;
             foreach (RemoteDragonPeer p in Peers.Values)
             {
-                if (p.RespawnTimer > 0f || p.CurrentHp <= 0) continue;
+                if (p.InArena || p.RespawnTimer > 0f || p.CurrentHp <= 0) continue;
                 float ex = scr.Left + p.SmoothNormX * scr.Width;
                 float ey = scr.Top + p.SmoothNormY * scr.Height;
                 float d2 = (ex - myX) * (ex - myX) + (ey - myY) * (ey - myY);

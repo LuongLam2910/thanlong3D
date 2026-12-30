@@ -16,6 +16,7 @@ namespace DesktopDragon3D
         private readonly Dragon3DRenderer _dragonRenderer;
         private readonly PhoenixRenderer _phoenixRenderer;
         private readonly GoatRenderer _goatRenderer;
+        private readonly PikachuRenderer _pikachuRenderer;
         private Dragon3DRenderer _previewRenderer;      // the one of the mascot on the stage
         private MascotKind _mascot = MascotKind.Dragon;
 
@@ -26,7 +27,7 @@ namespace DesktopDragon3D
         private Point _aimPt;
         private double _time = 0.0;
         private const float HeadPlace = 0.475f;     // where the dragon's head hovers, so that its tail stays inside too
-        private float _backOff = 0.0f;      // 0..1, how far the phoenix or goat has moved back to make room for its fire
+        private float _backOff = 0.0f;      // 0..1, how far a mascot other than the dragon has moved back to make room for its fire
         private string _tryingLabel = "giữ chuột và kéo trong khung để phun lửa";
 
         public DragonFittingStageControl(DragonStateData state, DragonAssetBundle assets)
@@ -36,6 +37,7 @@ namespace DesktopDragon3D
             _dragonRenderer = new Dragon3DRenderer(assets);
             _phoenixRenderer = new PhoenixRenderer(assets);
             _goatRenderer = new GoatRenderer(assets);
+            _pikachuRenderer = new PikachuRenderer(assets);
             _previewRenderer = _dragonRenderer;
 
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
@@ -79,7 +81,7 @@ namespace DesktopDragon3D
             bool changedKind = (kind != _mascot);
             bool changedDragonStar = (kind == MascotKind.Dragon && _dragonRenderer.DragonStar != clamped);
             _mascot = kind;
-            _previewRenderer = kind == MascotKind.Goat ? _goatRenderer : kind == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
+            _previewRenderer = kind == MascotKind.Goat ? _goatRenderer : kind == MascotKind.Pikachu ? _pikachuRenderer : kind == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
             _previewRenderer.FormStar = clamped;
             if (changedKind || changedDragonStar)
             {
@@ -160,6 +162,7 @@ namespace DesktopDragon3D
                 float fit = Math.Min(Width * 0.93f / box.Width, (tall - 30f) * 0.96f / box.Height);
                 float grown = _mascot == MascotKind.Goat
                     ? 0.82f * (float)Math.Sqrt(GoatCatalog.Get(_goatRenderer.Star).Scale)
+                    : _mascot == MascotKind.Pikachu ? (float)Math.Sqrt(PikachuCatalog.Get(_pikachuRenderer.FormStar).Scale)
                     : 1.15f * (float)Math.Sqrt(PhoenixCatalog.Get(_phoenixRenderer.Star).Scale);
                 return Math.Min(fit, grown * tall / 254f);
             }
@@ -286,7 +289,7 @@ namespace DesktopDragon3D
             Invalidate();
         }
 
-        // Where the head of a phoenix or goat goes, so that the whole animal stands in the middle.
+        // Where the head of any mascot but the dragon goes, so that the whole animal stands in the middle.
         private void PlaceHead(float scale, out float headX, out float headY)
         {
             float midX = Width * 0.5f;
@@ -318,6 +321,7 @@ namespace DesktopDragon3D
                 _dragonRenderer.Dispose();
                 _phoenixRenderer.Dispose();
                 _goatRenderer.Dispose();
+                _pikachuRenderer.Dispose();
             }
             base.Dispose(disposing);
         }

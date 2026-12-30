@@ -37,11 +37,11 @@
 
 ### 4. 🛒 Nút `MENU` Nổi Cạnh Màn Hình, Cày Chay & Phòng Mặc Thử 3D
 - **Cày chay thực lực (`Lv.1 → Lv.100+`, 8 Đại Cảnh Giới)**: Mỗi lượt gõ phím hoặc click cho linh thú đang xuất chiến 1 EXP để lên cấp, và cho bạn 1 **Điểm Đổi Quà**. Mỗi linh thú có cấp và thanh kinh nghiệm riêng.
-- **Chọn linh thú trước, chọn đồ sau**: cửa hàng có ba thẻ *Thần Long*, *Phượng Hoàng* và *Xích Dương* ở trên cùng; bấm vào con nào thì hiện các mục của con đó, kèm ảnh món đồ mặc trên chính con đó.
+- **Chọn linh thú trước, chọn đồ sau**: cửa hàng có bốn thẻ *Thần Long*, *Phượng Hoàng*, *Xích Dương* và *Pikachu* ở trên cùng; bấm vào con nào thì hiện các mục của con đó, kèm ảnh món đồ mặc trên chính con đó.
   - **Thần Long**: *Tiến hóa, Skin, Phun lửa, Áo giáp, Áo choàng, Mũ, Mắt, Râu, Móng vuốt*.
   - **Phượng Hoàng**: *Tiến hóa, Bộ lông* (9 màu)*, Phun lửa, Áo giáp, Dải lụa, Vương miện, Mắt, Mào, Móng vuốt*.
-  - **Xích Dương**: *Tiến hóa, Phun lửa*.
-  - *Bộ lông, Áo giáp, Vương miện* là đồ riêng của phượng hoàng. *Dải lụa, Mắt, Mào, Móng vuốt* dùng chung với *Áo choàng, Mắt, Râu, Móng vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả ba con.
+  - **Xích Dương** và **Pikachu**: *Tiến hóa, Phun lửa*.
+  - *Bộ lông, Áo giáp, Vương miện* là đồ riêng của phượng hoàng. *Dải lụa, Mắt, Mào, Móng vuốt* dùng chung với *Áo choàng, Mắt, Râu, Móng vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả bốn con.
 - **Trang bị là mô hình 3D thật**: giáp, vương miện, hào quang, long châu là khối kim loại và đá quý có ánh sáng, phản chiếu; dải lụa bay theo chuyển động; vảy và lông vũ được chiếu sáng theo hướng quay của thân.
 - **Chọn hình dáng xuất chiến**: trong mục *Tiến hóa* (hoặc `MENU` → **Linh thú**), mỗi linh thú có công tắc riêng. Bật lên rồi bấm sao muốn dùng trong các sao đã đạt: con 3★ chọn được 1★, 2★, 3★; con 5★ chọn được cả năm. Chỉ đổi hình dáng và kích cỡ, sức mạnh PvP vẫn theo sao cao nhất. Tắt đi thì luôn ra sao cao nhất.
 - **Phòng Mặc Thử 3D**: Hỗ trợ cả cửa sổ lớn và cửa sổ thu nhỏ (**Thu nhỏ** / **Mở rộng**), cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên linh thú bên cạnh trước khi đổi điểm. Nút **Mang ra màn hình** cho linh thú đang bay mặc nguyên bộ đang thử (cần đã sở hữu đồ, hoặc đang trong giờ dùng thử của mã quà tặng).
@@ -59,6 +59,27 @@
 - **Linh thú của mọi người bay trên màn hình của nhau** với đúng hình dáng, trang bị, thanh máu và lực chiến.
 - **Đánh nhau theo sức mạnh trang bị**: máu, công, giáp, chí mạng, xuyên giáp, hút máu, làm chậm. Giữ con lăn chuột và kéo để ngắm bắn, hoặc bật **Tự động đánh**. Tắt **Cho phép đánh nhau** nếu chỉ muốn bay cùng.
 - **Trò chuyện trong phòng** hiện thành bong bóng trên đầu linh thú.
+
+#### ⚔ PK 4 chiêu `Q W E R`: đấu ngay trên màn hình hoặc trong võ đài
+- Nút **PK** nằm cạnh nút `MENU`. Bấm một lần rồi chọn nơi đấu (bấm vào ảnh hoặc phím `1`, `2`):
+  - **Màn hình**: đấu ngay trên màn hình đang làm việc.
+  - **Võ đài Thiên Vân Đài**: sàn đấu rộng bằng 4 màn hình. Khung nhìn chạy theo linh thú, bản đồ nhỏ ở góc dưới bên phải cho thấy mọi người đang ở đâu.
+- Trong lúc đấu, bấm nút **Nơi đấu** bên phải thanh chiêu để đổi qua lại. Bạn bè chỉ gặp nhau khi chọn cùng một nơi.
+- Khi bật PK, màn hình bị khoá: chuột và phím chỉ còn điều khiển linh thú, không bấm trúng thứ gì phía sau. Bấm nút PK lần nữa (hoặc `Esc`) để tắt: các chiêu biến mất, mọi thứ trở lại như thường. Chuyển sang ứng dụng khác bằng `Alt+Tab` hay phím Windows cũng tự tắt PK.
+- **Điều khiển**: linh thú tự bay theo chuột, giữ chuột trái để phun lửa thường, giữ `Q W E R` để xem tầm chiêu rồi thả ra để tung (chuột phải để thôi), `B` về tổ hồi mana. Trỏ vào đối thủ thì linh thú giữ khoảng cách để ngắm.
+- Chiêu thứ n mở khi linh thú đạt n sao. Mana tự hồi 2% mỗi giây; nghỉ trong tổ 5 giây là đầy. Tung đủ bốn chiêu ngay khi hồi thì chừng 40 giây là cạn, khoảng 15 `Q`, 8 `W`, 5 `E`, 2 `R`.
+- **Máu và mana theo sao**, sao sau gấp rưỡi sao trước: 1★ 10.000 / 500 • 2★ 15.000 / 750 • 3★ 22.500 / 1.125 • 4★ 33.750 / 1.688 • 5★ 50.625 / 2.531. Trang bị không cộng máu, công, giáp trong PK.
+- **Sát thương chiêu** tính theo máu ở cấp sao của người tung: `Q` 15%, `W` 10%, `R` 50%. Hai bên cùng sao thì đúng bằng chừng đó phần trăm máu đối thủ. Lửa thường 4% mỗi giây.
+- **Đấu với bạn**: vào cùng một phòng rồi cả hai cùng bấm PK và chọn cùng nơi đấu (cùng phiên bản). Không có ai thì đấu với máy tập; hai nút **Máy tập** và **Máy đánh trả** bên phải thanh chiêu để đổi, tắt máy tập hoặc cho nó đánh lại.
+
+| Phượng Hoàng | Chiêu | Mana | Hồi chiêu |
+|:---:|:---|:---:|:---:|
+| `Q` | **Liên Hoàn Hỏa Cầu**: 3 đợt cầu lửa, mỗi đợt 3 quả (5★: 5 quả), trúng hết mất 15% máu, phá khiên mạnh gấp rưỡi | 3% | 3 giây |
+| `W` | **Thiên La Hỏa Võng**: ném lưới lửa trói chân 1,5 giây (5★: 2 giây), mất 10% máu | 4,5% | 6 giây |
+| `E` | **Phượng Vũ Hộ Thể**: khiên bằng 30% máu trong 4 giây, chặn được trói chân | 9% | 9 giây |
+| `R` | **Phần Thiên Thần Diễm**: gồng nửa giây rồi phun luồng lửa cực dài trong 2 giây, trúng trọn mất 50% máu | 25% | 22,5 giây |
+
+Thần Long, Xích Dương và Pikachu đang dùng chiêu tạm.
 
 ### 6. 🔒 Kho Lưu Trữ Mã Hóa Kép Chống Hack (`DPAPI + AES-256 + HMAC-SHA256`)
 - Không dùng file `.cfg` dạng chữ: Toàn bộ dữ liệu cày điểm được niêm phong nhị phân bằng **Windows OS DPAPI khóa theo phần cứng máy & tài khoản Windows** kết hợp **AES-256-CBC + chữ ký HMAC-SHA256** và **chốt chống tua ngược trong Registry**, cùng bộ lọc chống Auto-Clicker / gói tin sát thương giả mạo.
@@ -78,7 +99,7 @@
 - **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tới đuôi.
 - **Chiến Đấu PvP Long – Phượng Tranh Bá & Tuyệt Kỹ Niết Bàn Trùng Sinh**:
   - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với **Bộ lông, Áo giáp, Vương miện, Phun lửa** đang trang bị. Máu, Công, Giáp của tu luyện Rồng và các trang bị khác được cộng hưởng khoảng 30%.
-  - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long → Phượng Hoàng → Xích Dương** ngay trong Sảnh Đấu Trường.
+  - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long → Phượng Hoàng → Xích Dương → Pikachu** ngay trong Sảnh Đấu Trường.
   - **Nội tại Niết Bàn Trùng Sinh**: Khi bị đánh cạn máu trong PvP mà ấn `★Niết Bàn` đang sẵn sàng, Phượng Hoàng **không bị hạ gục** mà lập tức hóa **Đại Hỏa Hoàn Niết Bàn 3D**, hồi lại **`32% → 70% Máu`** (tùy bậc sao, hồi chiêu `44s → 28s`), nhận Khiên Lửa Bất Tử `2.5 giây` và nổ sát thương diện rộng ra xung quanh!
 
 ### 8. 🐐 Linh Thú Thứ Ba: Xích Dương, Dê Lửa (`1★ → 5★`)
@@ -94,6 +115,20 @@
 
 - **Chạy trên không**: đứng cạnh chuột thì chạy nước kiệu, bay nhanh thì phi nước đại, móng bắn tia lửa. Về tổ thì gập chân nằm ngủ.
 - **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Xích Dương sẽ thấy một con rồng cùng sao.
+
+### 9. ⚡ Linh Thú Thứ Tư: Pikachu (`1★ → 5★`)
+- **Nuôi giống các con khác**: Cửa hàng → thẻ *Pikachu* → **Xuất chiến**. Có sẵn từ đầu; đang xuất chiến thì mỗi phím gõ hoặc click cho nó 1 EXP.
+
+| Sao | Tên | EXP cần |
+|---|---|---|
+| 1★ | Pikachu Nhí | 0 |
+| 2★ | Pikachu Tinh Nghịch | 1.500 |
+| 3★ | Pikachu Dũng Mãnh | 8.000 |
+| 4★ | Pikachu Vòng Ngọc | 30.000 |
+| 5★ | Pikachu Vương Miện | 90.000 |
+
+- **Đứng yên thì đứng hai chân, di chuyển thì chạy bốn chân** (16 khung hình, mỗi khung 30 ms). Quay sang trái thì lật ảnh.
+- **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Pikachu sẽ thấy một con rồng cùng sao.
 
 ---
 
@@ -131,7 +166,8 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `PhoenixMascot.cs`: Bảng sao của Phượng Hoàng Lửa (EXP, kích cỡ) và bộ dựng hình theo khớp: cánh, thân, đuôi.
 
 - `GoatMascot.cs`: Bảng sao của Xích Dương và bộ dựng hình theo khớp: đầu, thân, đuôi, bốn chân biết gập khi chạy.
-- `MascotTurn.cs`: Quay đầu trái/phải của cả ba linh thú: đầu vòng qua phía người xem, cổ, thân và đuôi lần lượt theo sau; dựng khối cho ảnh phẳng trong lúc quay.
+- `PikachuMascot.cs`: Bảng sao của Pikachu và bộ phát khung hình: một ảnh đứng và 16 ảnh chạy cho mỗi sao.
+- `MascotTurn.cs`: Quay đầu trái/phải của rồng, phượng hoàng và dê: đầu vòng qua phía người xem, cổ, thân và đuôi lần lượt theo sau; dựng khối cho ảnh phẳng trong lúc quay.
 - `MascotCatalog.cs`: Danh sách linh thú dùng chung (tên, EXP, kích cỡ, bộ dựng hình). Thêm linh thú mới thì bắt đầu từ đây.
 - `Gear3D.cs`: Bộ dựng khối 3D cho trang bị: lưới tam giác, vật liệu (vàng, thép, đá quý, lụa) và ánh sáng.
 - `GearModels.cs`: Mô hình của từng món: vương miện, hào quang, giáp, cổ áo, long châu.
@@ -141,6 +177,11 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `ShopIcons.cs`: Chụp ảnh các món đồ cho cửa hàng (`DesktopDragon.exe --render-shop-atlas assets`).
 - `PortalEntrance.cs`: Màn dịch chuyển khi vào phòng PK: thời gian biểu, mây, tia sét, tinh thể và vòng bay quanh cổng.
 - `PortalSurface.cs`: Cổng dịch chuyển 3D dựng bằng chiếu tia: vòng kim loại khắc cổ tự và đường hầm xoáy.
+- `MascotSkills.cs`: Bốn chiêu Q W E R của từng linh thú: sát thương, mana, hồi chiêu, tầm. Muốn sửa chiêu thì sửa ở đây.
+- `PkArena.cs`: Luật của PK: bay theo chuột, tung chiêu, trúng đòn, về tổ, máy tập và đồng bộ với bạn bè.
+- `PkStage.cs`: Võ đài Thiên Vân Đài: kích thước, đường biên sàn đấu, chỗ đặt tổ, lư lửa và ảnh nền.
+- `PkEffects.cs`: Hình của các chiêu: cầu lửa, lưới, khiên cánh, luồng lửa và biểu tượng chiêu.
+- `PkArenaForm.cs`: Nút PK, bảng chọn nơi đấu, lớp khoá màn hình, khung nhìn và bản đồ nhỏ của võ đài, phím, chuột, thanh chiêu, mana và vòng tầm chiêu.
 - `FrameEngine.cs`: Đồng hồ khung hình chạy theo tần số quét của màn hình (60/75/144 Hz…), mặt vẽ trong suốt dùng chung bộ nhớ với Windows và chia việc vẽ cho mọi nhân CPU.
 - `SecureBox.cs`: AES-256-GCM, ECDH, HKDF, PBKDF2 của Windows và khóa riêng cho từng tin nhắn (Double Ratchet).
 - `FriendWire.cs`: Danh tính, mã kết bạn, mã hóa và hộp thư trên máy chủ MQTT.
@@ -148,8 +189,8 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `FriendsForm.cs`: Cửa sổ Bạn bè & tin nhắn.
 - `MultiplayerLobbyForm.cs`: Cửa sổ Phòng đấu và thanh máu trên đầu linh thú.
 - `UiKit.cs`: Màu, nút, công tắc, danh sách dùng chung cho các cửa sổ, tự co theo tỷ lệ màn hình.
-- `MascotRoomForm.cs`: Cửa sổ Linh thú để chọn Rồng, Phượng Hoàng hoặc Xích Dương và xem trước 5 sao.
+- `MascotRoomForm.cs`: Cửa sổ Linh thú để chọn Rồng, Phượng Hoàng, Xích Dương hoặc Pikachu và xem trước 5 sao.
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
 - `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
 - `release.ps1`, `release/`: Phát hành và ký bản mới.
-- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`.
+- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu_idle_{1..5}.png` và 16 khung chạy xếp 4 × 4 trong `pikachu_run_{1..5}.jpg` (màu) cùng `pikachu_run_{1..5}_alpha.png` (độ trong suốt).

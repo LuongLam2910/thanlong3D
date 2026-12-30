@@ -51,6 +51,13 @@ for ($s = 1; $s -le 5; $s++) {
     }
 }
 $resArgs += "/resource:$dir\assets\goat_armor_5.png,goat_armor_5.png"
+for ($s = 1; $s -le 5; $s++) {
+    foreach ($file in "pikachu_idle_$s.png", "pikachu_run_$s.jpg", "pikachu_run_${s}_alpha.png") {
+        $resArgs += "/resource:$dir\assets\$file,$file"
+    }
+}
+$resArgs += "/resource:$dir\assets\arena_thienvandai.jpg,arena_thienvandai.jpg"
+$resArgs += "/resource:$dir\assets\arena_thienvandai_small.jpg,arena_thienvandai_small.jpg"
 
 $resArgs += "$dir\AppVersion.cs"
 $resArgs += "$dir\UpdateKey.cs"
@@ -66,12 +73,18 @@ $resArgs += "$dir\MascotTurn.cs"
 $resArgs += "$dir\ShopIcons.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
 $resArgs += "$dir\GoatMascot.cs"
+$resArgs += "$dir\PikachuMascot.cs"
 $resArgs += "$dir\MascotCatalog.cs"
 $resArgs += "$dir\GiftCodes.cs"
 $resArgs += "$dir\PortalSurface.cs"
 $resArgs += "$dir\PortalEntrance.cs"
 $resArgs += "$dir\SecurityVault.cs"
 $resArgs += "$dir\CombatAndMultiplayer.cs"
+$resArgs += "$dir\MascotSkills.cs"
+$resArgs += "$dir\PkStage.cs"
+$resArgs += "$dir\PkArena.cs"
+$resArgs += "$dir\PkEffects.cs"
+$resArgs += "$dir\PkArenaForm.cs"
 $resArgs += "$dir\UiKit.cs"
 $resArgs += "$dir\SecureBox.cs"
 $resArgs += "$dir\FriendWire.cs"

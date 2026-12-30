@@ -46,7 +46,7 @@ namespace DesktopDragon3D
             Invalidate();
         }
 
-        // Three of them side by side in the small shop: only room for the name and the button.
+        // All of them side by side in the small shop: only room for the name and the button.
         public bool IsTiny { get { return Width < 180; } }
 
         // To the right of the text on a wide card, below the name on a narrow one.
@@ -471,7 +471,7 @@ namespace DesktopDragon3D
             ForeColor = Color.FromArgb(242, 238, 248);
             Font = new Font("Segoe UI", 9f, FontStyle.Regular);
             DoubleBuffered = true;
-            Size = new Size(700, 602);
+            Size = new Size(700, 698);
 
             Panel header = new Panel();
             header.BackColor = Color.FromArgb(28, 22, 40);
@@ -504,19 +504,19 @@ namespace DesktopDragon3D
                 Controls.Add(card);
             }
 
-            _btnDeploy = DragonShopForm.MakeFlatBtn("", new Point(12, 340), new Size(214, 36), Color.FromArgb(142, 90, 18));
+            _btnDeploy = DragonShopForm.MakeFlatBtn("", new Point(12, 436), new Size(214, 36), Color.FromArgb(142, 90, 18));
             _btnDeploy.Font = new Font("Segoe UI", 9.6f, FontStyle.Bold);
             _btnDeploy.Click += delegate { Deploy(); };
             Controls.Add(_btnDeploy);
 
             _stage = new DragonFittingStageControl(_state, _assets);
-            _stage.Bounds = new Rectangle(236, 50, Width - 248, 326);
+            _stage.Bounds = new Rectangle(236, 50, Width - 248, 422);
             Controls.Add(_stage);
 
-            Button fire = DragonShopForm.MakeFlatBtn("Thử phun lửa", new Point(12, 384), new Size(104, 30), Color.FromArgb(128, 52, 24));
+            Button fire = DragonShopForm.MakeFlatBtn("Thử phun lửa", new Point(12, 480), new Size(104, 30), Color.FromArgb(128, 52, 24));
             fire.Click += delegate { _stage.TriggerPreviewBreath(); };
             Controls.Add(fire);
-            Button sleep = DragonShopForm.MakeFlatBtn("Ngủ / thức", new Point(122, 384), new Size(104, 30), Color.FromArgb(64, 48, 102));
+            Button sleep = DragonShopForm.MakeFlatBtn("Ngủ / thức", new Point(122, 480), new Size(104, 30), Color.FromArgb(64, 48, 102));
             sleep.Click += delegate { _stage.PreviewSleeping = !_stage.PreviewSleeping; };
             Controls.Add(sleep);
 
@@ -524,11 +524,11 @@ namespace DesktopDragon3D
             hint.Text = "Mỗi lần gõ phím hoặc bấm chuột, linh thú đang xuất chiến nhận 1 EXP và bạn nhận 1 điểm.\n\nBấm các mốc từ 1★ đến 5★ để xem trước hình dáng.\n\nBật “Chọn hình dáng xuất chiến” để dùng bất kỳ sao nào đã đạt. Sức đấu vẫn tính theo sao cao nhất.";
             hint.ForeColor = Color.FromArgb(190, 184, 210);
             hint.Font = new Font("Segoe UI", 8.2f, FontStyle.Regular);
-            hint.Bounds = new Rectangle(12, 424, 214, 166);
+            hint.Bounds = new Rectangle(12, 520, 214, 166);
             Controls.Add(hint);
 
             _growth = new MascotGrowthControl(_state, _assets);
-            _growth.Bounds = new Rectangle(236, 382, Width - 248, 208);
+            _growth.Bounds = new Rectangle(236, 478, Width - 248, 208);
             _growth.StarClicked += delegate(int star) { SetView(_viewKind, star); };
             _growth.FormPicked += OnFormPicked;
             Controls.Add(_growth);

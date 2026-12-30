@@ -6,7 +6,8 @@ namespace DesktopDragon3D
     {
         Dragon = 0,
         Phoenix = 1,
-        Goat = 2
+        Goat = 2,
+        Pikachu = 3
     }
 
     // =========================================================================
@@ -15,7 +16,7 @@ namespace DesktopDragon3D
     internal static class MascotCatalog
     {
         public const int MaxStar = 5;
-        public static readonly MascotKind[] All = new MascotKind[] { MascotKind.Dragon, MascotKind.Phoenix, MascotKind.Goat };
+        public static readonly MascotKind[] All = new MascotKind[] { MascotKind.Dragon, MascotKind.Phoenix, MascotKind.Goat, MascotKind.Pikachu };
 
         public static string GetName(MascotKind kind)
         {
@@ -23,6 +24,7 @@ namespace DesktopDragon3D
             {
                 case MascotKind.Phoenix: return "Phượng Hoàng";
                 case MascotKind.Goat: return "Xích Dương";
+                case MascotKind.Pikachu: return "Pikachu";
                 default: return "Thần Long";
             }
         }
@@ -34,7 +36,19 @@ namespace DesktopDragon3D
             {
                 case MascotKind.Phoenix: return "Phượng";
                 case MascotKind.Goat: return "Dương";
+                case MascotKind.Pikachu: return "Pika";
                 default: return "Long";
+            }
+        }
+
+        // What makes it take less damage in the arena.
+        public static string GetHideName(MascotKind kind)
+        {
+            switch (kind)
+            {
+                case MascotKind.Goat: return "Da Lửa";
+                case MascotKind.Pikachu: return "Lông Dày";
+                default: return "Long Lân";
             }
         }
 
@@ -45,6 +59,7 @@ namespace DesktopDragon3D
             {
                 case MascotKind.Phoenix: return PhoenixCatalog.Get(star).Look;
                 case MascotKind.Goat: return GoatCatalog.Get(star).Look;
+                case MascotKind.Pikachu: return PikachuCatalog.Get(star).Look;
                 default: return DragonCatalog.Get(star).Look;
             }
         }
@@ -55,6 +70,7 @@ namespace DesktopDragon3D
             {
                 case MascotKind.Phoenix: return PhoenixCatalog.Get(star).RequiredExp;
                 case MascotKind.Goat: return GoatCatalog.Get(star).RequiredExp;
+                case MascotKind.Pikachu: return PikachuCatalog.Get(star).RequiredExp;
                 default: return DragonCatalog.Get(star).RequiredExp;
             }
         }
@@ -65,6 +81,7 @@ namespace DesktopDragon3D
             {
                 case MascotKind.Phoenix: return PhoenixCatalog.StarForExp(exp);
                 case MascotKind.Goat: return GoatCatalog.StarForExp(exp);
+                case MascotKind.Pikachu: return PikachuCatalog.StarForExp(exp);
                 default: return DragonCatalog.StarForExp(exp);
             }
         }
@@ -76,6 +93,7 @@ namespace DesktopDragon3D
             {
                 case MascotKind.Phoenix: return PhoenixCatalog.Progress01(exp);
                 case MascotKind.Goat: return GoatCatalog.Progress01(exp);
+                case MascotKind.Pikachu: return PikachuCatalog.Progress01(exp);
                 default: return DragonCatalog.Progress01(exp);
             }
         }
@@ -86,6 +104,7 @@ namespace DesktopDragon3D
             {
                 case MascotKind.Phoenix: return PhoenixCatalog.ScaleForExp(exp);
                 case MascotKind.Goat: return GoatCatalog.ScaleForExp(exp);
+                case MascotKind.Pikachu: return PikachuCatalog.ScaleForExp(exp);
                 default: return DragonCatalog.ScaleForExp(exp);
             }
         }
@@ -102,6 +121,7 @@ namespace DesktopDragon3D
             {
                 case MascotKind.Phoenix: return new PhoenixRenderer(assets);
                 case MascotKind.Goat: return new GoatRenderer(assets);
+                case MascotKind.Pikachu: return new PikachuRenderer(assets);
                 default: return new Dragon3DRenderer(assets);
             }
         }

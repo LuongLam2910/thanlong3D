@@ -794,12 +794,12 @@ namespace DesktopDragon3D
             EquipCategory.PhoenixCrown, EquipCategory.Eyes, EquipCategory.Whiskers, EquipCategory.Claws
         };
 
-        private static readonly EquipCategory[] GoatCategories = new EquipCategory[] { EquipCategory.Breath };
+        private static readonly EquipCategory[] BreathOnly = new EquipCategory[] { EquipCategory.Breath };
 
         // What a mascot can wear. The phoenix has feathers, armor and crowns of its own; the rest it shares with the dragon.
         public static EquipCategory[] GetCategories(MascotKind kind)
         {
-            return kind == MascotKind.Phoenix ? PhoenixCategories : kind == MascotKind.Goat ? GoatCategories : DragonCategories;
+            return kind == MascotKind.Phoenix ? PhoenixCategories : kind == MascotKind.Goat || kind == MascotKind.Pikachu ? BreathOnly : DragonCategories;
         }
 
         public static bool IsWornBy(EquipCategory cat, MascotKind kind)
@@ -1098,6 +1098,7 @@ namespace DesktopDragon3D
         public MascotKind ActiveMascot = MascotKind.Dragon;
         public long PhoenixExp = 0;             // grows only while the phoenix is the active mascot
         public long GoatExp = 0;                // the same for the goat
+        public long PikachuExp = 0;             // and for Pikachu
 
         // The star form each mascot rides out in, indexed by MascotKind. Off: always the highest star it has reached.
         public readonly bool[] PickStarOn = new bool[MascotCatalog.All.Length];
@@ -1181,7 +1182,7 @@ namespace DesktopDragon3D
         {
             get
             {
-                long others = Math.Max(0L, PhoenixExp) + Math.Max(0L, GoatExp);
+                long others = Math.Max(0L, PhoenixExp) + Math.Max(0L, GoatExp) + Math.Max(0L, PikachuExp);
                 return Math.Max(0L, TotalExp - others);
             }
         }
@@ -1220,7 +1221,13 @@ namespace DesktopDragon3D
         // Every mascot has its own EXP, and with it its own level.
         public long GetMascotExp(MascotKind kind)
         {
-            return kind == MascotKind.Phoenix ? PhoenixExp : kind == MascotKind.Goat ? GoatExp : DragonExp;
+            switch (kind)
+            {
+                case MascotKind.Phoenix: return PhoenixExp;
+                case MascotKind.Goat: return GoatExp;
+                case MascotKind.Pikachu: return PikachuExp;
+                default: return DragonExp;
+            }
         }
 
         public int GetMascotLevel(MascotKind kind)
@@ -1258,6 +1265,7 @@ namespace DesktopDragon3D
         {
             if (ActiveMascot == MascotKind.Phoenix) PhoenixExp++;
             else if (ActiveMascot == MascotKind.Goat) GoatExp++;
+            else if (ActiveMascot == MascotKind.Pikachu) PikachuExp++;
         }
 
         public int GetDragonStar()
@@ -1302,10 +1310,10 @@ namespace DesktopDragon3D
             return form == reached ? reached + "★" : form + "★/" + reached + "★";
         }
 
-        // In the arena the goat has the strength of a dragon of its own star.
+        // In the arena the goat and Pikachu have the strength of a dragon of their own star.
         public int GetBattleDragonStar()
         {
-            return GetMascotStar(ActiveMascot == MascotKind.Goat ? MascotKind.Goat : MascotKind.Dragon);
+            return GetMascotStar(ActiveMascot == MascotKind.Phoenix ? MascotKind.Dragon : ActiveMascot);
         }
 
         // Name and colors of a mascot in the form it rides out in.
@@ -1645,6 +1653,8 @@ namespace DesktopDragon3D
         private readonly Bitmap[] _dragonPortraits = new Bitmap[DragonCatalog.MaxStar];
         private readonly Dictionary<int, GoatStageArt> _goat = new Dictionary<int, GoatStageArt>();
         private readonly Bitmap[] _goatPortraits = new Bitmap[GoatCatalog.MaxStar];
+        private readonly Dictionary<int, PikachuStageArt> _pikachu = new Dictionary<int, PikachuStageArt>();
+        private readonly Bitmap[] _pikachuPortraits = new Bitmap[PikachuCatalog.MaxStar];
 
         // Small full-body picture of the dragon at a given star (1★..5★), for cards and star tiles.
         public Bitmap GetDragonPortrait(int star)
@@ -1677,6 +1687,7 @@ namespace DesktopDragon3D
         public Bitmap GetPortrait(DragonStateData state, MascotKind kind, int star)
         {
             if (kind == MascotKind.Goat) return GetGoatPortrait(star);
+            if (kind == MascotKind.Pikachu) return GetPikachuPortrait(star);
             return kind == MascotKind.Phoenix
                 ? GetPhoenixPortrait(star, state.GetEquippedItem(EquipCategory.PhoenixPlumage).VisualCode)
                 : GetDragonPortrait(star);
@@ -1687,6 +1698,35 @@ namespace DesktopDragon3D
             int idx = Math.Max(1, Math.Min(GoatCatalog.MaxStar, star)) - 1;
             if (_goatPortraits[idx] == null) _goatPortraits[idx] = AssetLoader.LoadPng("goat_portrait_" + (idx + 1) + ".png");
             return _goatPortraits[idx];
+        }
+
+        public Bitmap GetPikachuPortrait(int star)
+        {
+            int idx = Math.Max(1, Math.Min(PikachuCatalog.MaxStar, star)) - 1;
+            if (_pikachuPortraits[idx] == null) _pikachuPortraits[idx] = PikachuStageArt.MakePortrait(idx + 1);
+            return _pikachuPortraits[idx];
+        }
+
+        // The pictures of one star, loaded on first use and thrown away like those of the goat below.
+        public PikachuStageArt GetPikachuArt(int star)
+        {
+            PikachuStageArt art;
+            if (!_pikachu.TryGetValue(star, out art))
+            {
+                if (_pikachu.Count >= 3)
+                {
+                    int now = Environment.TickCount;
+                    foreach (int old in new List<int>(_pikachu.Keys))
+                    {
+                        if (unchecked(now - _pikachu[old].LastUsed) < 5000) continue;
+                        _pikachu[old].Dispose();
+                        _pikachu.Remove(old);
+                    }
+                }
+                _pikachu[star] = art = new PikachuStageArt(star);
+            }
+            art.LastUsed = Environment.TickCount;
+            return art;
         }
 
         // Body parts of one star of the goat, loaded on first use. Ask again for every frame instead of keeping
@@ -1803,6 +1843,9 @@ namespace DesktopDragon3D
                 if (Palettes[i] != null) Palettes[i].Dispose();
 
             foreach (GoatStageArt art in _goat.Values) art.Dispose();
+            foreach (PikachuStageArt art in _pikachu.Values) art.Dispose();
+            foreach (Bitmap b in _pikachuPortraits)
+                if (b != null) b.Dispose();
             foreach (Bitmap b in _goatPortraits)
                 if (b != null) b.Dispose();
             foreach (PhoenixStageArt art in _phoenix.Values) art.Dispose();
@@ -1842,6 +1885,27 @@ namespace DesktopDragon3D
                     return new Bitmap(tmp);
             }
             throw new FileNotFoundException("Missing 3D asset: " + name);
+        }
+
+        // A picture brought to exactly this size, ready to be drawn quickly.
+        public static Bitmap LoadAt(string name, int width, int height)
+        {
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)
+                ?? File.OpenRead(Path.Combine(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets"), name)))
+            using (Bitmap raw = new Bitmap(s))
+            {
+                Bitmap made = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+                using (Graphics g = Graphics.FromImage(made))
+                using (ImageAttributes edge = new ImageAttributes())
+                {
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.InterpolationMode = raw.Width == width && raw.Height == height ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                    edge.SetWrapMode(WrapMode.TileFlipXY);
+                    g.DrawImage(raw, new Rectangle(0, 0, width, height), 0, 0, raw.Width, raw.Height, GraphicsUnit.Pixel, edge);
+                }
+                return made;
+            }
         }
 
         public static Bitmap CreateTintedCopy(Bitmap src, float brightness, float alphaMult)

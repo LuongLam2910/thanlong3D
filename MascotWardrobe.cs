@@ -61,6 +61,9 @@ namespace DesktopDragon3D
         private LayeredCanvas _own;         // used when the picture goes somewhere else than an overlay window
         protected SkinStyle _style = SkinStyle.Get(0);
 
+        // With several mascots on one surface: leaves the drawing to whoever calls Target.Finish in the end, so that the cores share all of it at once.
+        public bool FinishLater;
+
         protected readonly Streamer _scarfNear = new Streamer(), _scarfFar = new Streamer();
         protected readonly LightTrail _eyeTrail = new LightTrail();
         protected double _cloth;
@@ -82,7 +85,7 @@ namespace DesktopDragon3D
             if (Target != null && Target.Width == clipW && Target.Height == clipH)
             {
                 DrawMascot(g, winX, winY, clipW, clipH, realm, gear, scale, jointCount, speed, forceEyesClosed, comboHeat);
-                Target.Finish(g);
+                if (!FinishLater) Target.Finish(g);
                 return;
             }
 

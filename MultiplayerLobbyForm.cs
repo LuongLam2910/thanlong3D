@@ -1015,7 +1015,7 @@ namespace DesktopDragon3D
             DragonCombatStats s = _room.LocalStats;
             string gift = _state.ActiveMascot == MascotKind.Phoenix
                 ? (_room.LocalNirvanaReady ? "Niết Bàn: sẵn sàng" : string.Format("Niết Bàn: còn {0:F0} giây", Math.Ceiling(_room.LocalNirvanaCooldown)))
-                : string.Format("{1}: giảm {0}% sát thương", (int)Math.Round(s.DamageReduction * 100f), _state.ActiveMascot == MascotKind.Goat ? "Da Lửa" : "Long Lân");
+                : string.Format("{1}: giảm {0}% sát thương", (int)Math.Round(s.DamageReduction * 100f), MascotCatalog.GetHideName(_state.ActiveMascot));
             string stats = string.Format("Lực chiến {0:N0}   ·   Máu {1:N0}   ·   Công {2:N0}   ·   Giáp {3:N0}   ·   Chí mạng {4}%   ·   {5}",
                 s.CombatPower, s.MaxHp, s.AttackPower, s.Defense, (int)Math.Round(s.CritChance * 100f), gift);
             if (_stats.Text != stats) _stats.Text = stats;

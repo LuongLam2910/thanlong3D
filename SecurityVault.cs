@@ -299,6 +299,7 @@ namespace DesktopDragon3D
             // One mascot EXP per counted key/click, so together they can never exceed the total.
             st.PhoenixExp = Math.Max(0L, Math.Min(st.TotalExp, st.PhoenixExp));
             st.GoatExp = Math.Max(0L, Math.Min(st.TotalExp - st.PhoenixExp, st.GoatExp));
+            st.PikachuExp = Math.Max(0L, Math.Min(st.TotalExp - st.PhoenixExp - st.GoatExp, st.PikachuExp));
 
             if (string.IsNullOrEmpty(st.PlayerUid))
             {
@@ -454,6 +455,7 @@ namespace DesktopDragon3D
                 bw.Write(st.GoatExp);
                 bw.Write(PackStarPicks(st));
                 WriteGiftTrial(bw, st);
+                bw.Write(st.PikachuExp);
 
                 bw.Flush();
                 return ms.ToArray();
@@ -525,6 +527,7 @@ namespace DesktopDragon3D
                     if (ms.Length - ms.Position >= 8) st.GoatExp = br.ReadInt64();
                     if (ms.Length - ms.Position >= 4) UnpackStarPicks(br.ReadInt32(), st);
                     if (ms.Position < ms.Length) ReadGiftTrial(br, st);
+                    if (ms.Length - ms.Position >= 8) st.PikachuExp = br.ReadInt64();
                     st.FollowTrialClock(DateTime.UtcNow);       // the time the app was closed counts too
 
                     st.EnsureTodayDate();
@@ -824,9 +827,11 @@ namespace DesktopDragon3D
             orig.ActiveMascot = MascotKind.Goat;
             orig.PhoenixExp = 1200;
             orig.GoatExp = 3400;
+            orig.PikachuExp = 1600;
             orig.PickStarOn[(int)MascotKind.Goat] = true;
             orig.PickedStar[(int)MascotKind.Goat] = 1;
             orig.PickedStar[(int)MascotKind.Dragon] = 2;
+            orig.PickedStar[(int)MascotKind.Pikachu] = 1;
 
             byte[] raw = SerializeStateBinary(orig);
             byte[] enc = SealBytesForCurrentMachine(raw);
@@ -844,29 +849,36 @@ namespace DesktopDragon3D
                 return "FAIL: Unpurchased injected item was NOT stripped!";
             if (!loaded.OwnedItems.Contains("skin_gold"))
                 return "FAIL: Legitimate purchased item was lost!";
-            if (loaded.ActiveMascot != MascotKind.Goat || loaded.PhoenixExp != 1200 || loaded.GoatExp != 3400 || loaded.DragonExp != 5400)
+            if (loaded.ActiveMascot != MascotKind.Goat || loaded.PhoenixExp != 1200 || loaded.GoatExp != 3400 || loaded.PikachuExp != 1600 || loaded.DragonExp != 3800)
                 return "FAIL: Mascot EXP was not kept!";
-            if (loaded.GetMascotStar(MascotKind.Goat) != 2 || loaded.GetFormStar(MascotKind.Goat) != 1
+            if (loaded.GetMascotStar(MascotKind.Pikachu) != 2 || loaded.PickedStar[(int)MascotKind.Pikachu] != 1 || loaded.GetMascotStar(MascotKind.Goat) != 2 || loaded.GetFormStar(MascotKind.Goat) != 1
                 || loaded.PickStarOn[(int)MascotKind.Dragon] || loaded.PickedStar[(int)MascotKind.Dragon] != 2 || loaded.PickStarOn[(int)MascotKind.Phoenix])
                 return "FAIL: Picked star forms were not kept!";
 
-            // A vault from before gift codes ends 25 bytes earlier, one from before star forms could be picked 4 more,
-            // and one from before the goat another 8.
-            byte[] codeless = new byte[raw.Length - 25];
+            // A vault from before Pikachu ends 8 bytes earlier, one from before gift codes 25 more, one from before star forms
+            // could be picked another 4, and one from before the goat another 8.
+            byte[] threefold = new byte[raw.Length - 8];
+            Array.Copy(raw, threefold, threefold.Length);
+            DragonStateData early = new DragonStateData();
+            early.EphemeralQaMode = true;
+            if (!TryDeserializeStateBinary(threefold, early) || early.PikachuExp != 0 || early.GoatExp != 3400 || early.DragonExp != 5400)
+                return "FAIL: Vault without Pikachu was not read correctly!";
+
+            byte[] codeless = new byte[raw.Length - 33];
             Array.Copy(raw, codeless, codeless.Length);
             DragonStateData giftless = new DragonStateData();
             giftless.EphemeralQaMode = true;
             if (!TryDeserializeStateBinary(codeless, giftless) || giftless.GetFormStar(MascotKind.Goat) != 1 || giftless.TrialCode != "" || giftless.UsedCodes.Count != 0)
                 return "FAIL: Vault without gift codes was not read correctly!";
 
-            byte[] unpicked = new byte[raw.Length - 29];
+            byte[] unpicked = new byte[raw.Length - 37];
             Array.Copy(raw, unpicked, unpicked.Length);
             DragonStateData automatic = new DragonStateData();
             automatic.EphemeralQaMode = true;
             if (!TryDeserializeStateBinary(unpicked, automatic) || automatic.GoatExp != 3400 || automatic.GetFormStar(MascotKind.Goat) != 2)
                 return "FAIL: Vault without picked star forms was not read correctly!";
 
-            byte[] older = new byte[raw.Length - 37];
+            byte[] older = new byte[raw.Length - 45];
             Array.Copy(raw, older, older.Length);
             DragonStateData upgraded = new DragonStateData();
             upgraded.EphemeralQaMode = true;

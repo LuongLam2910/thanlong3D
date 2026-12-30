@@ -496,7 +496,7 @@ namespace DesktopDragon3D
         private UpdateForm _form;
         private UpdateManifest _available;
         private UpdatePlan _plan;
-        private bool _checking;
+        private bool _checking, _quiet, _waiting;
 
         public event Action StatusChanged;
         public event Action RestartRequested;
@@ -520,6 +520,15 @@ namespace DesktopDragon3D
                 Check(false);
             };
             _timer.Start();
+        }
+
+        // During a fight no window comes up by itself, it would take the mouse and the keys away. It shows afterwards.
+        public void KeepQuiet(bool quiet)
+        {
+            _quiet = quiet;
+            if (quiet || !_waiting) return;
+            _waiting = false;
+            if (_available != null) ShowForm(false);
         }
 
         // Menu button: open the known update, otherwise look for one now.
@@ -570,7 +579,9 @@ namespace DesktopDragon3D
                 return;
             }
             SetStatus("★ Đã có bản " + found.Version + " • Bấm để cập nhật");
-            if (byUser || !IsSnoozed(found.Version)) ShowForm(byUser);
+            if (!byUser && IsSnoozed(found.Version)) return;
+            if (_quiet) _waiting = true;
+            else ShowForm(byUser);
         }
 
         private void ShowForm(bool activate)
@@ -625,6 +636,7 @@ namespace DesktopDragon3D
 
         public void Dispose()
         {
+            _waiting = false;
             _timer.Dispose();
             if (_form != null && !_form.IsDisposed) _form.Close();
         }

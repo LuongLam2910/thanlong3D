@@ -1,0 +1,1121 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+
+namespace DesktopDragon3D
+{
+    // =========================================================================
+    // ONE MASCOT IN THE PK ARENA: the player's own, the training partner or a friend's
+    // =========================================================================
+    internal sealed class PkFighter
+    {
+        public string Uid = "", Name = "";
+        public bool IsMe, IsBot;
+        public MascotKind Kind;
+        public int Form = 1, Star = 1, Level = 1;   // Form: the star it shows itself in; Star: the one it has reached, opens the skills
+        public DragonCombatStats Stats;
+        public DragonVisualLoadout Gear;
+        public RealmInfo Look;
+
+        public float X, Y, VX, VY;              // middle of the body, in arena units
+        public float GoalX, GoalY;              // where it is heading; for a friend: where it was last reported
+        public float NestX, NestY;
+        public float HomeX = float.NaN, HomeY;  // where its nest stands on its own computer's desktop, if it can be seen there
+        public float MouthX = float.NaN, MouthY;    // where fire leaves it; kept up to date by the pictures
+        public float Facing = 1f;
+        public float AimX, AimY;                // where it is looking for trouble
+        public float CastLeft;                  // looks there for a moment after throwing something
+        public float DashLeft, DashVX, DashVY;
+
+        public int Hp = 1, MaxHp = 1;
+        public float Mana, MaxMana = 1f;
+        public float Owed;                      // the fraction of a point of damage left over from the last hits
+        public float Shield, ShieldMax, ShieldLeft;
+        public float StunLeft, SlowLeft, SlowBy, HasteLeft, HasteBy;
+        public float RootLeft, RootSafe;        // tied to the spot; RootSafe: cannot be tied again so soon
+        public float BurnLeft, BurnIn, BurnTick;    // BurnTick: share of health one lick of the flames takes
+        public PkFighter BurnBy;
+        public float SafeLeft, RespawnLeft, FlashLeft, NirvanaLeft;
+
+        public bool Firing;                     // breathes ordinary fire
+        public float FireIn;
+        public PkShot Beam;                     // the torrent it is pouring out just now
+        public int VolleysLeft, VolleySlot;
+        public float VolleyIn;
+
+        public bool GoingHome;                  // on the way to its nest
+        public float RestLeft, NestWait;        // resting there; how long until it may go again
+
+        public readonly float[] Cooldown = new float[SkillBook.Slots];
+        public int Kills, Deaths;
+
+        // Only its own computer decides what happens to a friend's mascot; here it is just shown.
+        public bool IsRemote { get { return !IsMe && !IsBot; } }
+        public bool AtHome { get { return Math.Abs(NestX - HomeX) < 1f && Math.Abs(NestY - HomeY) < 1f; } }   // the nest from the desktop
+        public bool Alive { get { return RespawnLeft <= 0f && Hp > 0; } }
+        public bool Resting { get { return RestLeft > 0f; } }
+        public MascotSkill Skill(int slot) { return SkillBook.Get(Kind, slot, Star); }
+        public int Cost(int slot) { return Skill(slot).CostAt(Star); }
+        public bool Unlocked(int slot) { return Star >= SkillBook.UnlockStar(slot); }
+
+        public PointF Mouth
+        {
+            get
+            {
+                // Without a picture, or with one that is still catching up, the fire starts in front of the body.
+                if (float.IsNaN(MouthX) || Math.Abs(MouthX - X) > 260f || Math.Abs(MouthY - Y) > 260f) return new PointF(X + Facing * 50f, Y - 20f);
+                return new PointF(MouthX, MouthY);
+            }
+        }
+    }
+
+    // A skill on its way: a bolt in flight, a net, a blast about to land, a charging mascot or a torrent of fire.
+    internal sealed class PkShot
+    {
+        public PkFighter Owner;
+        public MascotSkill Skill;
+        public float X, Y, VX, VY;
+        public float Age, Life;
+        public float Angle;                     // of a torrent, radians
+        public float TickIn;
+        public int Seed;
+        public bool Done;
+        public readonly List<PkFighter> Struck = new List<PkFighter>();     // nobody is hit twice by the same shot
+
+        public bool Pouring { get { return Skill.Shape == SkillShape.Beam && Age >= Skill.Delay; } }
+    }
+
+    internal enum CastResult { Done, Dead, Busy, Locked, Cooling, NoMana }
+
+    // =========================================================================
+    // PK ARENA RULES: moving, casting, hitting, falling and telling friends about it.
+    // Every player's computer works out the damage to its own mascot from the attacker's known strength,
+    // so nobody has to believe a number sent by somebody else.
+    // =========================================================================
+    internal sealed class PkArena
+    {
+        public const float ViewWidth = 1600f, ViewHeight = 900f, BodyRadius = 52f;      // the view: what one screen shows
+        public const float RestSeconds = 5f, NestCooldown = 15f, BreathReach = 280f;
+        private const float Margin = 60f, WalkSpeed = 430f, RespawnSeconds = 4f, SafeSeconds = 2f;
+        private const float HaltNear = 115f, HaltFoe = 300f;    // how far from the cursor the mascot stops
+        private const float RootBreak = 3f, Tick = SkillBook.FireTick;
+
+        private readonly DragonStateData _state;
+        private readonly DragonRoomManager _room;
+        private readonly Random _rng = new Random();
+        private float _tellAccum, _regenAccum, _botMoveIn, _botCastIn, _botFireFor;
+        private MascotKind _botKind;
+        private float _lookX = 1f, _lookY;      // from the player's mascot to the cursor
+
+        public readonly PkPlace Place;
+        public readonly float Width, Height;
+        public readonly PkFighter Me = new PkFighter();
+        public readonly PkFighter Bot = new PkFighter();
+        public readonly List<PkFighter> Fighters = new List<PkFighter>();
+        public readonly List<PkShot> Shots = new List<PkShot>();
+        public bool BotFights = true, BotOn = true;
+        public bool IsOpen { get; private set; }
+
+        // For the pictures: a skill was thrown, went off somewhere, or something is worth telling above a mascot.
+        public event Action<PkFighter, MascotSkill> SkillCast;
+        public event Action<PkFighter, MascotSkill, float, float> SkillLanded;
+        public event Action<PkFighter, string, Color, bool> Said;
+        public event Action<PkFighter, int, bool, bool> Wounded;        // how much, a critical hit, caught by the shield
+
+        public PkArena(DragonStateData state, DragonRoomManager room, PkPlace place = PkPlace.Desktop)
+        {
+            Place = place;
+            Width = place == PkPlace.Stage ? PkStage.Width : ViewWidth;
+            Height = place == PkPlace.Stage ? PkStage.Height : ViewHeight;
+            _state = state;
+            _room = room;
+            _room.ArenaPacketReceived += OnPacket;
+            Me.IsMe = true;
+            Me.Uid = state.PlayerUid;
+            Bot.IsBot = true;
+            Bot.Name = "Máy Tập Luyện";
+            _botKind = state.ActiveMascot == MascotKind.Dragon ? MascotKind.Phoenix : MascotKind.Dragon;
+        }
+
+        public MascotKind BotKind
+        {
+            get { return _botKind; }
+            set
+            {
+                _botKind = value;
+                BotOn = true;
+                if (!IsOpen) return;
+                FollowBot();
+                if (Fighters.Contains(Bot)) Revive(Bot);
+            }
+        }
+
+        public int FriendCount { get { return Fighters.Count - (Fighters.Contains(Bot) ? 2 : 1); } }
+
+        // A friend who has PK on as well, but fights at the other place.
+        public RemoteDragonPeer Elsewhere
+        {
+            get
+            {
+                foreach (RemoteDragonPeer p in _room.Peers.Values)
+                    if (p.InArena && !Fighters.Exists(delegate(PkFighter f) { return f.Uid == p.Uid; })) return p;
+                return null;
+            }
+        }
+
+        // start: where the mascot is flying just now. home: where its nest stands, if that can be seen.
+        public void Open(PointF? start = null, PointF? home = null)
+        {
+            if (IsOpen) return;
+            IsOpen = true;
+            _room.InArena = true;
+            Fighters.Clear();
+            Shots.Clear();
+            Fighters.Add(Me);
+            foreach (PkFighter f in new PkFighter[] { Me, Bot })
+            {
+                f.Kills = f.Deaths = 0;
+                f.NirvanaLeft = f.NestWait = 0f;
+                Array.Clear(f.Cooldown, 0, f.Cooldown.Length);
+            }
+            Me.HomeX = home.HasValue ? (float)Math.Round(home.Value.X) : float.NaN;
+            Me.HomeY = home.HasValue ? (float)Math.Round(home.Value.Y) : 0f;
+            LookAtMe();
+            GiveNests();
+            Me.Facing = 1f;
+            Revive(Me);
+            if (start.HasValue)
+            {
+                PointF at = Keep(start.Value.X, start.Value.Y);
+                Me.X = Me.GoalX = at.X;
+                Me.Y = Me.GoalY = at.Y;
+            }
+            FollowBot();
+        }
+
+        public void Close()
+        {
+            if (!IsOpen) return;
+            IsOpen = false;
+            _room.InArena = false;
+            _room.SendArenaPacket("PKB|" + _state.PlayerUid);
+        }
+
+        public void Forget() { _room.ArenaPacketReceived -= OnPacket; }
+
+        // For whoever has no nest on the desktop, or one where somebody else's already is.
+        private static readonly PointF[] Nests = new PointF[]
+        {
+            new PointF(190f, 470f), new PointF(1410f, 470f), new PointF(190f, 180f), new PointF(1410f, 180f), new PointF(190f, 740f),
+            new PointF(1410f, 740f), new PointF(620f, 160f), new PointF(980f, 160f), new PointF(800f, 700f), new PointF(500f, 700f)
+        };
+
+        // Everybody keeps the nest from their desktop as long as it is not in the way of another one.
+        // Going by the order of the ids gives the same places on all computers.
+        private void GiveNests()
+        {
+            List<PkFighter> order = new List<PkFighter>(Fighters);
+            order.Sort(delegate(PkFighter a, PkFighter b)
+            {
+                if (a.IsBot != b.IsBot) return a.IsBot ? 1 : -1;
+                return string.CompareOrdinal(a.Uid, b.Uid);
+            });
+            List<PointF> taken = new List<PointF>();
+            PointF[] nests = Place == PkPlace.Stage ? PkStage.Nests : Nests;
+            foreach (PkFighter f in order)
+            {
+                PointF at = new PointF(f.HomeX, f.HomeY);
+                if (Room(at, taken) < 300f) at.X = Width - at.X;
+                if (Room(at, taken) < 300f)
+                {
+                    at = nests[0];
+                    foreach (PointF n in nests) if (Room(n, taken) > Room(at, taken)) at = n;
+                }
+                f.NestX = at.X;
+                f.NestY = at.Y;
+                taken.Add(at);
+            }
+        }
+
+        // How far it is from there to the nearest nest; nothing for a place that is not known.
+        private static float Room(PointF at, List<PointF> taken)
+        {
+            if (float.IsNaN(at.X)) return 0f;
+            float least = 5000f;
+            foreach (PointF t in taken) least = Math.Min(least, (float)Math.Sqrt((t.X - at.X) * (t.X - at.X) + (t.Y - at.Y) * (t.Y - at.Y)));
+            return least;
+        }
+
+        // ------------------------------------------------------------ orders
+
+        // The player's mascot flies after the cursor and looks at it. It stops a little way off, and further away when an
+        // opponent is there, so that aiming at somebody does not mean flying into them.
+        public void Follow(float x, float y)
+        {
+            float dx = x - Me.X, dy = y - Me.Y, far = (float)Math.Sqrt(dx * dx + dy * dy);
+            if (far > 45f) { _lookX = dx / far; _lookY = dy / far; }
+            // With the cursor close by, the mouth may already be past it: then only the direction counts.
+            Me.AimX = far > 300f ? x : Me.X + _lookX * 300f;
+            Me.AimY = far > 300f ? y : Me.Y + _lookY * 300f;
+            if (Me.GoingHome || Me.Resting || !Me.Alive) return;
+
+            float halt = HaltNear;
+            foreach (PkFighter o in Fighters)
+                if (o != Me && o.Alive && (o.X - x) * (o.X - x) + (o.Y - y) * (o.Y - y) < 170f * 170f) halt = HaltFoe;
+            PointF goal = far <= halt ? new PointF(Me.X, Me.Y) : Keep(x - dx / far * halt, y - dy / far * halt);
+            Me.GoalX = goal.X;
+            Me.GoalY = goal.Y;
+        }
+
+        // Where a skill of the player goes when the cursor is there: some land on the spot, for others only the direction counts.
+        public PointF AimOf(int slot, float x, float y)
+        {
+            SkillShape shape = Me.Skill(slot).Shape;
+            return shape == SkillShape.Net || shape == SkillShape.Blast || shape == SkillShape.Dash ? new PointF(x, y) : new PointF(Me.AimX, Me.AimY);
+        }
+
+        // Flies to its nest and rests there to win back mana. False when it has only just been there.
+        public bool GoHome(PkFighter f)
+        {
+            if (!f.Alive || f.NestWait > 0f || f.Resting || f.Beam != null) return false;
+            f.GoingHome = true;
+            return true;
+        }
+
+        public void LeaveHome()
+        {
+            Me.GoingHome = false;
+            if (!Me.Resting) return;
+            Me.RestLeft = 0f;
+            Me.NestWait = NestCooldown;
+        }
+
+        public CastResult CanCast(PkFighter f, int slot)
+        {
+            if (!f.Alive) return CastResult.Dead;
+            if (!f.Unlocked(slot)) return CastResult.Locked;
+            if (f.Cooldown[slot] > 0f) return CastResult.Cooling;
+            if (f.Mana < f.Cost(slot)) return CastResult.NoMana;
+            if (f.StunLeft > 0f || f.DashLeft > 0f || f.Beam != null || f.VolleysLeft > 0) return CastResult.Busy;
+            if (f.RootLeft > 0f && f.Skill(slot).Shape == SkillShape.Dash) return CastResult.Busy;
+            return CastResult.Done;
+        }
+
+        // aim: the spot under the cursor.
+        public CastResult Cast(PkFighter f, int slot, PointF aim)
+        {
+            CastResult may = CanCast(f, slot);
+            if (may != CastResult.Done) return may;
+            f.Mana -= f.Cost(slot);
+            PointF from = f.Mouth;
+            Launch(f, slot, from, aim, true);
+            if (f.IsMe) TellSkill("PKC", slot, from, aim);
+            return CastResult.Done;
+        }
+
+        private void TellSkill(string what, int slot, PointF from, PointF aim)
+        {
+            _room.SendArenaPacket(string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4:F0}|{5:F0}|{6:F0}|{7:F0}",
+                what, _state.PlayerUid, Guid.NewGuid().ToString("N").Substring(0, 8), slot, from.X, from.Y, aim.X, aim.Y));
+        }
+
+        private void Launch(PkFighter f, int slot, PointF from, PointF aim, bool first)
+        {
+            MascotSkill skill = f.Skill(slot);
+            if (first)
+            {
+                f.Cooldown[slot] = skill.Cooldown;
+                if (skill.Volleys > 1) { f.VolleysLeft = skill.Volleys - 1; f.VolleyIn = skill.VolleyGap; f.VolleySlot = slot; }
+            }
+            f.CastLeft = 0.35f;
+            f.AimX = aim.X;
+            f.AimY = aim.Y;
+            if (skill.Shape != SkillShape.Aura) f.Facing = aim.X > f.X ? 1f : -1f;
+
+            if (!f.IsRemote)
+            {
+                if (skill.Shape != SkillShape.Aura) BreakRest(f);
+                if (skill.Heal > 0f) Heal(f, (int)Math.Round(f.MaxHp * skill.Heal), true);
+                if (skill.Shield > 0f) { f.Shield = f.ShieldMax = f.MaxHp * skill.Shield; f.ShieldLeft = skill.ShieldFor; }
+                if (skill.Haste > 0f) { f.HasteBy = skill.Haste; f.HasteLeft = skill.HasteFor; }
+            }
+
+            bool aroundSelf = skill.Shape == SkillShape.Dash || (skill.Shape == SkillShape.Blast && skill.Range <= 0f);
+            if (aroundSelf) from = new PointF(f.X, f.Y);
+            float dx = aim.X - from.X, dy = aim.Y - from.Y, far = (float)Math.Sqrt(dx * dx + dy * dy);
+            if (far < 1f) { dx = f.Facing; dy = 0f; far = 1f; }
+            dx /= far;
+            dy /= far;
+
+            if (skill.Shape == SkillShape.Bolt)
+            {
+                double middle = Math.Atan2(dy, dx);
+                for (int i = 0; i < Math.Max(1, skill.Count); i++)
+                {
+                    double a = middle + (i - (skill.Count - 1) * 0.5) * skill.Spread * Math.PI / 180.0;
+                    PkShot s = AddShot(f, skill, from.X, from.Y, skill.Range / skill.Speed);
+                    s.VX = (float)Math.Cos(a) * skill.Speed;
+                    s.VY = (float)Math.Sin(a) * skill.Speed;
+                }
+            }
+            else if (skill.Shape == SkillShape.Net)
+            {
+                PkShot s = AddShot(f, skill, from.X, from.Y, Math.Max(90f, Math.Min(skill.Range, far)) / skill.Speed);
+                s.VX = dx * skill.Speed;
+                s.VY = dy * skill.Speed;
+            }
+            else if (skill.Shape == SkillShape.Blast)
+            {
+                float reach = aroundSelf ? 0f : Math.Min(skill.Range, far);
+                AddShot(f, skill, from.X + dx * reach, from.Y + dy * reach, skill.Delay);
+            }
+            else if (skill.Shape == SkillShape.Beam)
+            {
+                f.Beam = AddShot(f, skill, from.X, from.Y, skill.Delay + skill.Hold);
+                f.Beam.TickIn = Tick * 0.5f;      // half a beat in, so that every torrent has the same number of beats
+                f.Beam.Angle = (float)Math.Atan2(dy, dx);
+                f.GoingHome = false;
+                if (!f.IsRemote) { f.GoalX = f.X; f.GoalY = f.Y; }
+            }
+            else if (skill.Shape == SkillShape.Dash)
+            {
+                float time = Math.Max(120f, Math.Min(skill.Range, far)) / skill.Speed;
+                AddShot(f, skill, f.X, f.Y, time);
+                if (!f.IsRemote)
+                {
+                    f.GoingHome = false;
+                    f.DashLeft = time;
+                    f.DashVX = dx * skill.Speed;
+                    f.DashVY = dy * skill.Speed;
+                }
+            }
+            if (SkillCast != null) SkillCast(f, skill);
+        }
+
+        private PkShot AddShot(PkFighter owner, MascotSkill skill, float x, float y, float life)
+        {
+            PkShot s = new PkShot { Owner = owner, Skill = skill, X = x, Y = y, Life = life, Seed = _rng.Next(1000) };
+            Shots.Add(s);
+            return s;
+        }
+
+        // ------------------------------------------------------------ one frame
+
+        public void Step(float dt)
+        {
+            if (!IsOpen) return;
+            LookAtMe();
+            FollowFriends();
+            FollowBot();
+
+            _regenAccum += dt;
+            bool regen = _regenAccum >= 1f;
+            if (regen) _regenAccum -= 1f;
+            for (int i = 0; i < Fighters.Count; i++)
+            {
+                PkFighter f = Fighters[i];
+                RunTimers(f, dt);
+                if (f.IsRemote) { Glide(f, dt); continue; }
+                if (regen && f.Alive) Heal(f, (int)Math.Round(f.MaxHp * SkillBook.Regen), false);
+                if (f.IsBot) Think(dt);
+                RunVolleys(f, dt);
+                Move(f, dt);
+                RunNest(f, dt);
+                RunBurn(f, dt);
+            }
+            for (int i = 0; i < Fighters.Count; i++) Breathe(Fighters[i], dt);
+
+            for (int i = 0; i < Shots.Count; i++) StepShot(Shots[i], dt);
+            Shots.RemoveAll(delegate(PkShot s) { return s.Done; });
+
+            _tellAccum += dt;
+            if (_tellAccum >= 0.055f)
+            {
+                _tellAccum = 0f;
+                TellFriends();
+            }
+        }
+
+        private void LookAtMe()
+        {
+            MascotKind kind = _state.ActiveMascot;
+            Refresh(Me, _state.PlayerNickname, kind, _state.GetFormStar(kind), _state.GetMascotStar(kind), _state.GetCurrentLevel(),
+                _room.LocalStats, _state.GetActiveLoadout(), _state.GetActiveLook());
+        }
+
+        private static void Refresh(PkFighter f, string name, MascotKind kind, int form, int star, int level, DragonCombatStats stats, DragonVisualLoadout gear, RealmInfo look)
+        {
+            f.Name = name;
+            f.Kind = kind;
+            f.Form = form;
+            f.Star = star;
+            f.Level = level;
+            f.Stats = stats;
+            f.Gear = gear;
+            f.Look = look;
+            int maxHp = SkillBook.HpOf(star), maxMana = SkillBook.ManaOf(star);
+            if (f.MaxHp == maxHp) { f.MaxMana = maxMana; return; }
+            // Another star: as wounded and as tired as before, not healed.
+            if (!f.IsRemote && f.Hp > 0) f.Hp = Math.Max(1, (int)Math.Round((double)f.Hp * maxHp / f.MaxHp));
+            f.Mana *= maxMana / f.MaxMana;
+            f.MaxHp = maxHp;
+            f.MaxMana = maxMana;
+        }
+
+        private static void Refresh(PkFighter f, RemoteDragonPeer peer)
+        {
+            Refresh(f, peer.Nickname, peer.Kind, peer.FormStar, peer.BattleStar, peer.Level, peer.Stats, peer.VisualLoadout, peer.Look);
+        }
+
+        private void FollowFriends()
+        {
+            for (int i = Fighters.Count - 1; i >= 0; i--)
+            {
+                PkFighter f = Fighters[i];
+                if (!f.IsRemote) continue;
+                RemoteDragonPeer peer;
+                if (_room.Peers.TryGetValue(f.Uid, out peer) && peer.InArena) { Refresh(f, peer); continue; }
+                Fighters.RemoveAt(i);
+                Shots.RemoveAll(delegate(PkShot s) { return s.Owner == f; });
+                GiveNests();
+            }
+        }
+
+        // The training partner steps in when no friend is there.
+        private void FollowBot()
+        {
+            bool wanted = BotOn;
+            for (int i = 0; i < Fighters.Count; i++) if (Fighters[i].IsRemote) wanted = false;
+            if (!wanted)
+            {
+                if (Fighters.Remove(Bot)) Shots.RemoveAll(delegate(PkShot s) { return s.Owner == Bot; });
+                return;
+            }
+
+            // As strong as the player's own mascot, so that training is a fair fight.
+            int star = _state.GetMascotStar(_state.ActiveMascot);
+            RealmInfo look = MascotCatalog.GetLook(_botKind, star);
+            DragonCombatStats stats = _botKind == MascotKind.Phoenix
+                ? CombatStatsCalculator.Compute(Me.Level, _state.Equipped, star, _state.GetBattleDragonStar())
+                : CombatStatsCalculator.Compute(Me.Level, _state.Equipped, 0, star);
+            Refresh(Bot, Bot.Name, _botKind, star, star, Me.Level, stats, DragonVisualLoadout.FromDictionary(null, look, _botKind), look);
+            if (Fighters.Contains(Bot)) return;
+            Fighters.Add(Bot);
+            GiveNests();
+            Bot.Facing = -1f;
+            Revive(Bot);
+        }
+
+        private static float Less(float v, float dt) { return Math.Max(0f, v - dt); }
+
+        private void RunTimers(PkFighter f, float dt)
+        {
+            for (int i = 0; i < f.Cooldown.Length; i++) f.Cooldown[i] = Less(f.Cooldown[i], dt);
+            f.CastLeft = Less(f.CastLeft, dt);
+            f.FlashLeft = Less(f.FlashLeft, dt);
+            f.NirvanaLeft = Less(f.NirvanaLeft, dt);
+            f.StunLeft = Less(f.StunLeft, dt);
+            f.SlowLeft = Less(f.SlowLeft, dt);
+            f.HasteLeft = Less(f.HasteLeft, dt);
+            f.RootLeft = Less(f.RootLeft, dt);
+            f.RootSafe = Less(f.RootSafe, dt);
+            f.BurnLeft = Less(f.BurnLeft, dt);
+            f.SafeLeft = Less(f.SafeLeft, dt);
+            f.NestWait = Less(f.NestWait, dt);
+            f.ShieldLeft = Less(f.ShieldLeft, dt);
+            if (f.ShieldLeft <= 0f && !f.IsRemote) f.Shield = 0f;
+            if (f.IsRemote && f.VolleysLeft > 0)
+            {
+                f.VolleyIn -= dt;
+                if (f.VolleyIn < -1.5f) f.VolleysLeft = 0;      // the message about the next one got lost
+            }
+            if (!f.IsRemote && f.Alive) f.Mana = Math.Min(f.MaxMana, f.Mana + f.MaxMana * SkillBook.ManaRegen * dt);
+            if (f.RespawnLeft <= 0f) return;
+            f.RespawnLeft = Less(f.RespawnLeft, dt);
+            if (f.RespawnLeft > 0f || f.IsRemote) return;
+            Revive(f);
+            Say(f, "★ HỒI SINH!", Color.FromArgb(110, 255, 185), true);
+        }
+
+        // Fit again, at its own nest.
+        private void Revive(PkFighter f)
+        {
+            f.MaxHp = SkillBook.HpOf(f.Star);
+            f.MaxMana = SkillBook.ManaOf(f.Star);
+            f.Hp = f.MaxHp;
+            f.Mana = f.MaxMana;
+            f.Owed = 0f;
+            f.RespawnLeft = f.StunLeft = f.SlowLeft = f.HasteLeft = f.DashLeft = f.Shield = f.ShieldLeft = f.VX = f.VY = 0f;
+            f.RootLeft = f.RootSafe = f.BurnLeft = f.RestLeft = 0f;
+            f.VolleysLeft = 0;
+            f.GoingHome = false;
+            EndBeam(f);
+            f.SafeLeft = SafeSeconds;
+            PointF at = Keep(f.NestX, f.NestY);
+            f.X = f.GoalX = at.X;
+            f.Y = f.GoalY = at.Y;
+            f.AimX = Width * 0.5f;
+            f.AimY = f.Y;
+            f.MouthX = float.NaN;
+        }
+
+        private static void EndBeam(PkFighter f)
+        {
+            if (f.Beam == null) return;
+            f.Beam.Done = true;
+            f.Beam = null;
+        }
+
+        private void RunVolleys(PkFighter f, float dt)
+        {
+            if (f.VolleysLeft <= 0) return;
+            if (!f.Alive || f.StunLeft > 0f) { f.VolleysLeft = 0; return; }
+            f.VolleyIn -= dt;
+            if (f.VolleyIn > 0f) return;
+            f.VolleysLeft--;
+            f.VolleyIn += f.Skill(f.VolleySlot).VolleyGap;
+            PointF from = f.Mouth, aim = new PointF(f.AimX, f.AimY);
+            Launch(f, f.VolleySlot, from, aim, false);
+            if (f.IsMe) TellSkill("PKV", f.VolleySlot, from, aim);
+        }
+
+        private void Move(PkFighter f, float dt)
+        {
+            if (f.DashLeft > 0f && f.Alive)
+            {
+                float t = Math.Min(dt, f.DashLeft);
+                f.X += f.DashVX * t;
+                f.Y += f.DashVY * t;
+                f.DashLeft -= t;
+                f.VX = f.DashVX * 0.25f;
+                f.VY = f.DashVY * 0.25f;
+                if (f.DashLeft <= 0f) { f.GoalX = f.X; f.GoalY = f.Y; }
+            }
+            else
+            {
+                float wantX = 0f, wantY = 0f;
+                if (f.Alive && f.StunLeft <= 0f && f.RootLeft <= 0f && f.Beam == null)
+                {
+                    float dx = f.GoalX - f.X, dy = f.GoalY - f.Y, far = (float)Math.Sqrt(dx * dx + dy * dy);
+                    if (far > 4f)
+                    {
+                        float speed = WalkSpeed * (f.SlowLeft > 0f ? 1f - f.SlowBy : 1f) * (f.HasteLeft > 0f ? 1f + f.HasteBy : 1f);
+                        speed = Math.Min(speed, far * 6f);
+                        wantX = dx / far * speed;
+                        wantY = dy / far * speed;
+                    }
+                }
+                float ease = 1f - (float)Math.Exp((f.RootLeft > 0f ? -18f : -10f) * dt);
+                f.VX += (wantX - f.VX) * ease;
+                f.VY += (wantY - f.VY) * ease;
+                f.X += f.VX * dt;
+                f.Y += f.VY * dt;
+                if (f.Alive && f.Beam != null) f.Facing = Math.Cos(f.Beam.Angle) >= 0.0 ? 1f : -1f;
+                else if (f.Alive && (f.Firing || f.IsMe && !f.GoingHome && !f.Resting))
+                {
+                    if (Math.Abs(f.AimX - f.X) > (f.Firing ? 12f : 60f)) f.Facing = f.AimX > f.X ? 1f : -1f;
+                }
+                else if (f.CastLeft <= 0f && Math.Abs(f.VX) > 40f) f.Facing = f.VX > 0f ? 1f : -1f;
+            }
+            PointF at = Keep(f.X, f.Y);
+            f.X = at.X;
+            f.Y = at.Y;
+        }
+
+        // A friend's mascot between two reports.
+        private void Glide(PkFighter f, float dt)
+        {
+            PointF at = Keep(f.GoalX + f.VX * dt * 0.6f, f.GoalY + f.VY * dt * 0.6f);
+            f.GoalX = at.X;
+            f.GoalY = at.Y;
+            float ease = 1f - (float)Math.Exp(-15f * dt);
+            f.X += (f.GoalX - f.X) * ease;
+            f.Y += (f.GoalY - f.Y) * ease;
+        }
+
+        // ------------------------------------------------------------ nest
+
+        private void RunNest(PkFighter f, float dt)
+        {
+            if (f.GoingHome && f.Alive)
+            {
+                PointF at = Keep(f.NestX, f.NestY);     // it may stand in the very corner of the screen
+                f.GoalX = at.X;
+                f.GoalY = at.Y;
+                float dx = f.X - f.GoalX, dy = f.Y - f.GoalY;
+                if (dx * dx + dy * dy < 30f * 30f)
+                {
+                    f.GoingHome = false;
+                    f.RestLeft = RestSeconds;
+                    f.NestWait = RestSeconds + NestCooldown;
+                }
+            }
+            if (!f.Resting) return;
+            f.RestLeft = Less(f.RestLeft, dt);
+            f.SafeLeft = Math.Max(f.SafeLeft, 0.1f);
+            f.BurnLeft = 0f;
+            f.Mana = Math.Min(f.MaxMana, f.Mana + f.MaxMana * SkillBook.NestMana * dt);
+            if (f.Mana >= f.MaxMana || !f.Alive) f.RestLeft = 0f;
+            if (!f.Resting) f.NestWait = NestCooldown;
+        }
+
+        // Whoever attacks is no longer protected, neither by the nest nor by having just come back.
+        private static void BreakRest(PkFighter f)
+        {
+            if (f.Resting) { f.RestLeft = 0f; f.NestWait = NestCooldown; }
+            f.SafeLeft = Math.Min(f.SafeLeft, 0f);
+        }
+
+        // ------------------------------------------------------------ training partner
+
+        private void Think(float dt)
+        {
+            Bot.Firing = false;
+            if (!BotFights)
+            {
+                // In the big arena its nest would be out of sight.
+                Bot.GoalX = Place == PkPlace.Stage ? Width * 0.5f : Bot.NestX;
+                Bot.GoalY = Bot.NestY;
+                Bot.AimX = Me.X;
+                Bot.AimY = Me.Y;
+                return;
+            }
+            if (!Bot.Alive) return;
+
+            // Its aim lags behind, so that dodging pays.
+            float ease = 1f - (float)Math.Exp(-4f * dt);
+            Bot.AimX += (Me.X - Bot.AimX) * ease;
+            Bot.AimY += (Me.Y - Bot.AimY) * ease;
+            if (Bot.Resting || Bot.GoingHome) return;
+            if (Bot.Mana < Bot.Cost(0) && Bot.NestWait <= 0f && GoHome(Bot)) return;
+
+            _botMoveIn -= dt;
+            if (_botMoveIn <= 0f)
+            {
+                _botMoveIn = 0.7f + (float)_rng.NextDouble() * 0.9f;
+                double a = _rng.NextDouble() * Math.PI * 2.0;
+                float far = 240f + (float)_rng.NextDouble() * 260f;
+                PointF goal = Keep(Me.X + (float)Math.Cos(a) * far, Me.Y + (float)Math.Sin(a) * far * 0.7f);
+                Bot.GoalX = goal.X;
+                Bot.GoalY = goal.Y;
+            }
+            if (!Me.Alive || Me.SafeLeft > 0f) return;
+
+            float dx = Me.X - Bot.X, dy = Me.Y - Bot.Y, gap = (float)Math.Sqrt(dx * dx + dy * dy);
+            _botFireFor -= dt;
+            if (_botFireFor < -1.2f && gap < BreathReach) _botFireFor = 0.8f + (float)_rng.NextDouble();
+            Bot.Firing = _botFireFor > 0f && gap < BreathReach * 1.3f;
+
+            _botCastIn -= dt;
+            if (_botCastIn > 0f) return;
+            _botCastIn = 0.8f + (float)_rng.NextDouble() * 1.1f;
+            int slot = _rng.Next(SkillBook.Slots);
+            MascotSkill skill = Bot.Skill(slot);
+            if (skill.Shape == SkillShape.Aura ? Bot.Hp > Bot.MaxHp * 0.85f : gap > Math.Max(skill.Range, skill.Radius) + 60f) return;
+            Cast(Bot, slot, new PointF(Bot.AimX + Me.VX * 0.2f + _rng.Next(-45, 46), Bot.AimY + Me.VY * 0.2f + _rng.Next(-45, 46)));
+        }
+
+        // ------------------------------------------------------------ hits
+
+        // The ordinary fire: costs nothing, reaches a short way, as in the battles on the desktop.
+        private void Breathe(PkFighter f, float dt)
+        {
+            if (!f.Firing || !f.Alive || f.StunLeft > 0f || f.Beam != null || f.VolleysLeft > 0 || f.Resting) { f.FireIn = 0f; return; }
+            if (!f.IsRemote) BreakRest(f);
+            f.FireIn += dt;
+            if (f.FireIn < Tick) return;
+            f.FireIn = Math.Min(f.FireIn - Tick, Tick);
+            PointF m = f.Mouth;
+            float dx = f.AimX - m.X, dy = f.AimY - m.Y, far = (float)Math.Sqrt(dx * dx + dy * dy), reach = BreathReach * f.Stats.BreathReachBonus;
+            if (far < 1f) { dx = f.Facing; dy = 0f; far = 1f; }
+            dx /= far;
+            dy /= far;
+            PkFighter nearest = null;
+            float best = float.MaxValue;
+            for (int i = 0; i < Fighters.Count; i++)
+            {
+                PkFighter o = Fighters[i];
+                if (o == f || !o.Alive) continue;
+                float ox = o.X - m.X, oy = o.Y - m.Y, along = ox * dx + oy * dy;
+                if (along < -20f || along > reach + BodyRadius || Math.Abs(oy * dx - ox * dy) > 20f + Math.Max(0f, along) * 0.24f + BodyRadius) continue;
+                if (f.Stats.HasSplash) Hurt(f, o, SkillBook.FirePower, 1f);
+                else if (along < best) { best = along; nearest = o; }
+                if (!o.IsRemote && o.SafeLeft <= 0f && f.Stats.SlowOnHit > 0.01f && o.SlowLeft < 1f) { o.SlowBy = 0.28f; o.SlowLeft = 1.4f; }
+            }
+            if (nearest != null) Hurt(f, nearest, SkillBook.FirePower, 1f);
+        }
+
+        private void StepShot(PkShot s, float dt)
+        {
+            float x0 = s.X, y0 = s.Y;
+            s.Age += dt;
+            SkillShape shape = s.Skill.Shape;
+            if (shape == SkillShape.Beam) { StepBeam(s, dt); return; }
+            if (shape == SkillShape.Blast)
+            {
+                if (s.Skill.Range <= 0f) { s.X = s.Owner.X; s.Y = s.Owner.Y; }
+                if (s.Age < s.Life) return;
+                s.Done = true;
+                if (SkillLanded != null) SkillLanded(s.Owner, s.Skill, s.X, s.Y);
+                Sweep(s, s.X, s.Y, s.Skill.Radius);
+                return;
+            }
+            if (shape == SkillShape.Dash)
+            {
+                s.X = s.Owner.X;
+                s.Y = s.Owner.Y;
+                Sweep(s, x0, y0, s.Skill.Radius);
+                if (s.Age >= s.Life || !s.Owner.Alive) s.Done = true;
+                return;
+            }
+            s.X += s.VX * dt;
+            s.Y += s.VY * dt;
+            bool over = s.Age >= s.Life || s.X < -80f || s.Y < -80f || s.X > Width + 80f || s.Y > Height + 80f;
+            if (shape == SkillShape.Net)
+            {
+                // Opens where it was thrown to, or on the first one it touches.
+                if (!over && !Touches(s, x0, y0)) return;
+                s.Done = true;
+                if (SkillLanded != null) SkillLanded(s.Owner, s.Skill, s.X, s.Y);
+                Sweep(s, s.X, s.Y, s.Skill.Radius);
+                return;
+            }
+            Sweep(s, x0, y0, s.Skill.Radius);
+            if (over) s.Done = true;
+        }
+
+        private void StepBeam(PkShot s, float dt)
+        {
+            PkFighter f = s.Owner;
+            if (f.Beam != s) { s.Done = true; return; }
+            PointF m = f.Mouth;
+            s.X = m.X;
+            s.Y = m.Y;
+            if (s.Age >= s.Life || !f.Alive || f.StunLeft > 0f) { EndBeam(f); return; }
+
+            // While it gathers strength it follows the cursor well, once the fire pours out only slowly.
+            float want = (float)Math.Atan2(f.AimY - s.Y, f.AimX - s.X), turn = want - s.Angle;
+            while (turn > Math.PI) turn -= (float)(Math.PI * 2.0);
+            while (turn < -Math.PI) turn += (float)(Math.PI * 2.0);
+            float most = s.Skill.Turn * (s.Pouring && !f.IsRemote ? 1f : 6f) * (float)Math.PI / 180f * dt;
+            s.Angle += Math.Max(-most, Math.Min(most, turn));
+            if (!s.Pouring) return;
+
+            s.TickIn -= dt;
+            if (s.TickIn > 0f) return;
+            s.TickIn += Tick;
+            float dx = (float)Math.Cos(s.Angle), dy = (float)Math.Sin(s.Angle);
+            for (int i = 0; i < Fighters.Count; i++)
+            {
+                PkFighter o = Fighters[i];
+                if (o == f || !o.Alive) continue;
+                float ox = o.X - s.X, oy = o.Y - s.Y, along = ox * dx + oy * dy;
+                if (along < -20f || along > s.Skill.Range + BodyRadius * 0.5f || Math.Abs(oy * dx - ox * dy) > s.Skill.Radius + BodyRadius * 0.8f) continue;
+                Hurt(f, o, s.Skill.PowerPerHit, s.Skill.AgainstShield);
+                if (SkillLanded != null) SkillLanded(f, s.Skill, o.X, o.Y);
+            }
+        }
+
+        // How near the way of the shot from (x0, y0) to where it is now leads past a mascot.
+        private static bool Near(PkShot s, PkFighter f, float x0, float y0, float reach)
+        {
+            float ex = s.X - x0, ey = s.Y - y0, len = ex * ex + ey * ey;
+            float t = len < 0.01f ? 0f : Math.Max(0f, Math.Min(1f, ((f.X - x0) * ex + (f.Y - y0) * ey) / len));
+            float dx = f.X - (x0 + ex * t), dy = f.Y - (y0 + ey * t);
+            return dx * dx + dy * dy <= reach * reach;
+        }
+
+        private bool Touches(PkShot s, float x0, float y0)
+        {
+            foreach (PkFighter f in Fighters)
+                if (f != s.Owner && f.Alive && Near(s, f, x0, y0, BodyRadius)) return true;
+            return false;
+        }
+
+        // Everybody the shot touches between (x0, y0) and where it is now.
+        private void Sweep(PkShot s, float x0, float y0, float radius)
+        {
+            bool single = s.Skill.Shape == SkillShape.Bolt && !s.Skill.Pierce;
+            bool wide = s.Skill.Shape == SkillShape.Blast || s.Skill.Shape == SkillShape.Net;
+            for (int i = 0; i < Fighters.Count; i++)
+            {
+                PkFighter f = Fighters[i];
+                if (f == s.Owner || !f.Alive || s.Struck.Contains(f) || !Near(s, f, x0, y0, radius + BodyRadius)) continue;
+                s.Struck.Add(f);
+                Strike(s, f);
+                if (wide) continue;
+                if (SkillLanded != null) SkillLanded(s.Owner, s.Skill, f.X, f.Y);
+                if (single) { s.Done = true; return; }
+            }
+        }
+
+        private void Strike(PkShot s, PkFighter f)
+        {
+            PkFighter by = s.Owner;
+            MascotSkill skill = s.Skill;
+            bool guarded = f.Shield > 0f;
+            Hurt(by, f, skill.PowerPerHit, skill.AgainstShield);
+            if (f.IsRemote || f.SafeLeft > 0f || !f.Alive) return;
+
+            if (skill.Stun > 0f) { f.StunLeft = Math.Max(f.StunLeft, skill.Stun); f.DashLeft = 0f; }
+            if (skill.Root > 0f)
+            {
+                if (guarded) Say(f, "KHIÊN CHẶN TRÓI!", Color.FromArgb(150, 225, 255), false);
+                else if (f.RootSafe > 0f) Say(f, "MIỄN TRÓI", Color.FromArgb(200, 210, 230), false);
+                else
+                {
+                    f.RootLeft = skill.Root;
+                    f.RootSafe = skill.Root + RootBreak;
+                    f.DashLeft = 0f;
+                    Say(f, "TRÓI CHÂN!", Color.FromArgb(255, 170, 60), false);
+                }
+            }
+            if (skill.SlowFor > 0f) { f.SlowBy = skill.Slow; f.SlowLeft = skill.SlowFor; }
+            if (skill.Burn > 0f)
+            {
+                f.BurnLeft = skill.BurnFor;
+                f.BurnIn = 0.25f;
+                f.BurnTick = skill.Burn * 0.25f / Math.Max(0.25f, skill.BurnFor);
+                f.BurnBy = by;
+            }
+            if (skill.Push > 0f)
+            {
+                float dx = f.X - by.X, dy = f.Y - by.Y, far = Math.Max(1f, (float)Math.Sqrt(dx * dx + dy * dy));
+                f.VX += dx / far * skill.Push * 10f;
+                f.VY += dy / far * skill.Push * 10f;
+            }
+        }
+
+        private void RunBurn(PkFighter f, float dt)
+        {
+            if (f.BurnLeft <= 0f || !f.Alive || f.BurnBy == null) return;
+            f.BurnIn -= dt;
+            if (f.BurnIn > 0f) return;
+            f.BurnIn += 0.25f;
+            Hurt(f.BurnBy, f, f.BurnTick, 1f);
+        }
+
+        // share: of the health a mascot of the attacker's star has. Gear and armour do not change it, so a skill
+        // always takes what its description says.
+        private void Hurt(PkFighter by, PkFighter f, float share, float againstShield)
+        {
+            if (f.SafeLeft > 0f || !f.Alive || share <= 0f) return;
+            f.Owed += SkillBook.HpOf(by.Star) * share;
+            int damage = (int)(f.Owed + 0.01f);
+            f.Owed -= damage;
+            if (!by.IsRemote && by.Alive && by.Stats.LifeSteal > 0.01f) Heal(by, (int)Math.Round(damage * by.Stats.LifeSteal), false);
+            if (f.IsRemote) return;     // its own computer does the rest and reports the health that is left
+
+            f.FlashLeft = 0.18f;
+            if (f.Shield > 0f)
+            {
+                float onShield = damage * againstShield;
+                if (onShield < f.Shield) { f.Shield -= onShield; Wound(f, (int)onShield, false, true); return; }
+                Wound(f, (int)f.Shield, false, true);
+                damage = (int)((onShield - f.Shield) / againstShield);
+                f.Shield = 0f;
+                f.ShieldLeft = 0f;
+                Say(f, "VỠ KHIÊN!", Color.FromArgb(150, 225, 255), true);
+                if (damage <= 0) return;
+            }
+            Wound(f, damage, false, false);
+            f.Hp = Math.Max(0, f.Hp - damage);
+            if (f.Hp == 0) Fall(f, by);
+        }
+
+        private void Heal(PkFighter f, int amount, bool tell)
+        {
+            if (!f.Alive || amount <= 0) return;
+            f.Hp = Math.Min(f.MaxHp, f.Hp + amount);
+            if (tell) Say(f, "+" + amount.ToString("N0"), Color.FromArgb(120, 255, 160), false);
+        }
+
+        private void Fall(PkFighter f, PkFighter by)
+        {
+            // The phoenix rises from its ashes, as it does in the room battles.
+            if (f.Stats.NirvanaHealRatio > 0.01f && f.NirvanaLeft <= 0f)
+            {
+                f.Hp = Math.Max(1, (int)Math.Round(f.MaxHp * f.Stats.NirvanaHealRatio));
+                f.NirvanaLeft = f.Stats.NirvanaCooldownSec;
+                f.SafeLeft = 2.5f;
+                f.BurnLeft = f.RootLeft = 0f;
+                Say(f, "★ NIẾT BÀN +" + f.Hp.ToString("N0") + " HP!", Color.FromArgb(255, 226, 85), true);
+                return;
+            }
+            f.Deaths++;
+            f.RespawnLeft = RespawnSeconds;
+            f.DashLeft = f.Shield = f.BurnLeft = f.RootLeft = 0f;
+            f.VolleysLeft = 0;
+            f.GoingHome = f.Firing = false;
+            EndBeam(f);
+            Say(f, "GỤC NGÃ!", Color.FromArgb(255, 120, 90), true);
+            if (!by.IsRemote) by.Kills++;
+            else if (f.IsMe) _room.SendArenaPacket("PKK|" + _state.PlayerUid + "|" + Guid.NewGuid().ToString("N").Substring(0, 8) + "|" + by.Uid);
+        }
+
+        private void Wound(PkFighter f, int damage, bool crit, bool onShield)
+        {
+            if (Wounded != null && damage > 0) Wounded(f, damage, crit, onShield);
+        }
+
+        private void Say(PkFighter f, string text, Color color, bool big)
+        {
+            if (Said != null) Said(f, text, color, big);
+        }
+
+        // The nearest place where a mascot may be.
+        private PointF Keep(float x, float y)
+        {
+            if (Place == PkPlace.Stage) return PkStage.Keep(x, y);
+            return new PointF(Math.Max(Margin, Math.Min(Width - Margin, x)), Math.Max(Margin, Math.Min(Height - Margin, y)));
+        }
+
+        // ------------------------------------------------------------ friends
+        // PKS state (18 a second), PKC a skill was cast, PKV its next volley, PKK "you beat me", PKB left the arena.
+        // Older versions of the app do not know these and skip them.
+
+        private const int FlagFiring = 1, FlagResting = 2, FlagBeam = 4;
+        private const float NoHome = -9999f;
+
+        private void TellFriends()
+        {
+            if (_room.Peers.Count == 0) return;
+            int flags = (Me.Firing ? FlagFiring : 0) | (Me.Resting ? FlagResting : 0) | (Me.Beam != null ? FlagBeam : 0);
+            float aimX = Me.AimX, aimY = Me.AimY;
+            if (Me.Beam != null)
+            {
+                aimX = Me.Beam.X + (float)Math.Cos(Me.Beam.Angle) * 600f;
+                aimY = Me.Beam.Y + (float)Math.Sin(Me.Beam.Angle) * 600f;
+            }
+            _room.SendArenaPacket(string.Format(CultureInfo.InvariantCulture,
+                "PKS|{0}|{1:F0}|{2:F0}|{3:F0}|{4:F0}|{5:F0}|{6}|{7:F0}|{8:F1}|{9:F1}|{10:F1}|{11:F0}|{12}|{13}|{14:F0}|{15:F0}|{16:F0}|{17}|{18:F1}|{19:F1}|{20:F0}|{21:F0}|{22}",
+                _state.PlayerUid, Me.X, Me.Y, Me.VX, Me.VY, Me.Facing, Me.Hp, Me.Shield, Me.RespawnLeft, Me.SafeLeft, Me.StunLeft, Me.NirvanaLeft, Me.Kills, Me.Deaths,
+                Me.Mana, aimX, aimY, flags, Me.RootLeft, Me.BurnLeft, float.IsNaN(Me.HomeX) ? NoHome : Me.HomeX, Me.HomeY, (int)Place));
+        }
+
+        private void OnPacket(RemoteDragonPeer peer, string[] p)
+        {
+            if (!IsOpen) return;
+            PkFighter f = Fighters.Find(delegate(PkFighter o) { return o.Uid == peer.Uid; });
+            if (p[0] == "PKS") ReadState(peer, f, p);
+            else if ((p[0] == "PKC" || p[0] == "PKV") && f != null) ReadSkill(f, p);
+            else if (p[0] == "PKK" && p.Length >= 4 && p[3] == _state.PlayerUid)
+            {
+                Me.Kills++;
+                Say(Me, "★ HẠ GỤC " + peer.Nickname + "!", Color.FromArgb(255, 226, 85), true);
+            }
+        }
+
+        private void ReadState(RemoteDragonPeer peer, PkFighter f, string[] p)
+        {
+            float[] v;
+            if (!Numbers(p, 2, 22, out v)) return;
+            if ((int)v[21] != (int)Place)
+            {
+                if (f == null) return;
+                Fighters.Remove(f);
+                Shots.RemoveAll(delegate(PkShot s) { return s.Owner == f; });
+                GiveNests();
+                return;
+            }
+            PointF goal = Keep(v[0], v[1]);
+            bool hasHome = v[19] > -200f && v[19] < Width + 200f && v[20] > -200f && v[20] < Height + 200f;
+            float homeX = hasHome ? v[19] : float.NaN, homeY = hasHome ? v[20] : 0f;
+            if (f != null && (!f.HomeX.Equals(homeX) || f.HomeY != homeY))
+            {
+                f.HomeX = homeX;
+                f.HomeY = homeY;
+                GiveNests();
+            }
+            if (f == null)
+            {
+                f = new PkFighter { Uid = peer.Uid, X = goal.X, Y = goal.Y, Hp = 0, HomeX = homeX, HomeY = homeY };
+                Refresh(f, peer);
+                Fighters.Add(f);
+                // The real fight starts: whoever trained until now is fit again.
+                if (FriendCount == 1)
+                {
+                    Fighters.Remove(Bot);
+                    Shots.Clear();
+                    Me.Kills = Me.Deaths = 0;
+                    Me.NestWait = 0f;
+                    Array.Clear(Me.Cooldown, 0, Me.Cooldown.Length);
+                    GiveNests();
+                    Revive(Me);
+                }
+                else GiveNests();
+            }
+            bool wasAlive = f.Alive;
+            int hp = (int)Math.Max(0f, Math.Min(f.MaxHp, v[5]));
+            f.GoalX = goal.X;
+            f.GoalY = goal.Y;
+            f.VX = Math.Max(-2500f, Math.Min(2500f, v[2]));
+            f.VY = Math.Max(-2500f, Math.Min(2500f, v[3]));
+            if (f.CastLeft <= 0f) f.Facing = v[4] >= 0f ? 1f : -1f;
+            float shield = Math.Max(0f, Math.Min(f.MaxHp, v[6]));
+            if (shield > f.Shield + 1f) f.ShieldMax = shield;
+            else if (shield > 0f) Wound(f, (int)(f.Shield - shield), false, true);
+            f.Shield = shield;
+            f.ShieldLeft = shield > 0f ? 1f : 0f;
+            f.RespawnLeft = Math.Max(0f, v[7]);
+            f.SafeLeft = Math.Max(0f, Math.Min(5f, v[8]));
+            f.StunLeft = Math.Max(0f, v[9]);
+            f.NirvanaLeft = Math.Max(0f, v[10]);
+            f.Kills = (int)Math.Max(0f, v[11]);
+            f.Deaths = (int)Math.Max(0f, v[12]);
+            f.Mana = Math.Max(0f, Math.Min(f.MaxMana, v[13]));
+            f.AimX = Math.Max(-1200f, Math.Min(Width + 1200f, v[14]));
+            f.AimY = Math.Max(-1200f, Math.Min(Height + 1200f, v[15]));
+            int flags = (int)v[16];
+            f.Firing = (flags & FlagFiring) != 0;
+            f.RestLeft = (flags & FlagResting) != 0 ? 1f : 0f;
+            if (f.Beam != null && f.Beam.Age > 0.5f && (flags & FlagBeam) == 0) EndBeam(f);
+            f.RootLeft = Math.Max(0f, v[17]);
+            f.BurnLeft = Math.Max(0f, v[18]);
+            if (wasAlive && hp < f.Hp)
+            {
+                f.FlashLeft = 0.18f;
+                Wound(f, f.Hp - hp, false, false);
+            }
+            f.Hp = hp;
+            if (wasAlive && !f.Alive) { EndBeam(f); Say(f, "GỤC NGÃ!", Color.FromArgb(255, 120, 90), true); }
+            if (!wasAlive && f.Alive) { f.X = f.GoalX; f.Y = f.GoalY; }
+        }
+
+        private void ReadSkill(PkFighter f, string[] p)
+        {
+            float[] v;
+            if (!Numbers(p, 3, 5, out v)) return;
+            int slot = (int)v[0];
+            if (slot < 0 || slot >= SkillBook.Slots || !f.Alive || !f.Unlocked(slot)) return;
+            bool first = p[0] == "PKC";
+            if (first)
+            {
+                // Messages may arrive a little closer together than they were sent, but not much.
+                if (f.Cooldown[slot] > Math.Min(0.5f, f.Skill(slot).Cooldown * 0.25f)) return;
+            }
+            else
+            {
+                if (f.VolleysLeft <= 0 || f.VolleySlot != slot) return;
+                f.VolleysLeft--;
+                f.VolleyIn = f.Skill(slot).VolleyGap;
+            }
+            PointF from = new PointF(v[1], v[2]);
+            if (Math.Abs(from.X - f.X) > 320f || Math.Abs(from.Y - f.Y) > 320f) from = new PointF(f.X, f.Y);
+            Launch(f, slot, from, new PointF(v[3], v[4]), first);
+        }
+
+        private static bool Numbers(string[] p, int first, int count, out float[] values)
+        {
+            values = new float[count];
+            if (p.Length < first + count) return false;
+            for (int i = 0; i < count; i++)
+            {
+                if (!float.TryParse(p[first + i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i])
+                    || float.IsNaN(values[i]) || float.IsInfinity(values[i])) return false;
+            }
+            return true;
+        }
+    }
+}

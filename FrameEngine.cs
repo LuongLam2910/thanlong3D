@@ -22,6 +22,7 @@ namespace DesktopDragon3D
         public readonly int Width;
         public readonly int Height;
         public readonly Bitmap Bitmap;      // premultiplied ARGB view of the surface
+        public bool Quick;                  // pictures are a touch softer but take half the time: for a whole screen full of them
 
         private readonly int* _bits;
         private IntPtr _memDc, _dib, _oldBitmap;
@@ -172,6 +173,14 @@ namespace DesktopDragon3D
         public void EndFrame()
         {
             _used = FindUsedRect();
+        }
+
+        // Copies the whole surface into an ordinary window.
+        public void CopyTo(IntPtr hdc, int x, int y)
+        {
+            if (_dib == IntPtr.Zero || hdc == IntPtr.Zero) return;
+            GdiFlush();
+            BitBlt(hdc, x, y, Width, Height, _memDc, 0, 0, 0x00CC0020);
         }
 
         // Shows the surface at this screen position. Only the part that changed is handed to Windows.
@@ -566,7 +575,7 @@ namespace DesktopDragon3D
                                     continue;
                                 }
                             }
-                            uint c = SampleCubic(texels, tex.Width, tex.Height, tu, tv, weights);
+                            uint c = Quick ? SampleLinear(texels, tex.Width, tex.Height, tu, tv) : SampleCubic(texels, tex.Width, tex.Height, tu, tv, weights);
                             if (c == 0u) continue;
                             d[i] = c >= 0xFF000000u ? (int)c : Over(c, (uint)d[i]);
                         }
@@ -581,6 +590,30 @@ namespace DesktopDragon3D
             if (step > 1e-6f) first = Math.Max(first, (int)Math.Ceiling(Math.Max(-1e6f, Math.Min(1e6f, -start / step))));
             else if (step < -1e-6f) last = Math.Min(last, (int)Math.Floor(Math.Max(-1e6f, Math.Min(1e6f, -start / step))));
             else if (start < 0f) last = -1;
+        }
+
+        private static uint SampleLinear(int* tex, int tw, int th, float u, float v)
+        {
+            int iu = (int)(u + 4f) - 4, iv = (int)(v + 4f) - 4;      // never less than -1
+            uint c00 = 0u, c10 = 0u, c01 = 0u, c11 = 0u;
+            if (iu >= 0 && iv >= 0 && iu + 1 < tw && iv + 1 < th)
+            {
+                uint* t = (uint*)tex + iv * tw + iu;
+                c00 = t[0]; c10 = t[1]; c01 = t[tw]; c11 = t[tw + 1];
+            }
+            else
+            {
+                bool left = iu >= 0 && iu < tw, right = iu + 1 >= 0 && iu + 1 < tw;
+                if (iv >= 0 && iv < th) { if (left) c00 = (uint)tex[iv * tw + iu]; if (right) c10 = (uint)tex[iv * tw + iu + 1]; }
+                if (iv + 1 >= 0 && iv + 1 < th) { if (left) c01 = (uint)tex[(iv + 1) * tw + iu]; if (right) c11 = (uint)tex[(iv + 1) * tw + iu + 1]; }
+            }
+            if ((c00 | c10 | c01 | c11) == 0u) return 0u;
+            if (c00 == c10 && c00 == c01 && c00 == c11) return c00;
+            uint fx = (uint)((u - iu) * 16f) & 15u, fy = (uint)((v - iv) * 16f) & 15u;
+            uint w11 = fx * fy, w10 = (fx << 4) - w11, w01 = (fy << 4) - w11, w00 = 256u - w11 - w10 - w01;
+            uint rb = ((c00 & 0x00FF00FFu) * w00 + (c10 & 0x00FF00FFu) * w10 + (c01 & 0x00FF00FFu) * w01 + (c11 & 0x00FF00FFu) * w11) >> 8 & 0x00FF00FFu;
+            uint ag = (c00 >> 8 & 0x00FF00FFu) * w00 + (c10 >> 8 & 0x00FF00FFu) * w10 + (c01 >> 8 & 0x00FF00FFu) * w01 + (c11 >> 8 & 0x00FF00FFu) * w11 & 0xFF00FF00u;
+            return rb | ag;
         }
 
         private static uint SampleCubic(int* tex, int tw, int th, float u, float v, int* weights)
@@ -692,6 +725,9 @@ namespace DesktopDragon3D
 
         [DllImport("gdi32.dll")]
         private static extern bool GdiFlush();
+
+        [DllImport("gdi32.dll")]
+        private static extern bool BitBlt(IntPtr to, int x, int y, int width, int height, IntPtr from, int fromX, int fromY, int how);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool UpdateLayeredWindowIndirect(IntPtr hwnd, ref UPDATELAYEREDWINDOWINFO info);
