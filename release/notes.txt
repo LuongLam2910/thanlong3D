@@ -1,5 +1,6 @@
-- App tự báo khi có bản mới và cập nhật ngay trong app.
-- MENU có thêm nút Kiểm tra cập nhật.
-- Mở app là thấy ngay Cửa Hàng, có Rồng và Phượng Hoàng 1-5 sao cạnh nhau.
-- Rê chuột lên Tổ Mây có nút mở nhanh Linh Thú và PK, Chat.
-- PvP Rồng đấu Phượng Hoàng tính theo số sao, Phượng Hoàng có nội tại Niết Bàn.
+- Rồng và Phượng Hoàng bay mượt hơn nhiều, chạy theo đúng tần số quét của màn hình (60, 75, 144 Hz...).
+- MENU có thêm nút chọn FPS: Siêu Mượt hoặc Tiết Kiệm Pin.
+- Thần Long cũng tiến hóa từ 1 đến 5 sao, càng lên sao càng to và oai hơn.
+- PvP: Thần Long có nội tại Long Lân Hộ Thể, giảm sát thương phải nhận.
+- Phượng Hoàng gọn hơn, chỉ còn đuôi ngắn.
+- Chạy tốt hơn trên máy có nhiều màn hình.
