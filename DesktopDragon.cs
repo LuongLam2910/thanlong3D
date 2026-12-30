@@ -3152,11 +3152,11 @@ namespace DesktopDragon3D
             if (_pendingOpenHubOnLaunch)
             {
                 _pendingOpenHubOnLaunch = false;
-                OpenShopWindow(_state.ShopCompactMode);
+                OpenShopWindow(false);
             }
             else if (_showHubEvent != null && _showHubEvent.WaitOne(0))
             {
-                OpenShopWindow(_state.ShopCompactMode);
+                OpenShopWindow(false);
             }
 
             _nestForm.PollFallbackMouseButtons();
@@ -3809,6 +3809,7 @@ namespace DesktopDragon3D
             st.TotalKeys = 24850;
             st.TodayClicks = 1420;
             st.TodayKeys = 3180;
+            st.PhoenixExp = 1850;
             st.OwnedItems.Add("skin_crimson");
             st.OwnedItems.Add("skin_gold");
             st.Equipped[EquipCategory.Skin] = "skin_gold";
@@ -3826,6 +3827,29 @@ namespace DesktopDragon3D
                         using (DragonShopForm shop = new DragonShopForm(st, assets, ico, false))
                         {
                             shop.Show();
+                            for (int k = 0; k < 10; k++) shop.StepShopAnimation(0.025f);
+                            Application.DoEvents();
+                            string mascotOut = outPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                                ? outPath.Substring(0, outPath.Length - 4) + "_mascot.png"
+                                : (outPath + "_mascot.png");
+                            using (Bitmap mShot = new Bitmap(shop.Width, shop.Height, PixelFormat.Format32bppArgb))
+                            {
+                                shop.DrawToBitmap(mShot, new Rectangle(0, 0, shop.Width, shop.Height));
+                                mShot.Save(mascotOut, ImageFormat.Png);
+                            }
+
+                            shop.SetCompactMode(true, false);
+                            Application.DoEvents();
+                            string compactOut = outPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                                ? outPath.Substring(0, outPath.Length - 4) + "_compact.png"
+                                : (outPath + "_compact.png");
+                            using (Bitmap cShot = new Bitmap(shop.Width, shop.Height, PixelFormat.Format32bppArgb))
+                            {
+                                shop.DrawToBitmap(cShot, new Rectangle(0, 0, shop.Width, shop.Height));
+                                cShot.Save(compactOut, ImageFormat.Png);
+                            }
+
+                            shop.SetCompactMode(false, false);
                             shop.SelectCategoryForQa(EquipCategory.Skin);
                             Application.DoEvents();
                             using (Bitmap shot = new Bitmap(shop.Width, shop.Height, PixelFormat.Format32bppArgb))

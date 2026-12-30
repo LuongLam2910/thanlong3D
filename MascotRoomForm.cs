@@ -182,8 +182,18 @@ namespace DesktopDragon3D
 
             if (_kind == MascotKind.Phoenix)
             {
-                string pvpInfo = CombatStatsCalculator.GetPhoenixStarPvpBadge(Math.Max(1, _viewStar), _state);
-                using (Font fPvp = new Font("Segoe UI", 7.6f, FontStyle.Bold))
+                int badgeStar = _viewStar > 0 ? _viewStar : _state.GetPhoenixStar();
+                string pvpInfo = CombatStatsCalculator.GetPhoenixStarPvpBadge(Math.Max(1, badgeStar), _state);
+                float pvpFontSz = 7.6f;
+                while (pvpFontSz > 6.1f)
+                {
+                    using (Font fMeasure = new Font("Segoe UI", pvpFontSz, FontStyle.Bold))
+                    {
+                        if (g.MeasureString(pvpInfo, fMeasure).Width <= Width - 18f) break;
+                    }
+                    pvpFontSz -= 0.3f;
+                }
+                using (Font fPvp = new Font("Segoe UI", pvpFontSz, FontStyle.Bold))
                 using (SolidBrush bPvp = new SolidBrush(Color.FromArgb(255, 215, 95)))
                 {
                     g.DrawString(pvpInfo, fPvp, bPvp, 10f, 52f);
