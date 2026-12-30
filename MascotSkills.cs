@@ -74,6 +74,12 @@ namespace DesktopDragon3D
             }
         }
 
+        // Linh thú càng to thì chiêu càng to và càng xa; tầm xa tăng chậm bằng nửa độ to, riêng vòng sao phải ôm vừa thân nên tăng bằng.
+        // size: 1 là linh thú 5 sao ở võ đài, các số bên trên tính cho cỡ đó.
+        public float RadiusAt(float size) { return Radius * size; }
+        public float RangeAt(float size) { return Range * (Shape == SkillShape.Orbit ? size : 0.5f + 0.5f * size); }
+        public float ForkRangeAt(float size) { return ForkRange * (0.5f + 0.5f * size); }
+
         // Số mana phải trả ở một cấp sao.
         public int CostAt(int star) { return (int)Math.Round(SkillBook.ManaOf(star) * (double)Mana, MidpointRounding.AwayFromZero); }
 
@@ -149,13 +155,13 @@ namespace DesktopDragon3D
         private static readonly MascotSkill[] Dragon = new MascotSkill[]
         {
             new MascotSkill { Name = "Song Long Phân Ảnh", Info = "Bắn một tia sáng. Bấm Q lần nữa, trúng ai hoặc hết tầm thì tia tách làm hai, bay vuông góc sang hai bên. Mỗi người chỉ dính một lần, mất 15% máu.",
-                Shape = SkillShape.Fork, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 640f, Radius = 24f, Speed = 820f,
-                ForkRange = 400f, ForkSpeed = 1050f, Glow = Flame, Flame = 0, WearsBreath = true },
+                Shape = SkillShape.Fork, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 640f, Radius = 42f, Speed = 600f,
+                ForkRange = 400f, ForkSpeed = 760f, Glow = Flame, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Tinh Tú Hoàn Vũ", Info = "3 ngôi sao xoay quanh rồng trong 4 giây, sao quét trúng ai người đó mất máu. Đứng trong vòng xoay suốt thì mất 20% máu; áp sát rồng thì sao không chạm tới.",
                 Shape = SkillShape.Orbit, Cooldown = 7f, Mana = 0.045f, Power = 0.20f, Range = 250f, Radius = 26f, Count = 3, Hold = 4f, Period = 1.5f,
                 Glow = Flame, Flame = 0, WearsBreath = true },
-            new MascotSkill { Name = "Địa Long Chấn", Info = "Mặt đất nứt ra, hơn nửa giây sau gai đá trồi lên: hất tung và làm choáng 1 giây, mất 10% máu.",
-                Shape = SkillShape.Blast, Cooldown = 8f, Mana = 0.09f, Power = 0.10f, Range = 640f, Radius = 130f, Delay = 0.6f, Stun = 1f, Toss = 120f,
+            new MascotSkill { Name = "Địa Long Chấn", Info = "Mặt đất nứt ra, hơn nửa giây sau núi lửa phun trào: hất tung kẻ địch và làm choáng 1 giây, mất 10% máu.",
+                Shape = SkillShape.Blast, Cooldown = 8f, Mana = 0.09f, Power = 0.10f, Range = 640f, Radius = 130f, Delay = 0.6f, Stun = 1f, Toss = 150f,
                 Glow = Flame, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Thiên Long Phá Diệt", Info = "Khóa người gần con trỏ nhất, đứng yên ngắm 1 giây rồi bắn luồng sức mạnh khổng lồ đuổi theo tới cùng, mất 50% máu. Đang ngắm mà bị choáng thì hỏng.",
                 Shape = SkillShape.Lock, Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 1500f, Radius = 60f, Speed = 1150f, Delay = 1f,
@@ -172,8 +178,8 @@ namespace DesktopDragon3D
             }),
             Dragon[2].Better(delegate(MascotSkill s)
             {
-                s.Info = "Mặt đất nứt ra, hơn nửa giây sau gai đá trồi lên: hất tung và làm choáng 1,25 giây, mất 10% máu.";
-                s.Stun = 1.25f; s.Toss = 150f; s.Radius = 145f;
+                s.Info = "Mặt đất nứt ra, hơn nửa giây sau núi lửa phun trào: hất tung kẻ địch và làm choáng 1,25 giây, mất 10% máu.";
+                s.Stun = 1.25f; s.Toss = 180f; s.Radius = 145f;
             }),
             Dragon[3].Better(delegate(MascotSkill s)
             {

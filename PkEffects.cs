@@ -7,7 +7,7 @@ using System.Drawing.Imaging;
 namespace DesktopDragon3D
 {
     // =========================================================================
-    // PICTURES OF THE SKILLS: fireballs, nets, wings of fire, torrents, blasts, rays, circling stars, spikes of rock.
+    // PICTURES OF THE SKILLS: fireballs, nets, wings of fire, torrents, blasts, rays, circling stars, volcanoes, and those thrown up by them.
     // Uses the flames, lights and particles the mascots themselves are drawn with; everything is in pixels of the surface.
     // =========================================================================
     internal sealed class PkEffects : Dragon3DRenderer
@@ -60,6 +60,9 @@ namespace DesktopDragon3D
         }
 
         private static Color Hot(Color c, float t) { return Mix(c, Color.White, t); }
+
+        // Darker and stronger in color: light of it does not turn white where it lies on something bright.
+        private static Color Deep(Color c) { return Color.FromArgb(c.R * c.R / 255, c.G * c.G / 255, c.B * c.B / 255); }
 
         private float Wave(double rate, double phase) { return (float)Math.Sin(_animTime * rate + phase); }
 
@@ -181,24 +184,49 @@ namespace DesktopDragon3D
 
         public void Gather(float x, float y, float angle, float t, float reach, float radius, int kind, Color glow, float power)
         {
-            // Light is drawn into the beak from all sides and grows brighter.
-            for (int i = 0; i < 12; i++)
+            // Light is drawn into the mouth from all sides and grows brighter.
+            for (int i = 0; i < 11; i++)
             {
-                float run = Part(_animTime * 2.6 + i * 0.37), away = (1f - run) * 130f * K;
-                double a = i * 2.399 + _animTime * 0.8;
-                float px = x + (float)Math.Cos(a) * away, py = y + (float)Math.Sin(a) * away;
-                _lights.Beam(new PointF[] { new PointF(px, py), new PointF(px + (float)Math.Cos(a) * 26f * K, py + (float)Math.Sin(a) * 26f * K) }, new float[] { 2.0f * K, 0.3f }, Hot(glow, 0.6f), glow, run * t * power);
+                // Each streak is a piece of a spiral that is sucked in.
+                const int steps = 7;
+                float run = Part(_animTime * 1.9 + i * 4 / 11.0), shown = Math.Min(1f, run * 2.5f) * Math.Min(1f, 0.35f + t);
+                PointF[] path = new PointF[steps + 1];
+                float[] thick = new float[steps + 1];
+                for (int k = 0; k <= steps; k++)
+                {
+                    float at = Math.Max(0f, 1.05f - run - 0.22f * k / steps), away = at * radius * 3.2f;
+                    double a = i * 0.5712 + at * 2.6 + _animTime * 1.1;
+                    path[k] = new PointF(x + (float)Math.Cos(a) * away, y + (float)Math.Sin(a) * away);
+                    thick[k] = radius * 0.045f * k / steps * Math.Min(1f, at * 3f) + 0.3f;
+                }
+                _lights.Beam(path, thick, Hot(glow, 0.55f), glow, shown * power);
             }
-            float r = (30f + 74f * t) * K;
-            _lights.Add(LightBatch.Rays, x, y, r * 3.4f, r * 3.4f, (float)_animTime * 2.2f, glow, 0.9f * t);
-            _lights.Add(LightBatch.Disc, x, y, r * 2.1f, r * 2.1f, 0f, Hot(glow, 0.4f), t);
+            // It feeds a ball of fire that swells, turns and trembles more and more.
+            float r = Ball(t, radius);
+            _lights.Add(LightBatch.Disc, x, y, r * 7.0f, r * 7.0f, 0f, Deep(glow), Math.Min(1f, 0.3f + t) * power);
+            _lights.Add(LightBatch.Rays, x, y, r * 7.4f, r * 7.4f, (float)_animTime * 2.2f, glow, 0.9f * t * power);
+            for (int i = 0; i < 5; i++)
+            {
+                double a = i * 1.2566 + _animTime * 6.5;
+                AddFlame(kind, (int)(_animTime * 28.0) + i * 4, x + (float)Math.Cos(a) * r * 0.46f, y + (float)Math.Sin(a) * r * 0.46f, r * 3.2f, r * 3.0f, (float)a + 1.45f, (int)(238f * Math.Min(1f, t * 5f) * power), _w, _h);
+            }
             // A thin line shows where it is going to strike.
             PointF end = new PointF(x + (float)Math.Cos(angle) * reach, y + (float)Math.Sin(angle) * reach);
             _lights.Beam(new PointF[] { new PointF(x, y), end }, new float[] { 1.6f * K, 0.8f * K }, Hot(glow, 0.5f), glow, 0.55f * t);
         }
 
-        // left: seconds until it dies down.
-        public void Torrent(float x, float y, float angle, float age, float left, float reach, float radius, int kind, Color glow)
+        // How big the ball at the mouth has grown.
+        private float Ball(float t, float radius) { return radius * (0.20f + 0.52f * t * (2f - t)) * (1f + 0.08f * t * Wave(43.0, 0.0)); }
+
+        public void GatherHeart(float x, float y, float t, float radius, Color glow)
+        {
+            float r = Ball(t, radius), power = Math.Min(1f, t * 5f);
+            _lights.Add(LightBatch.Disc, x, y, r * 2.9f, r * 2.9f, 0f, Hot(glow, 0.6f), power);
+            _lights.Add(LightBatch.Star, x, y, r * (4.2f + 3.4f * t * t), r * (4.2f + 3.4f * t * t), (float)_animTime * -1.6f, Hot(glow, 0.65f), 0.9f * power);
+        }
+
+        // left: seconds until it dies down. trail: it hangs behind something that flies, so it begins with nothing.
+        public void Torrent(float x, float y, float angle, float age, float left, float reach, float radius, int kind, Color glow, bool trail = false)
         {
             float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
             float open = Math.Min(1f, age / 0.16f), shut = Math.Min(1f, left / 0.22f), power = open * shut;
@@ -213,7 +241,7 @@ namespace DesktopDragon3D
             {
                 float t = i / (float)parts, side = Wave(13.0, t * 9.0) * radius * 0.16f * t;
                 path[i] = new PointF(x + cos * len * t - sin * side, y + sin * len * t + cos * side);
-                float shape = Math.Min(1f, 0.30f + t * 2.4f) * (t > 0.88f ? 1f - (t - 0.88f) * 5f : 1f);
+                float shape = Math.Min(1f, trail ? t * 1.5f : 0.30f + t * 2.4f) * (t > 0.88f ? 1f - (t - 0.88f) * 5f : 1f);
                 core[i] = radius * 0.32f * shape;
                 halo[i] = radius * 0.46f * shape;
             }
@@ -263,7 +291,7 @@ namespace DesktopDragon3D
             _lights.Add(LightBatch.Disc, x, y, r * 7f, r * 7f, 0f, glow, 0.55f);
             _lights.Beam(new PointF[] { new PointF(x - cos * len, y - sin * len), new PointF(x - cos * len * 0.45f, y - sin * len * 0.45f), new PointF(x, y) },
                 new float[] { r * 0.05f, r * 0.24f, r * 0.42f }, Hot(glow, 0.75f), glow, 1f);
-            const int steps = 9;
+            const int steps = 18;
             for (int twin = 0; twin < (half ? 1 : 2); twin++)
             {
                 PointF[] path = new PointF[steps + 1];
@@ -280,22 +308,29 @@ namespace DesktopDragon3D
         }
 
         // One of the circling stars; trail: where it has just been, the oldest place first.
-        public void Star(PointF[] trail, float r, int kind, Color glow, int seed)
+        public void Star(PointF[] trail, float r, int kind, Color glow, int seed, float power)
         {
             int n = trail.Length;
             PointF at = trail[n - 1], before = trail[n - 2];
             float[] thick = new float[n];
-            for (int i = 0; i < n; i++) thick[i] = r * 0.42f * i / (n - 1f);
-            _lights.Beam(trail, thick, Hot(glow, 0.5f), glow, 0.85f);
-            _lights.Add(LightBatch.Disc, at.X, at.Y, r * 5.6f, r * 5.6f, 0f, glow, 0.6f);
+            for (int i = 0; i < n; i++) thick[i] = r * 0.46f * i / (n - 1f);
+            _lights.Beam(trail, thick, Hot(glow, 0.35f), Deep(glow), 0.9f * power);
+            _lights.Add(LightBatch.Disc, at.X, at.Y, r * 6.4f, r * 6.4f, 0f, glow, 0.6f * power);
+            // Dust of light that stays behind and twinkles.
+            for (int i = 1; i < n - 2; i += 2)
+            {
+                float off = (Part((i + seed * 3) * 0.6180339) - 0.5f) * r * 1.9f, size = r * (0.5f + 1.1f * i / n) * (0.7f + 0.3f * Wave(19.0, i * 1.7 + seed)), dx = trail[i + 1].X - trail[i].X, dy = trail[i + 1].Y - trail[i].Y, far = Math.Max(0.1f, (float)Math.Sqrt(dx * dx + dy * dy));
+                _lights.Add(LightBatch.Star, trail[i].X - dy / far * off, trail[i].Y + dx / far * off, size, size, i, Hot(glow, 0.5f), 0.8f * power * i / n);
+            }
             float back = (float)Math.Atan2(before.Y - at.Y, before.X - at.X);
-            AddFlame(kind, (int)(_animTime * 30.0) + seed * 5, at.X + (float)Math.Cos(back) * r * 1.5f, at.Y + (float)Math.Sin(back) * r * 1.5f, r * 4.8f, r * 2.5f, back, 230, _w, _h);
+            AddFlame(kind, (int)(_animTime * 30.0) + seed * 5, at.X + (float)Math.Cos(back) * r * 1.5f, at.Y + (float)Math.Sin(back) * r * 1.5f, r * 5.4f, r * 3.0f, back, (int)(235f * power), _w, _h);
         }
 
-        public void StarHeart(float x, float y, float r, Color glow, int seed)
+        public void StarHeart(float x, float y, float r, Color glow, int seed, float power)
         {
-            _lights.Add(LightBatch.Disc, x, y, r * 2.6f, r * 2.6f, 0f, Hot(glow, 0.65f), 1f);
-            _lights.Add(LightBatch.Star, x, y, r * 6.4f, r * 6.4f, (float)_animTime * 2.4f + seed, Hot(glow, 0.75f), 0.95f);
+            _lights.Add(LightBatch.Disc, x, y, r * 2.9f, r * 2.9f, 0f, Hot(glow, 0.55f), power);
+            _lights.Add(LightBatch.Star, x, y, r * 8.4f, r * 8.4f, (float)_animTime * 3.2f + seed, Hot(glow, 0.7f), power);
+            _lights.Add(LightBatch.Star, x, y, r * 5.2f, r * 5.2f, (float)_animTime * -2.1f + seed + 0.78f, Hot(glow, 0.4f), 0.8f * power);
         }
 
         // Closes in on whoever is being aimed at. t: 0 just begun .. 1 about to fire.
@@ -318,6 +353,34 @@ namespace DesktopDragon3D
             FireBall(x, y, angle, r, kind, glow, age + 1f, seed);
             _lights.Add(LightBatch.Rays, x, y, r * 8.5f, r * 8.5f, age * 3f, glow, 0.8f);
             _lights.Add(LightBatch.Ring, x, y, r * 4.2f, r * 4.2f, 0f, Hot(glow, 0.3f), 0.5f + 0.2f * Wave(23.0, seed));
+        }
+
+        // Where the aimed shot has struck. gone: 0 just now .. 1 over.
+        public void Flash(float x, float y, float r, float gone, int kind, Color glow, int seed)
+        {
+            float first = Math.Max(0f, 1f - gone / 0.30f), power = (1f - gone) * (1f - gone), wide = r * (2.2f + 5.5f * (float)Math.Sqrt(gone));
+            _lights.Add(LightBatch.Disc, x, y, wide * 2.4f, wide * 2.4f, 0f, Deep(glow), power);
+            _lights.Add(LightBatch.Rays, x, y, wide * 2.6f, wide * 2.6f, seed + gone * 0.8f, glow, 0.85f * power);
+            _lights.Add(LightBatch.Ring, x, y, wide * 2.0f, wide * 0.72f, 0f, Hot(glow, 0.3f), power);
+            // One ball of fire: big overlapping clouds that swell, rise a little and thin out, the outer ones first.
+            float swell = 1f - (1f - Math.Min(1f, gone * 1.5f)) * (1f - Math.Min(1f, gone * 1.5f)), rise = r * 1.1f * gone * gone;
+            for (int i = 0; i < 9; i++)
+            {
+                bool inner = i >= 6;
+                double a = (inner ? i * 2.0944 + 0.5 : i * 1.0472 + (Part((i + seed) * 0.7548) - 0.5) * 0.7) + seed + gone * (i % 2 == 0 ? 0.5 : -0.4);
+                float wild = Part((i + seed) * 0.5698), far = r * (inner ? 0.25f + 0.5f * swell : 0.35f + (1.15f + 0.7f * wild) * swell), size = r * (inner ? 3.0f : 2.4f + 1.3f * wild) * (0.55f + 0.75f * swell);
+                float left = Math.Max(0f, Math.Min(1f, (inner ? 1f - gone : 0.86f - gone) * (inner ? 1.8f : 2.4f)));
+                AddFlame(kind, (int)(gone * 18f) + i * 5 + seed, x + (float)Math.Cos(a) * far, y + (float)Math.Sin(a) * far - rise, size * 1.25f, size, (float)a, (int)(240f * left), _w, _h);
+            }
+        }
+
+        // The blinding moment of it, on top of the flames.
+        public void FlashHeart(float x, float y, float r, float gone, Color glow, int seed)
+        {
+            float first = Math.Max(0f, 1f - gone / 0.42f), wide = 0.65f + 0.35f * first;
+            if (first <= 0f) return;
+            _lights.Add(LightBatch.Disc, x, y, r * 6.8f * wide, r * 6.8f * wide, 0f, Hot(glow, 0.55f), first);
+            _lights.Add(LightBatch.Star, x, y, r * 17f * wide, r * 9f * wide, 0.25f + seed * 0.1f, Hot(glow, 0.65f), first);
         }
 
         // ------------------------------------------------------------ the ground breaks open
@@ -345,51 +408,94 @@ namespace DesktopDragon3D
             }
         }
 
-        // Spikes of rock. This one is painted, not lit: rock is darker than what is behind it. up: 0 in the ground .. 1 all the way out.
-        public static void Spikes(Graphics g, float x, float y, float radius, float up, Color glow, int seed)
+        // What the volcano throws up: a fountain of fire at first, lava that flies in bows, then embers. age, left: as for the rock.
+        public void Eruption(float x, float y, float radius, float age, float left, int kind, Color glow, int seed)
         {
-            if (up <= 0.02f) return;
-            const int count = 13;
-            int[] order = new int[count];
-            float[] foot = new float[count];
-            for (int i = 0; i < count; i++)
+            float ground = y + radius * 0.36f, mouth = RockArt.CraterOf(y, radius, age, left), power = Math.Min(1f, left / 0.34f);
+            float first = Math.Max(0f, 1f - age / 0.80f), burst = Math.Max(0f, 1f - age / 0.28f);
+            _lights.Add(LightBatch.Disc, x, ground, radius * 2.7f, radius * 1.35f, 0f, glow, (0.36f + 0.50f * first) * power);
+            _lights.Add(LightBatch.Disc, x, mouth, radius * (0.9f + 0.9f * first), radius * (0.7f + 0.9f * first), 0f, Hot(glow, 0.3f), (0.45f + 0.45f * first) * power);
+            for (int i = 0; i < 5 && burst > 0f; i++)
             {
-                order[i] = i;
-                double a = i * 2.399963 + seed;
-                foot[i] = (float)Math.Sin(a) * Spread(i, count);
+                float side = (i - 2) * 0.5f, tall = radius * (2.4f - 0.7f * Math.Abs(side)) * (1.1f - 0.4f * burst);
+                _lights.Beam(new PointF[] { new PointF(x + side * radius * 0.22f, mouth), new PointF(x + side * radius * 1.05f, mouth - tall) }, new float[] { radius * 0.060f, radius * 0.008f }, Hot(glow, 0.6f), glow, 0.8f * burst);
             }
-            Array.Sort(foot, order);        // the ones in front cover those behind
-            Color dark = Mix(glow, Color.FromArgb(34, 22, 34), 0.86f), pale = Mix(glow, Color.FromArgb(112, 92, 104), 0.72f);
-            using (SolidBrush shade = new SolidBrush(dark))
-            using (SolidBrush lit = new SolidBrush(pale))
-            using (Pen edge = new Pen(Color.FromArgb(220, Mix(glow, Color.White, 0.35f)), Math.Max(1f, radius * 0.012f)))
+
+            // The fountain: narrow where it leaves the crater, wide and torn at the top.
+            float high = radius * (0.45f + 1.65f * first) * Math.Min(1f, 0.35f + age * 7f) * power;
+            _lights.Beam(new PointF[] { new PointF(x, mouth + radius * 0.05f), new PointF(x + Wave(9.0, seed) * radius * 0.03f, mouth - high * 0.55f), new PointF(x + Wave(7.0, seed + 1.0) * radius * 0.08f, mouth - high) },
+                new float[] { radius * 0.13f, radius * 0.10f, radius * 0.02f }, Hot(glow, 0.7f), glow, (0.45f + 0.55f * first) * power);
+            for (int i = 0; i < 6; i++)
             {
-                edge.LineJoin = LineJoin.Round;
-                for (int k = 0; k < count; k++)
-                {
-                    int i = order[k];
-                    double a = i * 2.399963 + seed;
-                    float out1 = Spread(i, count), side = (float)Math.Cos(a) * out1;
-                    float bx = x + side * radius * 0.86f, by = y + radius * (0.42f + 0.40f * foot[k]);
-                    float tall = radius * (1.42f - 0.72f * out1) * (0.84f + 0.32f * Part((i + seed) * 0.7548)) * up, wide = radius * (0.15f + 0.05f * Part(i * 0.5698));
-                    PointF tip = new PointF(bx + side * radius * 0.34f * up, by - tall), left = new PointF(bx - wide, by), right = new PointF(bx + wide, by), ridge = new PointF(bx + wide * 0.18f, by + wide * 0.34f);
-                    g.FillPolygon(lit, new PointF[] { left, tip, ridge });
-                    g.FillPolygon(shade, new PointF[] { ridge, tip, right });
-                    g.DrawLines(edge, new PointF[] { left, tip, right });
-                }
+                float t = i / 5f, tall = radius * (0.60f + 0.40f * t) * (0.55f + 0.60f * first) * (1f + 0.10f * Wave(17.0, i * 1.9 + seed));
+                AddFlame(kind, (int)(_animTime * 26.0) + i * 4 + seed, x + Wave(11.0, i * 2.3) * radius * 0.10f * t, mouth - high * t * 0.72f - tall * 0.25f, tall * 1.55f, tall * (0.62f + 0.35f * t), -1.57f + 0.10f * Wave(8.0, i * 1.3), (int)((120f + 110f * first) * power), _w, _h);
+            }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float tall = radius * (0.40f + 0.75f * first);
+                AddFlame(kind, (int)(_animTime * 24.0) + side * 7 + seed + 9, x + side * radius * (0.18f + 0.22f * first), mouth - tall * 0.42f, tall * 1.35f, tall * 0.55f, -1.57f + side * 0.52f, (int)((90f + 120f * first) * power), _w, _h);
+            }
+
+            // Lava flies out in bows and trails light behind it.
+            for (int i = 0; i < 20; i++)
+            {
+                float t = age - 0.55f * Part(i * 0.6180339);
+                if (t <= 0f) continue;
+                float vx = (Part((i + seed) * 0.7548) * 2f - 1f) * 1.75f, vy = 2.5f + 1.5f * Part((i + seed) * 0.5698), rise = vy * t - 3.1f * t * t;
+                float at = mouth - rise * radius;
+                if (at > ground + radius * 0.28f * Part(i * 0.37)) continue;
+                float before = Math.Max(0f, t - 0.075f), size = radius * (0.075f + 0.065f * Part(i * 0.43)), px = x + vx * t * radius;
+                _lights.Beam(new PointF[] { new PointF(x + vx * before * radius, mouth - (vy * before - 3.1f * before * before) * radius), new PointF(px, at) }, new float[] { size * 0.05f, size * 0.30f }, glow, Deep(glow), 0.75f * power);
+                _lights.Add(LightBatch.Disc, px, at, size * 2.9f, size * 2.9f, 0f, Deep(glow), 0.95f * power);
+                _lights.Add(LightBatch.Disc, px, at, size * 1.25f, size * 1.25f, 0f, Hot(glow, 0.25f), power);
+            }
+            for (int i = 0; i < 14; i++)
+            {
+                float t = Part(age * (0.7f + 0.5f * Part(i * 0.755)) + i * 0.6180339), side = Part((i + seed) * 0.5698) * 2f - 1f, size = (4f + 7f * Part(i * 0.7548)) * K * (1f - 0.5f * t);
+                _lights.Add(LightBatch.Disc, x + side * radius * (0.75f + 0.25f * t) + Wave(3.0, i * 1.7) * radius * 0.06f, ground - radius * (0.05f + 1.9f * t), size, size, 0f, Hot(glow, 0.45f), power * (1f - t) * Math.Min(1f, t * 8f));
             }
         }
 
-        private static float Spread(int i, int count) { return (float)Math.Sqrt((i + 0.3) / count); }
+        // ------------------------------------------------------------ thrown up into the air
 
-        // Fire that shoots up between the spikes.
-        public void Eruption(float x, float y, float radius, float power, int kind, Color glow, int seed)
+        // The jet that carries somebody, the air rushing past and a whirl around the body. t: 0 just thrown up .. 1 down again;
+        // floor: where that one was standing.
+        public void Airborne(float x, float y, float floor, float size, float t, int kind, Color glow, int seed)
         {
-            _lights.Add(LightBatch.Disc, x, y + radius * 0.35f, radius * 2.7f, radius * 1.7f, 0f, glow, 0.75f * power);
-            for (int i = 0; i < 7; i++)
+            float power = Math.Min(1f, Math.Min(t * 14f, (1f - t) * 7f)), up = Math.Max(0f, 1f - t * 2f), down = Math.Max(0f, t * 2f - 1f);
+            float under = floor + size * 0.62f, high = Math.Max(0f, floor - y), near = Math.Max(0.35f, 1f - high / (size * 4f));
+            // On the ground: the place where it is going to come down.
+            _lights.Add(LightBatch.Ring, x, under, size * 3.1f * near, size * 1.15f * near, 0f, glow, 0.80f * power);
+            _lights.Add(LightBatch.Disc, x, under, size * 2.2f, size * 0.8f, 0f, glow, 0.40f * power);
+            if (up > 0.02f)
             {
-                float side = (i - 3) / 3f, tall = radius * (1.55f - 0.70f * Math.Abs(side)) * (0.75f + 0.25f * power) * (1f + 0.10f * Wave(15.0, i * 1.9 + seed));
-                AddFlame(kind, (int)(_animTime * 24.0) + i * 4 + seed, x + side * radius * 0.74f, y + radius * 0.45f - tall * 0.42f, tall * 1.15f, tall * 0.44f, -1.57f + side * 0.22f, (int)(200f * power), _w, _h);
+                float top = y + size * 0.45f;
+                _lights.Beam(new PointF[] { new PointF(x, under), new PointF(x + Wave(13.0, seed) * size * 0.06f, (under + top) * 0.5f), new PointF(x, top) }, new float[] { size * 0.30f, size * 0.20f, size * 0.10f }, Hot(glow, 0.55f), glow, 0.75f * up * power);
+                for (int i = -1; i <= 1; i++)
+                    AddFlame(kind, (int)(_animTime * 26.0) + i * 5 + seed + 5, x + i * size * 0.42f, y + size * (0.72f - 0.10f * Math.Abs(i)), size * 1.7f, size * 0.72f, 1.57f - i * 0.26f, (int)(225f * Math.Min(1f, up * 1.8f) * power), _w, _h);
+            }
+            // The air: behind it on the way up, over it on the way down.
+            float way = up > 0f ? 1f : -1f, rush = Math.Max(up, down);
+            for (int i = 0; i < 8; i++)
+            {
+                float side = (i - 3.5f) / 3.5f, run = Part(_animTime * 3.1 + i * 0.6180339), from = y + way * size * (0.30f + 0.9f * run), len = size * (0.55f + 0.75f * Part(i * 0.7548)) * rush;
+                _lights.Beam(new PointF[] { new PointF(x + side * size * 1.12f, from), new PointF(x + side * size * 1.12f, from + way * len) }, new float[] { 1.9f * K, 0.4f * K }, Color.White, Hot(glow, 0.5f), 0.75f * rush * (1f - run) * power);
+            }
+            for (int band = 0; band < 2; band++)
+            {
+                const int steps = 11;
+                PointF[] path = new PointF[steps + 1];
+                float[] thick = new float[steps + 1];
+                float tilt = band == 0 ? 0.30f : -0.36f, w = size * (1.30f - 0.16f * band), h = size * 0.36f;
+                double turn = _animTime * (9.5 + band * 1.5) + band * 2.6;
+                for (int i = 0; i <= steps; i++)
+                {
+                    double a = turn + i * 3.7 / steps;
+                    float px = (float)Math.Cos(a) * w, py = (float)Math.Sin(a) * h;
+                    path[i] = new PointF(x + px * (float)Math.Cos(tilt) - py * (float)Math.Sin(tilt), y + (band * 2 - 1) * size * 0.26f + px * (float)Math.Sin(tilt) + py * (float)Math.Cos(tilt));
+                    thick[i] = 3.4f * K * (float)Math.Sin(Math.PI * i / steps);     // thin at both ends
+                }
+                _lights.Beam(path, thick, Hot(glow, 0.45f), Deep(glow), 0.8f * power);
             }
         }
 
@@ -446,20 +552,20 @@ namespace DesktopDragon3D
         {
             for (int i = 0; i < count && Particles.Count < 420; i++)
             {
-                double a = i * Math.PI * 2.0 / count + _rng.NextDouble() * 0.5;
-                float v = speed * K * (0.55f + 0.75f * (float)_rng.NextDouble());
+                double a = (i + 1.7 * _rng.NextDouble()) * Math.PI * 2.0 / count;
+                float v = speed * K * (0.30f + 1.05f * (float)_rng.NextDouble()), off = size * K * 0.55f * (float)_rng.NextDouble();
                 Particle3D p = new Particle3D();
-                p.X = x;
-                p.Y = y;
+                p.X = x + (float)Math.Cos(a) * off;
+                p.Y = y + (float)Math.Sin(a) * off;
                 p.VX = (float)Math.Cos(a) * v;
                 p.VY = (float)Math.Sin(a) * v;
                 p.IsBreath = true;
-                p.AngleRad = (float)a;
-                p.SpinRadPerSec = ((float)_rng.NextDouble() - 0.5f) * 2f;
+                p.AngleRad = (float)(a + (_rng.NextDouble() - 0.5) * 1.5);
+                p.SpinRadPerSec = ((float)_rng.NextDouble() - 0.5f) * 5f;
                 p.VfxSpriteIdx = kind;
-                p.Stretch = 1.7f;
-                p.Size = size * K * (0.7f + 0.6f * (float)_rng.NextDouble());
-                p.Life = p.MaxLife = 0.28f + 0.26f * (float)_rng.NextDouble();
+                p.Stretch = 1.30f;
+                p.Size = size * K * (0.75f + 0.85f * (float)_rng.NextDouble());
+                p.Life = p.MaxLife = 0.20f + 0.40f * (float)_rng.NextDouble();
                 p.MainColor = glow;
                 p.SubColor = Hot(glow, 0.7f);
                 Particles.Add(p);
@@ -527,7 +633,7 @@ namespace DesktopDragon3D
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(0, 0, s, s), Mix(glow, Color.FromArgb(24, 10, 26), 0.72f), Color.FromArgb(18, 8, 24), 60f))
                         g.FillRectangle(b, 0, 0, s, s);
-                    if (skill.Toss > 0f) Spikes(g, mid, s * 0.60f, s * 0.36f, 1f, glow, 4);
+                    if (skill.Toss > 0f) RockArt.Volcano(canvas, mid, s * 0.62f, s * 0.34f, 1f, 9f, true, glow, 4);
                     fx.Draw(g, canvas, 0, 0, true, delegate
                     {
                         switch (skill.Shape)
@@ -553,7 +659,7 @@ namespace DesktopDragon3D
                                 break;
                             case SkillShape.Orbit:
                                 fx.Ring(mid, mid, s * 0.72f, glow, 0.55f);
-                                for (int i = 0; i < skill.Count; i++) fx.Star(IconTrail(s, i / (double)skill.Count), s * 0.075f, kind, glow, i);
+                                for (int i = 0; i < skill.Count; i++) fx.Star(IconTrail(s, i / (double)skill.Count), s * 0.075f, kind, glow, i, 1f);
                                 break;
                             case SkillShape.Lock:
                                 fx.Torrent(s * 0.02f, s * 0.98f, -0.785f, 1f, 1f, s * 0.78f, s * 0.10f, kind, glow);
@@ -561,7 +667,7 @@ namespace DesktopDragon3D
                                 fx.Reticle(s * 0.60f, s * 0.40f, s * 0.25f, 1f, glow);
                                 break;
                             case SkillShape.Blast:
-                                if (skill.Toss > 0f) { fx.Eruption(mid, s * 0.60f, s * 0.30f, 0.7f, kind, glow, 1); break; }
+                                if (skill.Toss > 0f) { fx.Eruption(mid, s * 0.62f, s * 0.34f, 0.42f, 9f, kind, glow, 1); break; }
                                 fx.Warning(mid, s * 0.60f, s * 0.28f, 1f, kind, glow);
                                 fx.Flames(mid, s * 0.62f, s * 0.42f, 1f, kind, 2);
                                 break;
@@ -579,7 +685,7 @@ namespace DesktopDragon3D
                         if (skill.Shape == SkillShape.Orbit)
                         {
                             fx.Glow(mid, mid, s * 0.34f, Hot(glow, 0.5f), 0.7f);
-                            for (int i = 0; i < skill.Count; i++) { PointF[] trail = IconTrail(s, i / (double)skill.Count); fx.StarHeart(trail[trail.Length - 1].X, trail[trail.Length - 1].Y, s * 0.075f, glow, i); }
+                            for (int i = 0; i < skill.Count; i++) { PointF[] trail = IconTrail(s, i / (double)skill.Count); fx.StarHeart(trail[trail.Length - 1].X, trail[trail.Length - 1].Y, s * 0.062f, glow, i, 1f); }
                         }
                         if (skill.Shape == SkillShape.Dash) fx.Glow(s * 0.68f, s * 0.30f, s * 0.34f, Hot(glow, 0.6f), 0.9f);
                         if (skill.Shape != SkillShape.Bolt) return;

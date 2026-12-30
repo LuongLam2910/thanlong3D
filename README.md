@@ -67,6 +67,7 @@
 - **Đánh được mọi người trong phòng**, kể cả bạn chưa bấm PK: họ vẫn thấy chiêu, mất máu và bị trói như thường. Cả hai bên cần cùng phiên bản; bạn nào dùng bản cũ thì trên đầu hiện chữ nhắc cập nhật.
 - **Máu, hồi sinh, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
 - **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; Pikachu: `W` 12%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
+- **Linh thú càng to, chiêu càng to và càng xa**, áp dụng cho mọi con. To gấp đôi thì chiêu rộng gấp đôi và xa gấp rưỡi, sát thương giữ nguyên; bù lại thân to cũng dễ bị trúng hơn. Cỡ tính theo sao và mục **Cỡ linh thú** trong `MENU`; ở võ đài chỉ tính theo sao.
 - Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 500 • 2★ 750 • 3★ 1.125 • 4★ 1.688 • 5★ 2.531, tự hồi 2% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Tung đủ bốn chiêu ngay khi hồi thì chừng 40 giây là cạn, khoảng 15 `Q`, 8 `W`, 5 `E`, 2 `R`.
 - **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, và máu theo cấp sao: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, trang bị không cộng máu, công, giáp.
 
@@ -81,7 +82,7 @@
 |:---:|:---|:---:|:---:|
 | `Q` | **Song Long Phân Ảnh**: bắn một tia sáng; bấm `Q` lần nữa, trúng ai hoặc hết tầm thì tách thành 2 tia vuông góc sang hai bên. Mỗi người chỉ dính một lần, mất 15% máu | 3% | 3 giây |
 | `W` | **Tinh Tú Hoàn Vũ**: 3 ngôi sao (5★: 4 sao) xoay quanh rồng trong 4 giây, đứng trong vòng xoay suốt mất 20% máu, áp sát rồng thì không dính | 4,5% | 7 giây |
-| `E` | **Địa Long Chấn**: đất nứt rồi gai đá trồi lên, hất tung và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 9% | 8 giây |
+| `E` | **Địa Long Chấn**: đất nứt rồi núi lửa phun trào, hất tung kẻ địch và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 9% | 8 giây |
 | `R` | **Thiên Long Phá Diệt**: khóa người gần con trỏ nhất, ngắm 1 giây (5★: 0,8 giây) rồi bắn luồng sức mạnh đuổi theo tới cùng, mất 50% máu; bị choáng lúc đang ngắm thì hỏng | 25% | 22,5 giây |
 
 Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app. Xích Dương và Ngộ Không đang dùng chiêu tạm.
@@ -202,7 +203,8 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `MascotSkills.cs`: Bốn chiêu Q W E R của từng linh thú: sát thương, mana, hồi chiêu, tầm. Muốn sửa chiêu thì sửa ở đây.
 - `PkArena.cs`: Luật của chiêu: tung chiêu, trúng đòn, khiên, trói, về tổ và báo cho bạn bè, trong phòng đấu cũng như ở võ đài.
 - `PkStage.cs`: Võ đài Thiên Vân Đài: kích thước, đường biên sàn đấu, chỗ đặt tổ, lư lửa và ảnh nền.
-- `PkEffects.cs`: Hình của các chiêu: cầu lửa, lưới, khiên cánh, luồng lửa, tia sáng, sao xoay, gai đá, tâm ngắm và biểu tượng chiêu.
+- `PkEffects.cs`: Hình của các chiêu: cầu lửa, lưới, khiên cánh, luồng lửa, tia sáng, sao xoay, tâm ngắm và biểu tượng chiêu.
+- `RockArt.cs`: Núi lửa, gai đá, đá vụn, khói bụi và hố đất của chiêu Địa Long Chấn.
 - `PkScene.cs`: Vẽ chiêu, khiên, chữ sát thương và vòng tầm chiêu; nối chiêu vào phòng đấu trên màn hình.
 - `PkArenaForm.cs`: Lúc bật PK: giữ phím và chuột, thanh chiêu, khung nhìn và bản đồ nhỏ của võ đài.
 - `FrameEngine.cs`: Đồng hồ khung hình chạy theo tần số quét của màn hình (60/75/144 Hz…), mặt vẽ trong suốt dùng chung bộ nhớ với Windows và chia việc vẽ cho mọi nhân CPU.

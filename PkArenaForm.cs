@@ -862,7 +862,6 @@ namespace DesktopDragon3D
                 foreach (PkFighter f in _arena.Fighters)
                     g.DrawImageUnscaled(_nest, (int)(_scene.SeenX(f.NestX) - _nest.Width * 0.5f), (int)(_scene.SeenY(f.NestY) + 58f * _k - _nest.Height * 0.5f));
                 if (_held >= 0 && me.Alive) _scene.DrawRange(g, me, _held, CursorAt);
-                _scene.DrawRock(g);
 
                 g.Flush(FlushIntention.Sync);
                 _scene.DrawGround(g, _canvas, true, Braziers);

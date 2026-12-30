@@ -21,7 +21,7 @@ namespace DesktopDragon3D
         public RealmInfo Look;
 
         public float X, Y, VX, VY;              // middle of the body, in arena units
-        public float Size = 1f;                 // how big it is, compared to a mascot of the big arena
+        public float Size = 1f;                 // how big it is, compared to a mascot with five stars in the big arena; its skills grow with it
         public float GoalX, GoalY;              // where it is heading; for a friend: where it was last reported
         public float NestX, NestY;
         public bool AtNest;                     // on the desktop: it sits on its nest
@@ -33,6 +33,8 @@ namespace DesktopDragon3D
         public float DashLeft, DashVX, DashVY;
         public float KickLeft, KickVX, KickVY;  // on the desktop: being thrown back
         public float TossLeft, TossFull, TossHigh;  // thrown up into the air, and down again by the time it is over
+        public float TossX, TossY;              // from where,
+        public PkShot TossBy;                   // and by what
 
         public int Hp = 1, MaxHp = 1;
         public float Mana, MaxMana = 1f;
@@ -90,11 +92,14 @@ namespace DesktopDragon3D
         public bool Done;
         public List<PkFighter> Struck = new List<PkFighter>();      // nobody is hit twice by the same shot
         public bool Half;                       // of a ray that has split; both halves share Struck with it
+        public float Size = 1f;                 // of its thrower when it was thrown
         public PkFighter Target;                // whom an aimed shot goes for,
         public float AimX, AimY;                // where that one was last seen,
         public bool Flying;                     // and whether it has left the mouth
         public Dictionary<PkFighter, float> Due;    // the age at which a circling star may hit somebody again
 
+        public float Radius { get { return Skill.RadiusAt(Size); } }
+        public float Range { get { return Skill.RangeAt(Size); } }
         public bool Pouring { get { return Skill.Shape == SkillShape.Beam && Age >= Skill.Delay; } }
     }
 
@@ -112,6 +117,7 @@ namespace DesktopDragon3D
         public const float ViewWidth = 1600f, ViewHeight = 900f, BodyRadius = 52f;      // the view: what one screen shows
         public const float RestSeconds = 5f, NestCooldown = 15f, BreathReach = 280f;
         public const float WalkSpeed = 430f;
+        public const float LeastSize = 0.55f, MostSize = 2f;
         private const float Margin = 60f, RespawnSeconds = 4f, SafeSeconds = 2f;
         private const float HaltNear = 115f, HaltFoe = 300f;    // how far from the cursor the mascot stops
         private const float RootBreak = 3f, Tick = SkillBook.FireTick;
@@ -133,7 +139,8 @@ namespace DesktopDragon3D
 
         // For the pictures: a skill was thrown, went off somewhere, or something is worth telling above a mascot.
         public event Action<PkFighter, MascotSkill> SkillCast;
-        public event Action<PkFighter, MascotSkill, float, float> SkillLanded;
+        public event Action<PkShot, float, float> SkillLanded;
+        public event Action<PkFighter, bool> Thrown;                    // up into the air; true: it has just come down again
         public event Action<PkShot> Released;                           // a ray has split, or an aimed shot has left the mouth
         public event Action<PkFighter, string, Color, bool> Said;
         public event Action<PkFighter, int, bool, bool> Wounded;        // how much, a critical hit, caught by the shield
@@ -149,6 +156,9 @@ namespace DesktopDragon3D
             Me.IsMe = true;
             Me.Uid = state.PlayerUid;
         }
+
+        // How big a mascot is drawn in the big arena: every star a little bigger than the one before.
+        public static float SizeOf(int form) { return 0.74f + 0.065f * (Math.Max(1, Math.Min(MascotCatalog.MaxStar, form)) - 1); }
 
         public bool OnDesktop { get { return Place == PkPlace.Desktop; } }
 
@@ -236,7 +246,7 @@ namespace DesktopDragon3D
             f.Y = y;
             f.MouthX = mouth.X;
             f.MouthY = mouth.Y;
-            f.Size = size;
+            f.Size = Math.Max(LeastSize, Math.Min(MostSize, size));
             f.AtNest = atNest;
             if (f.IsRemote || !Steered || f.GoingHome || f.Resting) f.Facing = facing;
         }
@@ -285,7 +295,7 @@ namespace DesktopDragon3D
             foreach (PkFighter o in Fighters)
             {
                 if (o == f || !o.Alive || o.Resting) continue;
-                float dx = o.X - f.X, dy = o.Y - f.Y, reach = skill.Range + o.Body, off = (o.X - x) * (o.X - x) + (o.Y - y) * (o.Y - y);
+                float dx = o.X - f.X, dy = o.Y - f.Y, reach = skill.RangeAt(f.Size) + o.Body, off = (o.X - x) * (o.X - x) + (o.Y - y) * (o.Y - y);
                 if (dx * dx + dy * dy > reach * reach || off >= least) continue;
                 least = off;
                 best = o;
@@ -318,7 +328,7 @@ namespace DesktopDragon3D
             float speed = Math.Max(1f, (float)Math.Sqrt(s.VX * s.VX + s.VY * s.VY));
             for (int side = -1; side <= 1; side += 2)
             {
-                PkShot half = AddShot(s.Owner, s.Slot, s.Skill, s.X, s.Y, s.Skill.ForkRange / s.Skill.ForkSpeed);
+                PkShot half = AddShot(s.Owner, s.Slot, s.Skill, s.X, s.Y, s.Skill.ForkRangeAt(s.Size) / s.Skill.ForkSpeed, s.Size);
                 half.VX = -s.VY / speed * side * s.Skill.ForkSpeed;
                 half.VY = s.VX / speed * side * s.Skill.ForkSpeed;
                 half.Half = true;
@@ -378,20 +388,22 @@ namespace DesktopDragon3D
             }
             f.Mana -= f.Cost(slot);
             PointF from = f.Mouth;
-            Launch(f, slot, from, aim, true, target);
+            Launch(f, slot, from, aim, true, target, f.Size);
             if (f.IsMe) TellSkill(OnDesktop ? "SKC" : "PKC", slot, from, aim, target);
             return CastResult.Done;
         }
 
         private void TellSkill(string what, int slot, PointF from, PointF aim, PkFighter target)
         {
-            _room.SendArenaPacket(string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4:F0}|{5:F0}|{6:F0}|{7:F0}",
-                what, _state.PlayerUid, Guid.NewGuid().ToString("N").Substring(0, 8), slot, from.X, from.Y, aim.X, aim.Y) + (target != null ? "|" + target.Uid : ""));
+            _room.SendArenaPacket(string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4:F0}|{5:F0}|{6:F0}|{7:F0}|{8}|{9:F2}",
+                what, _state.PlayerUid, Guid.NewGuid().ToString("N").Substring(0, 8), slot, from.X, from.Y, aim.X, aim.Y, target != null ? target.Uid : "", Me.Size));
         }
 
-        private void Launch(PkFighter f, int slot, PointF from, PointF aim, bool first, PkFighter target)
+        // size: of the mascot on its own computer. On another screen it may look bigger or smaller, but its skills reach equally far everywhere.
+        private void Launch(PkFighter f, int slot, PointF from, PointF aim, bool first, PkFighter target, float size)
         {
             MascotSkill skill = f.Skill(slot);
+            float range = skill.RangeAt(size);
             if (first)
             {
                 f.Casts++;
@@ -426,33 +438,33 @@ namespace DesktopDragon3D
                 for (int i = 0; i < Math.Max(1, skill.Count); i++)
                 {
                     double a = middle + (i - (skill.Count - 1) * 0.5) * skill.Spread * Math.PI / 180.0;
-                    PkShot s = AddShot(f, slot, skill, from.X, from.Y, skill.Range / skill.Speed);
+                    PkShot s = AddShot(f, slot, skill, from.X, from.Y, range / skill.Speed, size);
                     s.VX = (float)Math.Cos(a) * skill.Speed;
                     s.VY = (float)Math.Sin(a) * skill.Speed;
                 }
             }
             else if (skill.Shape == SkillShape.Fork)
             {
-                PkShot s = AddShot(f, slot, skill, from.X, from.Y, skill.Range / skill.Speed);
+                PkShot s = AddShot(f, slot, skill, from.X, from.Y, range / skill.Speed, size);
                 s.VX = dx * skill.Speed;
                 s.VY = dy * skill.Speed;
             }
-            else if (skill.Shape == SkillShape.Orbit) AddShot(f, slot, skill, f.X, f.Y, skill.Hold).Due = new Dictionary<PkFighter, float>();
+            else if (skill.Shape == SkillShape.Orbit) AddShot(f, slot, skill, f.X, f.Y, skill.Hold, size).Due = new Dictionary<PkFighter, float>();
             else if (skill.Shape == SkillShape.Net)
             {
-                PkShot s = AddShot(f, slot, skill, from.X, from.Y, Math.Max(90f, Math.Min(skill.Range, far)) / skill.Speed);
+                PkShot s = AddShot(f, slot, skill, from.X, from.Y, Math.Max(90f, Math.Min(range, far)) / skill.Speed, size);
                 s.VX = dx * skill.Speed;
                 s.VY = dy * skill.Speed;
             }
             else if (skill.Shape == SkillShape.Blast)
             {
-                float reach = aroundSelf ? 0f : Math.Min(skill.Range, far);
-                AddShot(f, slot, skill, from.X + dx * reach, from.Y + dy * reach, skill.Delay);
+                float reach = aroundSelf ? 0f : Math.Min(range, far);
+                AddShot(f, slot, skill, from.X + dx * reach, from.Y + dy * reach, skill.Delay, size);
             }
             else if (skill.Shape == SkillShape.Beam || skill.Shape == SkillShape.Lock)
             {
                 // While it takes aim it is held like one that pours out fire.
-                f.Beam = AddShot(f, slot, skill, from.X, from.Y, skill.Delay + (skill.Shape == SkillShape.Lock ? 8f : skill.Hold));
+                f.Beam = AddShot(f, slot, skill, from.X, from.Y, skill.Delay + (skill.Shape == SkillShape.Lock ? 8f : skill.Hold), size);
                 f.Beam.TickIn = Tick * 0.5f;      // half a beat in, so that every torrent has the same number of beats
                 f.Beam.Target = target;
                 f.Beam.AimX = aim.X;
@@ -463,8 +475,8 @@ namespace DesktopDragon3D
             }
             else if (skill.Shape == SkillShape.Dash)
             {
-                float time = Math.Max(120f, Math.Min(skill.Range, far)) / skill.Speed;
-                AddShot(f, slot, skill, f.X, f.Y, time);
+                float time = Math.Max(120f, Math.Min(range, far)) / skill.Speed;
+                AddShot(f, slot, skill, f.X, f.Y, time, size);
                 if (!f.IsRemote)
                 {
                     f.GoingHome = false;
@@ -476,9 +488,9 @@ namespace DesktopDragon3D
             if (SkillCast != null) SkillCast(f, skill);
         }
 
-        private PkShot AddShot(PkFighter owner, int slot, MascotSkill skill, float x, float y, float life)
+        private PkShot AddShot(PkFighter owner, int slot, MascotSkill skill, float x, float y, float life, float size)
         {
-            PkShot s = new PkShot { Owner = owner, Slot = slot, Skill = skill, X = x, Y = y, Life = life, Seed = _rng.Next(1000) };
+            PkShot s = new PkShot { Owner = owner, Slot = slot, Skill = skill, X = x, Y = y, Life = life, Seed = _rng.Next(1000), Size = size };
             Shots.Add(s);
             return s;
         }
@@ -638,7 +650,8 @@ namespace DesktopDragon3D
             // Another star: as tired as before.
             if (f.MaxMana != maxMana) f.Mana *= maxMana / f.MaxMana;
             f.MaxMana = maxMana;
-            if (OnDesktop) return;      // there the room keeps the health
+            if (OnDesktop) return;      // there the room keeps the health, and its window tells how big it is
+            f.Size = SizeOf(form);
             int maxHp = SkillBook.HpOf(star);
             if (f.MaxHp == maxHp) return;
             if (!f.IsRemote && f.Hp > 0) f.Hp = Math.Max(1, (int)Math.Round((double)f.Hp * maxHp / f.MaxHp));
@@ -682,6 +695,11 @@ namespace DesktopDragon3D
             f.NestWait = Less(f.NestWait, dt);
             f.ShieldLeft = Less(f.ShieldLeft, dt);
             if (f.ShieldLeft <= 0f && (OnDesktop || !f.IsRemote)) f.Shield = 0f;
+            if (f.IsRemote && f.TossLeft > 0f)
+            {
+                f.TossLeft = Less(f.TossLeft, dt);
+                if (f.TossLeft <= 0f && f.Alive && Thrown != null) Thrown(f, true);
+            }
             if (f.IsRemote && f.VolleysLeft > 0)
             {
                 f.VolleyIn -= dt;
@@ -738,7 +756,7 @@ namespace DesktopDragon3D
             f.VolleysLeft--;
             f.VolleyIn += f.Skill(f.VolleySlot).VolleyGap;
             PointF from = f.Mouth, aim = new PointF(f.AimX, f.AimY);
-            Launch(f, f.VolleySlot, from, aim, false, null);
+            Launch(f, f.VolleySlot, from, aim, false, null, f.Size);
             if (f.IsMe) TellSkill(OnDesktop ? "SKV" : "PKV", f.VolleySlot, from, aim, null);
         }
 
@@ -751,7 +769,7 @@ namespace DesktopDragon3D
         }
 
         // Up into the air and down again to where it was, as somebody who is thrown up falls. The rest of the way of one frame.
-        private static bool RunToss(PkFighter f, float dt)
+        private bool RunToss(PkFighter f, float dt)
         {
             if (f.TossLeft <= 0f || !f.Alive)
             {
@@ -759,6 +777,7 @@ namespace DesktopDragon3D
                 bool landed = f.TossFull > 0f && f.Alive;
                 f.TossFull = 0f;
                 if (landed) f.KickVX = f.KickVY = 0f;
+                if (landed && Thrown != null) Thrown(f, true);
                 return landed;
             }
             float t = Math.Min(dt, f.TossLeft), middle = 1f - (f.TossLeft - t * 0.5f) / f.TossFull;
@@ -914,15 +933,15 @@ namespace DesktopDragon3D
                 if (s.Skill.Range <= 0f) { s.X = s.Owner.X; s.Y = s.Owner.Y; }
                 if (s.Age < s.Life) return;
                 s.Done = true;
-                if (SkillLanded != null) SkillLanded(s.Owner, s.Skill, s.X, s.Y);
-                Sweep(s, s.X, s.Y, s.Skill.Radius);
+                if (SkillLanded != null) SkillLanded(s, s.X, s.Y);
+                Sweep(s, s.X, s.Y);
                 return;
             }
             if (shape == SkillShape.Dash)
             {
                 s.X = s.Owner.X;
                 s.Y = s.Owner.Y;
-                Sweep(s, x0, y0, s.Skill.Radius);
+                Sweep(s, x0, y0);
                 if (s.Age >= s.Life || !s.Owner.Alive) s.Done = true;
                 return;
             }
@@ -934,28 +953,31 @@ namespace DesktopDragon3D
                 // Opens where it was thrown to, or on the first one it touches.
                 if (!over && !Touches(s, x0, y0)) return;
                 s.Done = true;
-                if (SkillLanded != null) SkillLanded(s.Owner, s.Skill, s.X, s.Y);
-                Sweep(s, s.X, s.Y, s.Skill.Radius);
+                if (SkillLanded != null) SkillLanded(s, s.X, s.Y);
+                Sweep(s, s.X, s.Y);
                 return;
             }
-            Sweep(s, x0, y0, s.Skill.Radius);
+            Sweep(s, x0, y0);
             bool hit = s.Done;
             if (over) s.Done = true;
             // At the end of its way it splits on every computer at the same time; where it hit somebody only the thrower knows for sure.
             if (s.Done && shape == SkillShape.Fork && !s.Half) Split(s, hit);
         }
 
-        // How far the ring of stars has opened: they wind outwards first and are drawn in again at the end.
+        // How far the ring of stars has opened: they wind outwards first, and fly off a little when they burn out.
         private static float Opened(PkShot s, float age)
         {
-            float grow = Math.Max(0f, Math.Min(1f, age / 0.35f));
-            return (0.15f + 0.85f * grow * (2f - grow)) * Math.Max(0f, Math.Min(1f, (s.Life - age) / 0.2f));
+            float grow = Math.Max(0f, Math.Min(1f, age / 0.35f)), gone = 1f - StarPower(s, age);
+            return 0.15f + 0.85f * grow * (2f - grow) + 0.22f * gone * gone;
         }
+
+        // How brightly the stars still burn.
+        public static float StarPower(PkShot s, float age) { return Math.Max(0f, Math.Min(1f, (s.Life - age) / 0.40f)); }
 
         // Where one of the circling stars is at an age of the skill.
         public static PointF StarAt(PkShot s, int star, float age)
         {
-            float far = s.Skill.Range * Opened(s, age);
+            float far = s.Range * Opened(s, age);
             double a = (star / (double)s.Skill.Count + age / s.Skill.Period) * Math.PI * 2.0;
             return new PointF(s.X + (float)Math.Cos(a) * far, s.Y + (float)Math.Sin(a) * far);
         }
@@ -965,7 +987,8 @@ namespace DesktopDragon3D
             s.X = s.Owner.X;
             s.Y = s.Owner.Y;
             if (s.Age >= s.Life || !s.Owner.Alive || s.Owner.Resting) { s.Done = true; return; }
-            if (Opened(s, s.Age) < 0.6f) return;        // on their way out and back in they spare whoever is close to the dragon
+            // On their way out they spare whoever is close to the dragon, and burnt out they hurt nobody.
+            if (Opened(s, s.Age) < 0.6f || StarPower(s, s.Age) < 0.3f) return;
             for (int i = 0; i < Fighters.Count; i++)
             {
                 PkFighter f = Fighters[i];
@@ -974,11 +997,11 @@ namespace DesktopDragon3D
                 for (int star = 0; star < s.Skill.Count; star++)
                 {
                     PointF was = StarAt(s, star, s.Age - dt), at = StarAt(s, star, s.Age);
-                    if (!Near(f, was.X, was.Y, at.X, at.Y, s.Skill.Radius + f.Body)) continue;
+                    if (!Near(f, was.X, was.Y, at.X, at.Y, s.Radius + f.Body)) continue;
                     // The same star is still touching it for a while; the next hit is that of the next star.
                     s.Due[f] = s.Age + 0.85f * s.Skill.Period / s.Skill.Count;
                     Strike(s, f);
-                    if (SkillLanded != null) SkillLanded(s.Owner, s.Skill, (at.X + f.X) * 0.5f, (at.Y + f.Y) * 0.5f);
+                    if (SkillLanded != null) SkillLanded(s, (at.X + f.X) * 0.5f, (at.Y + f.Y) * 0.5f);
                     break;
                 }
             }
@@ -1018,7 +1041,7 @@ namespace DesktopDragon3D
             s.X = s.AimX;
             s.Y = s.AimY;
             s.Done = true;
-            if (SkillLanded != null) SkillLanded(f, s.Skill, s.X, s.Y);
+            if (SkillLanded != null) SkillLanded(s, s.X, s.Y);
             if (s.Target != null) Strike(s, s.Target);
         }
 
@@ -1048,12 +1071,12 @@ namespace DesktopDragon3D
                 PkFighter o = Fighters[i];
                 if (o == f || !o.Alive) continue;
                 float ox = o.X - s.X, oy = o.Y - s.Y, along = ox * dx + oy * dy;
-                bool within = along > -20f && along < s.Skill.Range + o.Body * 0.5f && Math.Abs(oy * dx - ox * dy) < s.Skill.Radius + o.Body * 0.8f;
+                bool within = along > -20f && along < s.Range + o.Body * 0.5f && Math.Abs(oy * dx - ox * dy) < s.Radius + o.Body * 0.8f;
                 // Breast to breast the mouth is already past the other one: the fire takes hold all the same.
                 bool touching = (o.X - f.X) * (o.X - f.X) + (o.Y - f.Y) * (o.Y - f.Y) < (o.Body + 20f) * (o.Body + 20f);
                 if (!within && !touching) continue;
                 Hurt(f, o, s.Skill.PowerPerHit, s.Skill.AgainstShield);
-                if (SkillLanded != null) SkillLanded(f, s.Skill, o.X, o.Y);
+                if (SkillLanded != null) SkillLanded(s, o.X, o.Y);
             }
         }
 
@@ -1076,18 +1099,18 @@ namespace DesktopDragon3D
         }
 
         // Everybody the shot touches between (x0, y0) and where it is now.
-        private void Sweep(PkShot s, float x0, float y0, float radius)
+        private void Sweep(PkShot s, float x0, float y0)
         {
             bool single = s.Skill.Shape == SkillShape.Bolt && !s.Skill.Pierce || s.Skill.Shape == SkillShape.Fork;
             bool wide = s.Skill.Shape == SkillShape.Blast || s.Skill.Shape == SkillShape.Net;
             for (int i = 0; i < Fighters.Count; i++)
             {
                 PkFighter f = Fighters[i];
-                if (f == s.Owner || !f.Alive || s.Struck.Contains(f) || !Near(s, f, x0, y0, radius + f.Body)) continue;
+                if (f == s.Owner || !f.Alive || s.Struck.Contains(f) || !Near(s, f, x0, y0, s.Radius + f.Body)) continue;
                 s.Struck.Add(f);
                 Strike(s, f);
                 if (wide) continue;
-                if (SkillLanded != null) SkillLanded(s.Owner, s.Skill, f.X, f.Y);
+                if (SkillLanded != null) SkillLanded(s, f.X, f.Y);
                 if (single) { s.Done = true; return; }
             }
         }
@@ -1098,16 +1121,11 @@ namespace DesktopDragon3D
             MascotSkill skill = s.Skill;
             bool guarded = f.Shield > 0f;
             Hurt(by, f, skill.PowerPerHit, skill.AgainstShield);
-            if (f.IsRemote || f.SafeLeft > 0f || !f.Alive) return;
+            if (f.SafeLeft > 0f || !f.Alive) return;
+            if (skill.Toss > 0f && (!f.IsRemote || !f.Outdated && (!OnDesktop || _room.PvpEnabled))) Toss(f, s);
+            if (f.IsRemote) return;
 
             if (skill.Stun > 0f) { f.StunLeft = Math.Max(f.StunLeft, skill.Stun); f.DashLeft = 0f; }
-            if (skill.Toss > 0f)
-            {
-                f.TossLeft = f.TossFull = Math.Max(0.2f, skill.Stun);
-                f.TossHigh = skill.Toss;
-                if (f.IsMe) _stayX = float.NaN;
-                Say(f, "HẤT TUNG!", Color.FromArgb(255, 206, 96), false);
-            }
             if (skill.Root > 0f)
             {
                 if (guarded) Say(f, "KHIÊN CHẶN TRÓI!", Color.FromArgb(150, 225, 255), false);
@@ -1138,6 +1156,19 @@ namespace DesktopDragon3D
                 f.KickVX = dx / far * skill.Push / 0.15f;
                 f.KickVY = dy / far * skill.Push / 0.15f;
             }
+        }
+
+        // A friend's own computer makes it fly; here it only shows at once that it has been thrown up.
+        private void Toss(PkFighter f, PkShot by)
+        {
+            f.TossLeft = f.TossFull = Math.Max(0.2f, by.Skill.Stun);
+            f.TossHigh = by.Skill.Toss;
+            f.TossX = f.X;
+            f.TossY = f.Y;
+            f.TossBy = by;
+            if (f.IsMe) _stayX = float.NaN;
+            Say(f, "HẤT TUNG!", Color.FromArgb(255, 206, 96), false);
+            if (Thrown != null) Thrown(f, false);
         }
 
         private void RunBurn(PkFighter f, float dt)
@@ -1361,7 +1392,10 @@ namespace DesktopDragon3D
             PointF from = new PointF(v[1], v[2]);
             if (Math.Abs(from.X - f.X) > 320f || Math.Abs(from.Y - f.Y) > 320f) from = new PointF(f.X, f.Y);
             PkFighter target = p.Length > 8 ? Fighters.Find(delegate(PkFighter o) { return o != f && o.Uid == p[8]; }) : null;
-            Launch(f, slot, from, new PointF(v[3], v[4]), first, target);
+            float size = f.Size;
+            float[] told;
+            if (Numbers(p, 9, 1, out told)) size = Math.Max(LeastSize, Math.Min(MostSize, told[0]));      // older versions do not tell it
+            Launch(f, slot, from, new PointF(v[3], v[4]), first, target, size);
         }
 
         // The ray of a friend has split, at that place. Nothing to do if it has already done so here.
@@ -1376,7 +1410,7 @@ namespace DesktopDragon3D
                 float x0 = s.Age <= 0f ? f.X : s.X, y0 = s.Age <= 0f ? f.Y : s.Y;
                 s.X = v[1];
                 s.Y = v[2];
-                Sweep(s, x0, y0, s.Skill.Radius);
+                Sweep(s, x0, y0);
             }
             Split(s, false);
         }
