@@ -1,2 +1,2 @@
-- Nhập mã quà tặng: bấm nút Nhập Mã trong menu hoặc trên cửa hàng, gõ mã là nhận quà. Có mã cho dùng thử toàn bộ Skin Rồng và Bộ Lông Phượng Hoàng trong 2 tiếng, hết giờ linh thú tự mặc lại đồ cũ.
-- Quay đầu tự nhiên: rồng, phượng hoàng và dê xoay cả người khi đổi hướng, đầu quay trước rồi cổ, thân và đuôi theo sau, không còn bị lật dẹt.
+- Nút Mang Ra Màn Hình trong cửa hàng: thử món nào ưng thì bấm một cái, linh thú trên màn hình mặc đúng nguyên bộ đang thử.
+- Mã dùng thử 2 tiếng giờ mở mọi trang bị: skin, giáp, vương miện, lụa, mắt, móng vuốt và cả hiệu ứng phun lửa. Hết giờ linh thú tự mặc lại đồ cũ.
