@@ -133,7 +133,7 @@ namespace DesktopDragon3D
                 {
                     bool ready = nirvanaReady || (isLocalPlayer && nirvanaCooldown <= 0.01f);
                     string nbLabel = ready
-                        ? "★Niết Bàn"
+                        ? "Niết Bàn"
                         : (isLocalPlayer ? string.Format("NB {0:F0}s", Math.Ceiling(nirvanaCooldown)) : "");
                     if (nbLabel.Length > 0)
                     {
@@ -163,7 +163,7 @@ namespace DesktopDragon3D
             string rankPrefix = (phoenixStar > 0)
                 ? (new string('★', phoenixStar) + new string('☆', Math.Max(0, PhoenixCatalog.MaxStar - phoenixStar)))
                 : (new string('★', effDStar) + new string('☆', Math.Max(0, DragonCatalog.MaxStar - effDStar)) + " Lv." + level);
-            string tagText = string.Format("{0}  {1} • LC {2:N0}", rankPrefix, nickname, combatPower);
+            string tagText = string.Format("{0}  {1} • Lực chiến {2:N0}", rankPrefix, nickname, combatPower);
             using (Font fTag = new Font("Segoe UI", 7.6f, FontStyle.Bold))
             {
                 SizeF tsz = g.MeasureString(tagText, fTag);
@@ -266,107 +266,280 @@ namespace DesktopDragon3D
     }
 
     // =========================================================================
-    // MULTIPLAYER ARENA, PVP CONTROL & LIVE ROOM CHAT WINDOW
-    // (Supports Full Arena Studio View + Compact Corner Chat/PK HUD!)
+    // PEOPLE IN THE ROOM: PICTURE, STRENGTH, HEALTH AND SCORE
+    // =========================================================================
+    internal sealed class RoomPeopleList : DarkScroll
+    {
+        public sealed class Row
+        {
+            public string Uid;              // null: the user
+            public string Name;
+            public string Below;
+            public MascotKind Kind;
+            public int Star;
+            public int Hp;
+            public int MaxHp;
+            public int Kills;
+            public int Deaths;
+            public string Action;           // text of its button, or null
+            public bool ActionDone;
+        }
+
+        private readonly MascotAvatars _avatars;
+        private List<Row> _rows = new List<Row>();
+
+        public event Action<string> ActionClicked;
+
+        public RoomPeopleList(MascotAvatars avatars)
+        {
+            _avatars = avatars;
+            AccessibleName = "Người trong phòng";
+        }
+
+        private static int RowH { get { return UiKit.U(66); } }
+
+        public void SetRows(List<Row> rows)
+        {
+            _rows = rows;
+            ContentHeight = rows.Count * RowH + UiKit.U(4);
+            Invalidate();
+        }
+
+        private Rectangle ActionBox(int y)
+        {
+            return new Rectangle(Width - UiKit.U(94), y + UiKit.U(33), UiKit.U(80), UiKit.U(25));
+        }
+
+        protected override void PaintContent(Graphics g, int y)
+        {
+            const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            y += UiKit.U(2);
+            foreach (Row r in _rows)
+            {
+                bool me = r.Uid == null;
+                Rectangle row = new Rectangle(UiKit.U(4), y + UiKit.U(2), Width - UiKit.U(14), RowH - UiKit.U(4));
+                UiKit.FillRound(g, row, UiKit.U(8), me ? Color.FromArgb(28, 42, 44) : UiKit.Card);
+                _avatars.Draw(g, UiKit.U(12), y + UiKit.U(12), UiKit.U(42), r.Kind, r.Star, false);
+
+                int left = UiKit.U(64), right = Width - UiKit.U(18);
+                string score = "Thắng " + r.Kills + " · Thua " + r.Deaths;
+                int sw = TextRenderer.MeasureText(g, score, UiKit.Text(11f, true), Size.Empty, TextFormatFlags.NoPadding).Width;
+                TextRenderer.DrawText(g, score, UiKit.Text(11f, true), new Point(right - sw, y + UiKit.U(9)), UiKit.Gold, TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, r.Name, UiKit.Text(13f, true), new Rectangle(left, y + UiKit.U(6), right - sw - left - UiKit.U(8), UiKit.U(20)), UiKit.White, flags);
+                int textRight = r.Action == null ? right : ActionBox(y).X - UiKit.U(8);
+                TextRenderer.DrawText(g, r.Below, UiKit.Text(11f), new Rectangle(left, y + UiKit.U(25), textRight - left, UiKit.U(16)), UiKit.Quiet, flags);
+
+                Rectangle bar = new Rectangle(left, y + UiKit.U(43), textRight - left, UiKit.U(14));
+                UiKit.FillRound(g, bar, bar.Height / 2f, Color.FromArgb(62, 54, 84));
+                float part = Math.Max(0f, Math.Min(1f, r.Hp / (float)Math.Max(1, r.MaxHp)));
+                if (part > 0f) UiKit.FillRound(g, new Rectangle(bar.X, bar.Y, Math.Max(bar.Height, (int)(bar.Width * part)), bar.Height), bar.Height / 2f, me ? Color.FromArgb(32, 142, 96) : Color.FromArgb(190, 56, 52));
+                TextRenderer.DrawText(g, string.Format("{0:N0} / {1:N0}", r.Hp, r.MaxHp), UiKit.Text(11f, true), bar, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+
+                if (r.Action != null)
+                {
+                    Rectangle a = ActionBox(y);
+                    Color back = r.ActionDone ? UiKit.Panel : a.Contains(Mouse) ? UiKit.Mix(UiKit.Go, Color.White, 0.12f) : UiKit.Go;
+                    UiKit.FillRound(g, a, UiKit.U(6), back);
+                    TextRenderer.DrawText(g, r.Action, UiKit.Text(11f, true), a, r.ActionDone ? UiKit.Quiet : Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                }
+                y += RowH;
+            }
+        }
+
+        private Row OnAction(Point p)
+        {
+            int inside = p.Y + Scroll - UiKit.U(2), i = inside / RowH;
+            if (inside < 0 || i >= _rows.Count) return null;
+            Row r = _rows[i];
+            return r.Action != null && !r.ActionDone && ActionBox(i * RowH).Contains(p.X, inside) ? r : null;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            Cursor = OnAction(e.Location) != null ? Cursors.Hand : Cursors.Default;
+        }
+
+        protected override void OnPressed(MouseEventArgs e)
+        {
+            Row r = e.Button == MouseButtons.Left ? OnAction(e.Location) : null;
+            if (r != null && ActionClicked != null) ActionClicked(r.Uid);
+        }
+    }
+
+    // =========================================================================
+    // WHAT IS SAID AND WHAT HAPPENS IN THE ROOM
+    // =========================================================================
+    internal sealed class RoomChatView : DarkScroll
+    {
+        private sealed class Piece
+        {
+            public RoomChatMessage Message;
+            public int Y;
+            public int Height;
+        }
+
+        private const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl;
+        private readonly List<Piece> _pieces = new List<Piece>();
+        private List<RoomChatMessage> _messages = new List<RoomChatMessage>();
+
+        public string WhenEmpty = "";
+
+        public RoomChatView() { AccessibleName = "Trò chuyện trong phòng"; }
+
+        private int TextLeft { get { return UiKit.U(50); } }
+        private int TextWidth { get { return Math.Max(UiKit.U(80), Width - TextLeft - UiKit.U(16)); } }
+
+        public void Show(List<RoomChatMessage> messages)
+        {
+            bool follow = IsAtEnd;
+            _messages = messages;
+            Arrange();
+            if (follow) Scroll = MaxScroll;
+            Invalidate();
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            bool follow = IsAtEnd;
+            Arrange();
+            if (follow) Scroll = MaxScroll;
+        }
+
+        private void Arrange()
+        {
+            _pieces.Clear();
+            int y = UiKit.U(8);
+            foreach (RoomChatMessage m in _messages)
+            {
+                int h = TextRenderer.MeasureText(m.Text, UiKit.Text(m.IsSystemOrKillFeed ? 12f : 13f), new Size(TextWidth, int.MaxValue), Wrap).Height;
+                if (!m.IsSystemOrKillFeed) h += UiKit.U(17);
+                _pieces.Add(new Piece { Message = m, Y = y, Height = h });
+                y += h + UiKit.U(8);
+            }
+            ContentHeight = y;
+        }
+
+        protected override void PaintContent(Graphics g, int top)
+        {
+            if (_pieces.Count == 0)
+                TextRenderer.DrawText(g, WhenEmpty, UiKit.Text(13f), new Rectangle(UiKit.U(14), UiKit.U(12), Width - UiKit.U(28), Height - UiKit.U(20)), UiKit.Quiet, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            foreach (Piece p in _pieces)
+            {
+                int y = top + p.Y;
+                if (y > Height) break;
+                if (y + p.Height < 0) continue;
+                RoomChatMessage m = p.Message;
+                TextRenderer.DrawText(g, m.TimeLocal.ToString("HH:mm"), UiKit.Text(11f), new Point(UiKit.U(10), y + UiKit.U(1)), Color.FromArgb(134, 126, 158), TextFormatFlags.NoPadding);
+                if (!m.IsSystemOrKillFeed)
+                {
+                    TextRenderer.DrawText(g, m.SenderName, UiKit.Text(12f, true), new Rectangle(TextLeft, y, TextWidth, UiKit.U(17)), m.NameColor, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+                    y += UiKit.U(17);
+                }
+                TextRenderer.DrawText(g, m.Text, UiKit.Text(m.IsSystemOrKillFeed ? 12f : 13f), new Rectangle(TextLeft, y, TextWidth, p.Height), m.IsSystemOrKillFeed ? UiKit.Mix(UiKit.Gold, UiKit.Panel, 0.18f) : UiKit.White, Wrap);
+            }
+        }
+    }
+
+    // =========================================================================
+    // THE ARENA WINDOW: ENTER A ROOM, FIGHT AND TALK. IT ALSO HAS A SMALL FORM FOR A CORNER.
     // =========================================================================
     internal sealed class MultiplayerLobbyForm : Form
     {
         private readonly DragonStateData _state;
         private readonly DragonRoomManager _room;
+        private readonly FriendHub _hub;
+        private readonly MascotAvatars _avatars;
+        private readonly HashSet<string> _asked = new HashSet<string>();     // people here who were sent a friend request
+        private bool _compact;
 
-        private bool _compactMode = false;
-        private bool _dragging = false;
-        private Point _dragScreenStart;
-        private Point _dragFormStart;
-
-        // Titlebar
-        private Panel _headerPanel;
-        private Label _lblTitle;
-        private Button _btnSwitchMascot;
-        private Button _btnCompactToggle;
-        private Button _btnOpenShop;
+        private readonly Panel _header = new Panel();
+        private Label _title;
+        private Button _btnFriends;
+        private Button _btnShop;
+        private Button _btnCompact;
         private Button _btnClose;
 
-        // Identity & My Combat Power Strip
-        private Panel _profilePanel;
-        private TextBox _txtNickname;
-        private Button _btnSaveNick;
-        private Label _lblMyCombatStats;
+        private readonly Panel _me = new Panel();
+        private Label _nameLabel;
+        private CueTextBox _name;
+        private Button _btnName;
+        private Button _btnMascot;
+        private Label _stats;
 
-        // Room Connection Panel (Online 6-Digit Code + LAN Auto-Discovery)
-        private Panel _connPanel;
-        private Button _btnCreateOnline;
-        private TextBox _txtRoomCode;
-        private Button _btnJoinOnline;
-        private Button _btnCopyCode;
+        // Before a room is entered: one line for the Internet, one for the local network.
+        private readonly Panel _enter = new Panel();
+        private Button _btnCreate;
+        private CueTextBox _code;
+        private Button _btnJoin;
+        private Label _codeHint;
         private Button _btnHostLan;
-        private ComboBox _cmbLanRooms;
+        private CueTextBox _address;
         private Button _btnJoinLan;
-        private Button _btnLeaveRoom;
-        private Label _lblConnStatus;
+        private Button _btnFound;
+        private List<DiscoveredLanRoom> _found = new List<DiscoveredLanRoom>();
 
-        // PvP Mode & Auto-PK Controls Bar
-        private Panel _pvpBar;
-        private Button _btnTogglePvp;
-        private Button _btnToggleAutoPk;
-        private Button _btnResetScores;
+        private readonly Panel _inside = new Panel();
+        private Label _roomCode;
+        private Label _status;
+        private Button _btnCopy;
+        private Button _btnInvite;
+        private Button _btnLeave;
 
-        // Live Dragon Roster / Scoreboard
-        private Panel _rosterContainer;
-        private Label _lblRosterHeader;
-        private ListBox _lstRoster;
+        private readonly Panel _fight = new Panel();
+        private SwitchRow _pvp;
+        private SwitchRow _auto;
+        private Button _btnReset;
 
-        // Live Room Chat Panel (Custom Owner-Drawn Anti-Aliased Dark RPG Chat Feed!)
-        private Panel _chatContainer;
-        private Label _lblChatHeader;
-        private ListBox _lstChat;
-        private TextBox _txtChatInput;
-        private Button _btnSendChat;
-
-        private readonly List<DiscoveredLanRoom> _cachedLanList = new List<DiscoveredLanRoom>();
+        private Label _peopleTitle;
+        private RoomPeopleList _people;
+        private Label _chatTitle;
+        private RoomChatView _chat;
+        private CueTextBox _input;
+        private Button _btnSend;
 
         public event Action OpenShopRequested;
+        public event Action OpenFriendsRequested;
         public event Action SwitchMascotRequested;
+        public event Action ProfileChanged;
 
-        public MultiplayerLobbyForm(DragonStateData state, DragonRoomManager room, Icon appIcon)
+        public MultiplayerLobbyForm(DragonStateData state, DragonRoomManager room, FriendHub hub, DragonAssetBundle assets, Icon appIcon)
         {
             _state = state;
             _room = room;
+            _hub = hub;
+            _avatars = new MascotAvatars(assets);
 
-            Text = "Đấu Trường Thần Long Online — Phòng Bạn Bè, PK & Chat";
+            Text = "Phòng đấu — Thần Long 3D";
             Icon = appIcon;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
-            BackColor = Color.FromArgb(18, 15, 27);
-            ForeColor = Color.FromArgb(242, 238, 250);
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular);
+            KeyPreview = true;
             DoubleBuffered = true;
+            BackColor = UiKit.Back;
+            ForeColor = UiKit.White;
+            Font = UiKit.Text(13f);
 
-            BuildControls();
-            ApplyLayout(true);
+            Build();
+            Arrange(true);
             RefreshAllRoomUi();
-            RebuildFullChatLog();
+            _chat.Show(_room.ChatMessages);
 
             _room.RoomUiChanged += SafeRefreshFromRoom;
-            _room.ChatMessageAdded += SafeAppendChatFromRoom;
+            _room.ChatMessageAdded += SafeShowChat;
         }
 
-        protected override void OnFormClosing(FormClosingEventArgs e)
+        protected override void Dispose(bool disposing)
         {
-            _room.RoomUiChanged -= SafeRefreshFromRoom;
-            _room.ChatMessageAdded -= SafeAppendChatFromRoom;
-            base.OnFormClosing(e);
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            RealmInfo realm = _state.GetActiveLook();
-            using (Pen outer = new Pen(Color.FromArgb(220, realm.PrimaryColor), 2f))
+            if (disposing)
             {
-                e.Graphics.DrawRectangle(outer, 1, 1, Width - 3, Height - 3);
+                _room.RoomUiChanged -= SafeRefreshFromRoom;
+                _room.ChatMessageAdded -= SafeShowChat;
+                _avatars.Dispose();
             }
+            base.Dispose(disposing);
         }
 
         private void SafeRefreshFromRoom()
@@ -376,817 +549,531 @@ namespace DesktopDragon3D
             RefreshAllRoomUi();
         }
 
-        private void SafeAppendChatFromRoom(RoomChatMessage msg)
+        private void SafeShowChat(RoomChatMessage msg)
         {
             if (IsDisposed) return;
-            if (InvokeRequired) { BeginInvoke(new Action<RoomChatMessage>(AppendSingleChatLine), msg); return; }
-            AppendSingleChatLine(msg);
+            if (InvokeRequired) { BeginInvoke(new Action<RoomChatMessage>(SafeShowChat), msg); return; }
+            _chat.Show(_room.ChatMessages);
         }
 
-        private void BuildControls()
+        // ---------------------------------------------------------------------
+        // Controls
+        // ---------------------------------------------------------------------
+        private static Button Add(Control to, string text, Color back, Action click)
         {
-            // 1. Royal Draggable Titlebar
-            _headerPanel = new Panel { BackColor = Color.FromArgb(30, 22, 44) };
-            _headerPanel.MouseDown += OnHdrDown;
-            _headerPanel.MouseMove += OnHdrMove;
-            _headerPanel.MouseUp += OnHdrUp;
+            Button b = UiKit.Button(text, back);
+            b.Click += delegate { click(); };
+            to.Controls.Add(b);
+            return b;
+        }
 
-            _lblTitle = new Label
+        private static Label Add(Control to, Label label)
+        {
+            to.Controls.Add(label);
+            return label;
+        }
+
+        private static void OnEnter(TextBox box, Action act)
+        {
+            box.KeyDown += delegate(object s, KeyEventArgs e)
             {
-                UseMnemonic = false,
-                Text = "★ ĐẤU TRƯỜNG & PHÒNG CHAT THẦN LONG ONLINE",
-                Font = new Font("Segoe UI", 9.8f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(255, 218, 90),
-                Location = new Point(12, 9),
-                AutoSize = true
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = e.Handled = true;
+                act();
             };
-            _lblTitle.MouseDown += OnHdrDown;
-            _lblTitle.MouseMove += OnHdrMove;
-            _lblTitle.MouseUp += OnHdrUp;
-            _headerPanel.Controls.Add(_lblTitle);
+        }
 
-            _btnSwitchMascot = MakeBtn("", new Point(0, 5), new Size(128, 28), Color.FromArgb(136, 62, 22));
-            _btnSwitchMascot.Click += delegate
+        private void Build()
+        {
+            _header.BackColor = Color.FromArgb(30, 24, 44);
+            _title = Add(_header, UiKit.Label("Phòng đấu", 15f, true, UiKit.Gold));
+            _btnFriends = Add(_header, "Bạn bè", UiKit.Plain, delegate { if (OpenFriendsRequested != null) OpenFriendsRequested(); });
+            _btnShop = Add(_header, "Cửa hàng", UiKit.Plain, delegate { if (OpenShopRequested != null) OpenShopRequested(); });
+            _btnCompact = Add(_header, "", UiKit.Plain, delegate { _compact = !_compact; Arrange(true); });
+            _btnClose = Add(_header, "✕", UiKit.End, Hide);
+            _btnClose.AccessibleName = "Đóng";
+            UiKit.DragBy(this, _header, _title);
+            Controls.Add(_header);
+
+            foreach (Panel p in new Panel[] { _me, _enter, _inside, _fight })
             {
-                int next = Array.IndexOf(MascotCatalog.All, _state.ActiveMascot) + 1;
-                _state.ActiveMascot = MascotCatalog.All[next % MascotCatalog.All.Length];
-                _state.Save();
-                _room.RecalculateLocalCombatStats(false);
-                if (SwitchMascotRequested != null) SwitchMascotRequested();
-                RefreshAllRoomUi();
-            };
-            _headerPanel.Controls.Add(_btnSwitchMascot);
+                p.BackColor = UiKit.Panel;
+                Controls.Add(p);
+            }
 
-            _btnOpenShop = MakeBtn("Bảo Các Đổi Giáp", new Point(0, 5), new Size(120, 28), Color.FromArgb(108, 72, 20));
-            _btnOpenShop.Click += delegate { if (OpenShopRequested != null) OpenShopRequested(); };
-            _headerPanel.Controls.Add(_btnOpenShop);
+            _nameLabel = Add(_me, UiKit.Label("Tên", 13f, true, UiKit.White));
+            _name = UiKit.Box("Tên của bạn", FriendHub.MaxName);
+            _name.Text = _state.PlayerNickname;
+            OnEnter(_name, SaveName);
+            _me.Controls.Add(_name);
+            _btnName = Add(_me, "Lưu", UiKit.Go, SaveName);
+            _name.TextChanged += delegate { ShowNameButton(); };
+            _btnMascot = Add(_me, "", UiKit.Plain, ChooseMascot);
+            _stats = Add(_me, UiKit.Label("", 12f, false, UiKit.Quiet));
+            _stats.AutoEllipsis = true;
 
-            _btnCompactToggle = MakeBtn("« Thu Gọn Góc", new Point(0, 5), new Size(118, 28), Color.FromArgb(62, 48, 94));
-            _btnCompactToggle.Click += delegate
+            Add(_enter, UiKit.Label("Qua Internet", 13f, true, UiKit.White)).Bounds = UiKit.R(12, 14, 100, 20);
+            _btnCreate = Add(_enter, "Tạo phòng mới", UiKit.Main, delegate
             {
-                _compactMode = !_compactMode;
-                ApplyLayout(true);
-            };
-            _headerPanel.Controls.Add(_btnCompactToggle);
+                SaveName();
+                _room.HostOrJoinOnlineRoom(_room.CreateRandom6DigitRoomCode(), true);
+            });
+            _code = UiKit.Box("Nhập mã phòng", 10);
+            OnEnter(_code, JoinByCode);
+            _enter.Controls.Add(_code);
+            _btnJoin = Add(_enter, "Vào phòng", UiKit.Go, JoinByCode);
+            _codeHint = Add(_enter, UiKit.Label("", 12f, false, UiKit.Quiet));
+            Add(_enter, UiKit.Label("Cùng Wi-Fi", 13f, true, UiKit.White)).Bounds = UiKit.R(12, 50, 100, 20);
+            _btnHostLan = Add(_enter, "Mở phòng LAN", UiKit.Plain, delegate { SaveName(); _room.HostLanRoom(); });
+            _address = UiKit.Box("Địa chỉ IP của chủ phòng", 60);
+            OnEnter(_address, JoinByAddress);
+            _enter.Controls.Add(_address);
+            _btnJoinLan = Add(_enter, "Vào phòng", UiKit.Go, JoinByAddress);
+            _btnFound = Add(_enter, "", UiKit.Plain, ShowFoundRooms);
 
-            _btnClose = MakeBtn("✕", new Point(0, 5), new Size(34, 28), Color.FromArgb(92, 28, 38));
-            _btnClose.Click += delegate { Hide(); };
-            _headerPanel.Controls.Add(_btnClose);
-            Controls.Add(_headerPanel);
+            _roomCode = Add(_inside, UiKit.Label("", 20f, true, Color.FromArgb(126, 226, 255)));
+            _status = Add(_inside, UiKit.Label("", 12f, false, UiKit.Quiet));
+            _status.AutoEllipsis = true;
+            _btnCopy = Add(_inside, "Sao chép mã", UiKit.Plain, delegate { FriendsForm.Copy(_room.RoomCode); _btnCopy.Text = "✓ Đã sao chép"; });
+            _btnInvite = Add(_inside, "Mời bạn bè ▾", UiKit.Main, InviteFriends);
+            _btnLeave = Add(_inside, "Rời phòng", UiKit.End, delegate { _room.LeaveRoom(true); });
 
-            // 2. Player Identity & Combat Stats Panel
-            _profilePanel = new Panel { BackColor = Color.FromArgb(24, 19, 36) };
-            Label lNick = new Label
-            {
-                Text = "Tên Rồng:",
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                Location = new Point(10, 9),
-                AutoSize = true
-            };
-            _profilePanel.Controls.Add(lNick);
-
-            _txtNickname = new TextBox
-            {
-                Text = _state.PlayerNickname,
-                MaxLength = 16,
-                BackColor = Color.FromArgb(36, 30, 54),
-                ForeColor = Color.FromArgb(255, 232, 130),
-                BorderStyle = BorderStyle.FixedSingle,
-                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
-                Bounds = new Rectangle(78, 6, 126, 23)
-            };
-            _profilePanel.Controls.Add(_txtNickname);
-
-            _btnSaveNick = MakeBtn("Lưu Tên", new Point(208, 5), new Size(68, 25), Color.FromArgb(46, 86, 66));
-            _btnSaveNick.Click += delegate
-            {
-                string clean = (_txtNickname.Text ?? "").Trim();
-                if (clean.Length > 0)
-                {
-                    _state.PlayerNickname = clean;
-                    _state.Save();
-                    RefreshAllRoomUi();
-                }
-            };
-            _profilePanel.Controls.Add(_btnSaveNick);
-
-            _lblMyCombatStats = new Label
-            {
-                Font = new Font("Segoe UI", 8.4f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(115, 245, 200),
-                Location = new Point(286, 9),
-                AutoSize = true
-            };
-            _profilePanel.Controls.Add(_lblMyCombatStats);
-            Controls.Add(_profilePanel);
-
-            // 3. Connection Panel (Internet 6-Digit Room Code + LAN Wi-Fi Auto-Discovery)
-            _connPanel = new Panel { BackColor = Color.FromArgb(22, 18, 33) };
-
-            Label lNet = new Label
-            {
-                Text = "PHÒNG INTERNET:",
-                Font = new Font("Segoe UI", 7.8f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(255, 208, 95),
-                Location = new Point(10, 10),
-                AutoSize = true
-            };
-            _connPanel.Controls.Add(lNet);
-
-            _btnCreateOnline = MakeBtn("+ Tạo Phòng 6 Số", new Point(116, 5), new Size(132, 27), Color.FromArgb(138, 86, 18));
-            _btnCreateOnline.Click += delegate
-            {
-                SaveNickIfEdited();
-                string code = _room.CreateRandom6DigitRoomCode();
-                _txtRoomCode.Text = code;
-                _room.HostOrJoinOnlineRoom(code, true);
-            };
-            _connPanel.Controls.Add(_btnCreateOnline);
-
-            _txtRoomCode = new TextBox
-            {
-                Text = "",
-                MaxLength = 10,
-                BackColor = Color.FromArgb(36, 30, 56),
-                ForeColor = Color.FromArgb(110, 248, 255),
-                BorderStyle = BorderStyle.FixedSingle,
-                Font = new Font("Consolas", 10.5f, FontStyle.Bold),
-                TextAlign = HorizontalAlignment.Center,
-                Bounds = new Rectangle(256, 6, 94, 25)
-            };
-            _connPanel.Controls.Add(_txtRoomCode);
-
-            _btnJoinOnline = MakeBtn("Vào Phòng Online", new Point(354, 5), new Size(128, 27), Color.FromArgb(32, 98, 76));
-            _btnJoinOnline.Click += delegate
-            {
-                SaveNickIfEdited();
-                string code = (_txtRoomCode.Text ?? "").Trim();
-                if (code.Length < 3)
-                {
-                    code = _room.CreateRandom6DigitRoomCode();
-                    _txtRoomCode.Text = code;
-                }
-                _room.HostOrJoinOnlineRoom(code, false);
-            };
-            _connPanel.Controls.Add(_btnJoinOnline);
-
-            _btnCopyCode = MakeBtn("Copy Mã", new Point(486, 5), new Size(76, 27), Color.FromArgb(54, 46, 82));
-            _btnCopyCode.Click += delegate
-            {
-                string c = !string.IsNullOrEmpty(_room.RoomCode) ? _room.RoomCode : (_txtRoomCode.Text ?? "").Trim();
-                if (c.Length > 0)
-                {
-                    try { Clipboard.SetText(c); } catch { }
-                    _btnCopyCode.Text = "✓ Đã Copy";
-                }
-            };
-            _connPanel.Controls.Add(_btnCopyCode);
-
-            _btnLeaveRoom = MakeBtn("Rời Phòng", new Point(568, 5), new Size(92, 27), Color.FromArgb(108, 34, 44));
-            _btnLeaveRoom.Click += delegate { _room.LeaveRoom(true); };
-            _connPanel.Controls.Add(_btnLeaveRoom);
-
-            // Row 2: LAN Auto-Discovery
-            Label lLan = new Label
-            {
-                Text = "MẠNG LAN / WI-FI:",
-                Font = new Font("Segoe UI", 7.8f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(135, 220, 255),
-                Location = new Point(10, 42),
-                AutoSize = true
-            };
-            _connPanel.Controls.Add(lLan);
-
-            _btnHostLan = MakeBtn("Mở Phòng LAN", new Point(116, 37), new Size(132, 26), Color.FromArgb(38, 78, 118));
-            _btnHostLan.Click += delegate
-            {
-                SaveNickIfEdited();
-                _room.HostLanRoom();
-                _txtRoomCode.Text = _room.RoomCode;
-            };
-            _connPanel.Controls.Add(_btnHostLan);
-
-            _cmbLanRooms = new ComboBox
-            {
-                DropDownStyle = ComboBoxStyle.DropDown,
-                BackColor = Color.FromArgb(34, 29, 52),
-                ForeColor = Color.FromArgb(235, 235, 248),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.4f),
-                Bounds = new Rectangle(256, 38, 226, 24),
-                Text = "Tự tìm phòng LAN hoặc nhập IP:Port..."
-            };
-            _connPanel.Controls.Add(_cmbLanRooms);
-
-            _btnJoinLan = MakeBtn("Vào LAN", new Point(486, 37), new Size(76, 26), Color.FromArgb(44, 92, 125));
-            _btnJoinLan.Click += delegate { OnJoinLanClicked(); };
-            _connPanel.Controls.Add(_btnJoinLan);
-
-            _lblConnStatus = new Label
-            {
-                Font = new Font("Segoe UI", 8.0f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(255, 215, 95),
-                Location = new Point(10, 68),
-                AutoSize = true
-            };
-            _connPanel.Controls.Add(_lblConnStatus);
-            Controls.Add(_connPanel);
-
-            // 4. PvP Arena Controls Bar (Peace/PvP Toggle + Auto-PK Toggle + Reset HP)
-            _pvpBar = new Panel { BackColor = Color.FromArgb(27, 20, 38) };
-
-            _btnTogglePvp = MakeBtn("", new Point(8, 5), new Size(220, 30), Color.FromArgb(132, 40, 36));
-            _btnTogglePvp.Click += delegate { _room.SetRoomPvpMode(!_room.PvpEnabled); };
-            _pvpBar.Controls.Add(_btnTogglePvp);
-
-            _btnToggleAutoPk = MakeBtn("", new Point(234, 5), new Size(242, 30), Color.FromArgb(52, 44, 78));
-            _btnToggleAutoPk.Click += delegate
+            _pvp = new SwitchRow("Cho phép đánh nhau (PvP)");
+            _pvp.Toggled += delegate { _room.SetRoomPvpMode(!_room.PvpEnabled); };
+            _fight.Controls.Add(_pvp);
+            _auto = new SwitchRow("Tự động đánh");
+            _auto.Toggled += delegate
             {
                 if (!_room.PvpEnabled) _room.SetRoomPvpMode(true);
                 _room.AutoPkEnabled = !_room.AutoPkEnabled;
                 RefreshAllRoomUi();
             };
-            _pvpBar.Controls.Add(_btnToggleAutoPk);
+            _fight.Controls.Add(_auto);
+            _btnReset = Add(_fight, "Hồi đầy máu, đặt lại tỷ số", UiKit.Plain, delegate { _room.ResetAllHpAndScores(); });
 
-            _btnResetScores = MakeBtn("♥ Hồi Đầy Máu & Reset Tỷ Số", new Point(482, 5), new Size(192, 30), Color.FromArgb(42, 78, 64));
-            _btnResetScores.Click += delegate { _room.ResetAllHpAndScores(); };
-            _pvpBar.Controls.Add(_btnResetScores);
-            Controls.Add(_pvpBar);
-
-            // 5. Live Roster & Scoreboard
-            _rosterContainer = new Panel { BackColor = Color.FromArgb(21, 17, 32) };
-            _lblRosterHeader = new Label
-            {
-                UseMnemonic = false,
-                Text = "★ RỒNG TRONG PHÒNG & BẢNG XẾP HẠNG CHIẾN ĐẤU",
-                Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(255, 215, 90),
-                Location = new Point(8, 6),
-                AutoSize = true
-            };
-            _rosterContainer.Controls.Add(_lblRosterHeader);
-
-            _lstRoster = new ListBox
-            {
-                BackColor = Color.FromArgb(15, 12, 24),
-                ForeColor = Color.FromArgb(240, 236, 250),
-                BorderStyle = BorderStyle.FixedSingle,
-                DrawMode = DrawMode.OwnerDrawFixed,
-                ItemHeight = 42,
-                IntegralHeight = false
-            };
-            _lstRoster.DrawItem += OnDrawRosterItem;
-            _rosterContainer.Controls.Add(_lstRoster);
-            Controls.Add(_rosterContainer);
-
-            // 6. Real-Time Room Chat Panel
-            _chatContainer = new Panel { BackColor = Color.FromArgb(21, 17, 32) };
-            _lblChatHeader = new Label
-            {
-                Text = "★ PHÒNG CHAT TRỰC TIẾP (Hiện bong bóng lời thoại trên đầu Rồng!)",
-                Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(115, 238, 255),
-                Location = new Point(8, 6),
-                AutoSize = true
-            };
-            _chatContainer.Controls.Add(_lblChatHeader);
-
-            _lstChat = new ListBox
-            {
-                BackColor = Color.FromArgb(14, 11, 22),
-                ForeColor = Color.FromArgb(236, 232, 248),
-                BorderStyle = BorderStyle.FixedSingle,
-                DrawMode = DrawMode.OwnerDrawVariable,
-                IntegralHeight = false,
-                SelectionMode = SelectionMode.None
-            };
-            _lstChat.MeasureItem += OnMeasureChatItem;
-            _lstChat.DrawItem += OnDrawChatItem;
-            _chatContainer.Controls.Add(_lstChat);
-
-            _txtChatInput = new TextBox
-            {
-                BackColor = Color.FromArgb(34, 28, 52),
-                ForeColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle,
-                Font = new Font("Segoe UI", 9.2f),
-                MaxLength = 140
-            };
-            _txtChatInput.KeyDown += delegate(object s, KeyEventArgs ke)
-            {
-                if (ke.KeyCode == Keys.Enter)
-                {
-                    ke.SuppressKeyPress = true;
-                    SendCurrentChatInput();
-                }
-            };
-            _chatContainer.Controls.Add(_txtChatInput);
-
-            _btnSendChat = MakeBtn("Gửi Chat", new Point(0, 0), new Size(78, 27), Color.FromArgb(136, 86, 20));
-            _btnSendChat.Click += delegate { SendCurrentChatInput(); };
-            _chatContainer.Controls.Add(_btnSendChat);
-            Controls.Add(_chatContainer);
+            _peopleTitle = Add(this, UiKit.Label("", 13f, true, UiKit.White));
+            _people = new RoomPeopleList(_avatars);
+            _people.ActionClicked += AskToBeFriends;
+            Controls.Add(_people);
+            _chatTitle = Add(this, UiKit.Label("Trò chuyện trong phòng", 13f, true, UiKit.White));
+            _chat = new RoomChatView();
+            _chat.WhenEmpty = "Tạo phòng mới rồi gửi mã phòng cho bạn bè, hoặc nhập mã phòng của họ.\n\nKhi đã vào phòng, linh thú của mọi người sẽ bay trên màn hình của nhau. Giữ con lăn chuột và kéo để phun lửa.\n\nMuốn nhắn tin mà không cần vào phòng, hãy bấm Bạn bè ở phía trên.";
+            Controls.Add(_chat);
+            _input = UiKit.Box("", 140);
+            OnEnter(_input, SendChat);
+            Controls.Add(_input);
+            _btnSend = Add(this, "Gửi", UiKit.Main, SendChat);
         }
 
-        private void ApplyLayout(bool reposition)
+        private void Arrange(bool reposition)
         {
             SuspendLayout();
             Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
+            int m = UiKit.U(8), gap = UiKit.U(6);
+            Size = _compact
+                ? new Size(UiKit.U(372), Math.Min(UiKit.U(540), wa.Height - 10))
+                : new Size(Math.Min(UiKit.U(784), wa.Width - 10), Math.Min(UiKit.U(574), wa.Height - 10));
+            if (reposition)
+                Location = _compact ? new Point(wa.Right - Width - UiKit.U(56), Math.Max(wa.Top, wa.Bottom - Height - UiKit.U(16)))
+                    : new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
 
-            if (_compactMode)
+            _header.Bounds = new Rectangle(2, 2, Width - 4, UiKit.U(42));
+            _title.Bounds = UiKit.R(14, 10, 200, 24);
+            int x = _header.Width - UiKit.U(6);
+            _btnShop.Visible = !_compact;
+            _btnCompact.Text = _compact ? "Mở rộng" : "Thu nhỏ";
+            foreach (Button b in new Button[] { _btnClose, _btnCompact, _btnShop, _btnFriends })
             {
-                // Compact Corner HUD Mode: Live Auto-PK + Roster + Live Room Chat!
-                int W = 368;
-                int H = 438;
-                Size = new Size(W, H);
-                if (reposition)
-                {
-                    Location = new Point(wa.Right - W - 56, Math.Max(wa.Top + 16, wa.Bottom - H - 16));
-                }
+                if (b == _btnShop && _compact) continue;
+                int bw = UiKit.U(b == _btnClose ? 34 : 92);
+                b.Bounds = new Rectangle(x - bw, UiKit.U(6), bw, UiKit.U(30));
+                x -= bw + gap;
+            }
 
-                _lblTitle.Text = "★ PK & CHAT ONLINE";
-                _btnOpenShop.Visible = false;
-                _btnSwitchMascot.Visible = false;
-                _btnCompactToggle.Text = "» Mở Rộng";
-                _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 36);
-                _btnClose.Location = new Point(W - 40, 4);
-                _btnCompactToggle.Size = new Size(94, 27);
-                _btnCompactToggle.Location = new Point(W - 138, 4);
+            int w = Width - m * 2, y = _header.Bottom + gap;
+            _me.Visible = !_compact;
+            if (!_compact)
+            {
+                _me.Bounds = new Rectangle(m, y, w, UiKit.U(68));
+                _nameLabel.Bounds = UiKit.R(12, 12, 34, 20);
+                _name.Bounds = UiKit.R(50, 9, 210, 28);
+                _btnName.Bounds = UiKit.R(266, 8, 64, 28);
+                _btnMascot.Bounds = new Rectangle(w - UiKit.U(218), UiKit.U(8), UiKit.U(208), UiKit.U(28));
+                _stats.Bounds = new Rectangle(UiKit.U(12), UiKit.U(43), w - UiKit.U(24), UiKit.U(18));
+                y = _me.Bottom + gap;
 
-                _profilePanel.Visible = false;
-                _connPanel.Visible = false;
-
-                _pvpBar.Bounds = new Rectangle(6, 42, W - 12, 36);
-                int half = (W - 24) / 2;
-                _btnTogglePvp.Bounds = new Rectangle(4, 3, half, 29);
-                _btnToggleAutoPk.Bounds = new Rectangle(8 + half, 3, half, 29);
-                _btnResetScores.Visible = false;
-
-                _rosterContainer.Bounds = new Rectangle(6, 82, W - 12, 118);
-                _lstRoster.Bounds = new Rectangle(6, 25, W - 24, 88);
-
-                _chatContainer.Bounds = new Rectangle(6, 204, W - 12, H - 210);
-                _lblChatHeader.Text = "★ CHAT TRỰC TIẾP TRONG PHÒNG";
-                int cw = _chatContainer.Width;
-                int ch = _chatContainer.Height;
-                _lstChat.Bounds = new Rectangle(6, 26, cw - 12, ch - 64);
-                _txtChatInput.Bounds = new Rectangle(6, ch - 33, cw - 92, 26);
-                _btnSendChat.Bounds = new Rectangle(cw - 82, ch - 34, 76, 27);
+                _enter.Bounds = _inside.Bounds = new Rectangle(m, y, w, UiKit.U(82));
+                _btnCreate.Bounds = UiKit.R(116, 9, 124, 30);
+                _code.Bounds = UiKit.R(252, 10, 190, 28);
+                _btnJoin.Bounds = UiKit.R(448, 9, 92, 30);
+                _codeHint.Bounds = new Rectangle(UiKit.U(552), UiKit.U(15), w - UiKit.U(562), UiKit.U(20));
+                _btnHostLan.Bounds = UiKit.R(116, 44, 124, 30);
+                _address.Bounds = UiKit.R(252, 45, 190, 28);
+                _btnJoinLan.Bounds = UiKit.R(448, 44, 92, 30);
+                _btnFound.Bounds = new Rectangle(UiKit.U(552), UiKit.U(44), w - UiKit.U(562), UiKit.U(30));
+                y = _enter.Bottom + gap;
             }
             else
             {
-                // Full Arena Studio Mode (784 x 566)
-                int W = 784;
-                int H = 566;
-                Size = new Size(W, H);
-                if (reposition)
-                {
-                    Location = new Point(wa.Left + (wa.Width - W) / 2, wa.Top + (wa.Height - H) / 2);
-                }
-
-                _lblTitle.Text = "★ ĐẤU TRƯỜNG LONG - PHƯỢNG & PHÒNG CHAT";
-                _lblTitle.Font = new Font("Segoe UI", 9.3f, FontStyle.Bold);
-                _btnOpenShop.Visible = true;
-                _btnSwitchMascot.Visible = true;
-                _btnCompactToggle.Text = "« Thu Gọn Góc";
-                _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
-                _btnClose.Location = new Point(W - 42, 5);
-                _btnCompactToggle.Size = new Size(112, 28);
-                _btnCompactToggle.Location = new Point(W - 158, 5);
-                _btnOpenShop.Size = new Size(116, 28);
-                _btnOpenShop.Location = new Point(W - 278, 5);
-                _btnSwitchMascot.Size = new Size(126, 28);
-                _btnSwitchMascot.Location = new Point(W - 408, 5);
-
-                _profilePanel.Visible = true;
-                _profilePanel.Bounds = new Rectangle(6, 42, W - 12, 36);
-
-                _connPanel.Visible = true;
-                _connPanel.Bounds = new Rectangle(6, 82, W - 12, 92);
-                _btnLeaveRoom.Location = new Point(W - 114, 5);
-
-                _pvpBar.Bounds = new Rectangle(6, 178, W - 12, 40);
-                _btnTogglePvp.Bounds = new Rectangle(8, 5, 236, 30);
-                _btnToggleAutoPk.Bounds = new Rectangle(250, 5, 272, 30);
-                _btnResetScores.Visible = true;
-                _btnResetScores.Bounds = new Rectangle(528, 5, W - 548, 30);
-
-                int bodyTop = 222;
-                int bodyH = H - bodyTop - 8;
-                int leftW = 344;
-                _rosterContainer.Bounds = new Rectangle(6, bodyTop, leftW, bodyH);
-                _lstRoster.Bounds = new Rectangle(6, 26, leftW - 12, bodyH - 32);
-
-                int rightX = leftW + 12;
-                int rightW = W - rightX - 6;
-                _chatContainer.Bounds = new Rectangle(rightX, bodyTop, rightW, bodyH);
-                _lblChatHeader.Text = "★ PHÒNG CHAT TRỰC TIẾP (Nổi lời thoại trên Rồng)";
-                _lstChat.Bounds = new Rectangle(8, 26, rightW - 16, bodyH - 66);
-                _txtChatInput.Bounds = new Rectangle(8, bodyH - 34, rightW - 98, 26);
-                _btnSendChat.Bounds = new Rectangle(rightW - 86, bodyH - 35, 78, 28);
+                _inside.Bounds = new Rectangle(m, y, w, UiKit.U(60));
+                y = (_room.InRoom ? _inside.Bottom : _header.Bottom) + gap;
             }
+            int bh = UiKit.U(30), by = (_inside.Height - bh) / 2;
+            _btnLeave.Bounds = new Rectangle(w - UiKit.U(10) - UiKit.U(92), by, UiKit.U(92), bh);
+            _btnInvite.Bounds = new Rectangle(_btnLeave.Left - UiKit.U(122), by, UiKit.U(116), bh);
+            _btnCopy.Bounds = new Rectangle(_btnInvite.Left - UiKit.U(122), by, UiKit.U(116), bh);
+            _btnCopy.Visible = !_compact;
+            int textRight = (_compact ? _btnInvite : _btnCopy).Left - UiKit.U(8);
+            _roomCode.Font = UiKit.Text(_compact ? 15f : 20f, true);
+            _roomCode.Bounds = new Rectangle(UiKit.U(10), by - UiKit.U(_compact ? 6 : 9), textRight - UiKit.U(10), UiKit.U(_compact ? 22 : 28));
+            _status.Bounds = new Rectangle(UiKit.U(12), _roomCode.Bottom, textRight - UiKit.U(12), UiKit.U(18));
 
+            _fight.Bounds = new Rectangle(m, y, w, UiKit.U(40));
+            _btnReset.Visible = !_compact;
+            if (_compact)
+            {
+                _pvp.Text = "Đánh nhau";
+                _pvp.Bounds = new Rectangle(UiKit.U(4), UiKit.U(4), w / 2 - UiKit.U(6), UiKit.U(32));
+                _auto.Bounds = new Rectangle(w / 2 + UiKit.U(2), UiKit.U(4), w / 2 - UiKit.U(6), UiKit.U(32));
+            }
+            else
+            {
+                _pvp.Text = "Cho phép đánh nhau (PvP)";
+                _pvp.Bounds = UiKit.R(4, 4, 250, 32);
+                _auto.Bounds = UiKit.R(266, 4, 170, 32);
+                _btnReset.Bounds = new Rectangle(w - UiKit.U(218), UiKit.U(5), UiKit.U(208), UiKit.U(30));
+            }
+            y = _fight.Bottom + gap;
+
+            int bottom = Height - m, inputH = UiKit.U(30);
+            if (_compact)
+            {
+                _peopleTitle.Bounds = new Rectangle(m + UiKit.U(4), y, w, UiKit.U(20));
+                _people.Bounds = new Rectangle(m, y + UiKit.U(22), w, UiKit.U(136));
+                y = _people.Bottom + gap;
+                _chatTitle.Bounds = new Rectangle(m + UiKit.U(4), y, w, UiKit.U(20));
+                _chat.Bounds = new Rectangle(m, y + UiKit.U(22), w, bottom - inputH - gap - y - UiKit.U(22));
+            }
+            else
+            {
+                int left = UiKit.U(364);
+                _peopleTitle.Bounds = new Rectangle(m + UiKit.U(4), y, left, UiKit.U(20));
+                _people.Bounds = new Rectangle(m, y + UiKit.U(24), left, bottom - y - UiKit.U(24));
+                int cx = m + left + m;
+                _chatTitle.Bounds = new Rectangle(cx + UiKit.U(4), y, Width - cx - m, UiKit.U(20));
+                _chat.Bounds = new Rectangle(cx, y + UiKit.U(24), Width - cx - m, bottom - inputH - gap - y - UiKit.U(24));
+            }
+            _btnSend.Bounds = new Rectangle(_chat.Right - UiKit.U(70), bottom - inputH, UiKit.U(70), inputH);
+            _input.Bounds = new Rectangle(_chat.Left, bottom - inputH + (inputH - UiKit.U(27)) / 2, _btnSend.Left - _chat.Left - gap, UiKit.U(27));
+            ShowPanels();
             ResumeLayout(true);
             Invalidate();
         }
 
-        private void SaveNickIfEdited()
+        private bool _insideShown;
+
+        private void ShowPanels()
         {
-            string clean = (_txtNickname.Text ?? "").Trim();
-            if (clean.Length > 0 && clean != _state.PlayerNickname)
+            _insideShown = _room.InRoom;
+            _enter.Visible = !_compact && !_room.InRoom;
+            _inside.Visible = _room.InRoom;
+        }
+
+        // ---------------------------------------------------------------------
+        // Actions
+        // ---------------------------------------------------------------------
+        private void SaveName()
+        {
+            string clean = FriendHub.CleanName(_name.Text, "");
+            if (clean == "") { _name.Text = _state.PlayerNickname; return; }
+            if (clean != _state.PlayerNickname)
             {
                 _state.PlayerNickname = clean;
                 _state.Save();
+                RefreshAllRoomUi();
+                if (ProfileChanged != null) ProfileChanged();
             }
+            _name.Text = clean;
+            ShowNameButton();
         }
 
-        private void OnJoinLanClicked()
+        private void ShowNameButton()
         {
-            SaveNickIfEdited();
-            int sel = _cmbLanRooms.SelectedIndex;
-            if (sel >= 0 && sel < _cachedLanList.Count)
+            bool edited = FriendHub.CleanName(_name.Text, "") != _state.PlayerNickname;
+            UiKit.Paint(_btnName, UiKit.Go, edited);
+        }
+
+        private void ChooseMascot()
+        {
+            ContextMenuStrip menu = UiKit.Menu();
+            foreach (MascotKind kind in MascotCatalog.All)
             {
-                DiscoveredLanRoom r = _cachedLanList[sel];
-                _txtRoomCode.Text = r.RoomCode;
-                _room.JoinLanRoom(r.HostIp, r.TcpPort, r.RoomCode);
+                MascotKind k = kind;
+                menu.Items.Add((k == _state.ActiveMascot ? "✓ " : "") + MascotCatalog.GetName(k) + " " + _state.GetMascotStar(k) + "★").Click += delegate
+                {
+                    if (k == _state.ActiveMascot) return;
+                    _state.ActiveMascot = k;
+                    _state.Save();
+                    _room.RecalculateLocalCombatStats(false);
+                    if (SwitchMascotRequested != null) SwitchMascotRequested();
+                    RefreshAllRoomUi();
+                };
+            }
+            menu.Show(_btnMascot, new Point(0, _btnMascot.Height + 2));
+        }
+
+        private void JoinByCode()
+        {
+            string code = RoomPacketCrypto.NormalizeRoomCode(_code.Text);
+            if (_code.Text.Trim().Length < 3)
+            {
+                Hint("Hãy nhập mã phòng trước.", UiKit.Bad);
+                _code.Focus();
                 return;
             }
-
-            // Fallback manual "IP:Port" or "IP" entry
-            string raw = (_cmbLanRooms.Text ?? "").Trim();
-            if (raw.Length > 0 && !raw.StartsWith("Tự tìm") && !raw.StartsWith("Chưa thấy"))
-            {
-                string host = raw;
-                int port = 29105;
-                int colon = raw.IndexOf(':');
-                if (colon > 0)
-                {
-                    host = raw.Substring(0, colon).Trim();
-                    int.TryParse(raw.Substring(colon + 1).Trim(), out port);
-                }
-                string code = (_txtRoomCode.Text ?? "").Trim();
-                if (code.Length == 0) code = "LAN";
-                _room.JoinLanRoom(host, port, code);
-            }
+            SaveName();
+            _code.Text = "";
+            _room.HostOrJoinOnlineRoom(code, false);
         }
 
-        private void SendCurrentChatInput()
+        private void Hint(string text, Color color)
         {
-            string msg = (_txtChatInput.Text ?? "").Trim();
-            if (msg.Length == 0) return;
-            _txtChatInput.Text = "";
-            _room.SendChatMessage(msg);
+            _codeHint.Text = text;
+            _codeHint.ForeColor = color;
         }
 
+        // "IP" or "IP:port"
+        private void JoinByAddress()
+        {
+            string host = _address.Text.Trim();
+            if (host == "") { _address.Focus(); return; }
+            int port = 29105, colon = host.IndexOf(':');
+            if (colon > 0)
+            {
+                int typed;
+                if (int.TryParse(host.Substring(colon + 1).Trim(), out typed) && typed > 0 && typed < 65536) port = typed;
+                host = host.Substring(0, colon).Trim();
+            }
+            foreach (DiscoveredLanRoom r in _found)
+                if (r.HostIp == host && r.TcpPort == port) { JoinFound(r); return; }
+            // The messages of a room are locked with its code, so an address alone is not enough.
+            string code = _code.Text.Trim();
+            if (code.Length < 3)
+            {
+                Hint("Nhập cả mã phòng ở ô bên cạnh.", UiKit.Bad);
+                _code.Focus();
+                return;
+            }
+            SaveName();
+            _room.JoinLanRoom(host, port, code);
+        }
+
+        private void JoinFound(DiscoveredLanRoom r)
+        {
+            SaveName();
+            _room.JoinLanRoom(r.HostIp, r.TcpPort, r.RoomCode);
+        }
+
+        private void ShowFoundRooms()
+        {
+            if (_found.Count == 0) return;
+            ContextMenuStrip menu = UiKit.Menu();
+            foreach (DiscoveredLanRoom found in _found)
+            {
+                DiscoveredLanRoom r = found;
+                menu.Items.Add("Phòng của " + r.HostName.Replace("&", "&&") + ", " + r.PlayerCount + " người").Click += delegate { JoinFound(r); };
+            }
+            menu.Show(_btnFound, new Point(0, _btnFound.Height + 2));
+        }
+
+        // Friends first, those who are here now on top; then the groups.
+        private void InviteFriends()
+        {
+            string code = _room.RoomCode;
+            List<ChatThread> threads = _hub.Threads.FindAll(delegate(ChatThread t) { return t.CanWrite; });
+            if (threads.Count == 0)
+            {
+                if (OpenFriendsRequested != null) OpenFriendsRequested();
+                return;
+            }
+            threads.Sort(delegate(ChatThread a, ChatThread b)
+            {
+                int ra = a.Group != null ? 2 : a.Friend.IsOnline ? 0 : 1, rb = b.Group != null ? 2 : b.Friend.IsOnline ? 0 : 1;
+                return ra != rb ? ra - rb : string.Compare(a.Title, b.Title, StringComparison.CurrentCultureIgnoreCase);
+            });
+            ContextMenuStrip menu = UiKit.Menu();
+            foreach (ChatThread each in threads)
+            {
+                ChatThread t = each;
+                string what = t.Group != null ? "Nhóm " + t.Title : t.Title + (t.Friend.IsOnline ? " (đang trực tuyến)" : "");
+                menu.Items.Add(what.Replace("&", "&&")).Click += delegate
+                {
+                    if (!_room.InRoom || _room.RoomCode != code || !_hub.SendRoomInvite(t, code)) return;
+                    _invited = "Đã gửi lời mời tới " + t.Title + ".";
+                    _invitedUtc = DateTime.UtcNow;
+                    RefreshAllRoomUi();
+                };
+            }
+            menu.MaximumSize = new Size(0, UiKit.U(420));
+            menu.Show(_btnInvite, new Point(0, _btnInvite.Height + 2));
+        }
+
+        private string _invited = "";
+        private DateTime _invitedUtc;
+
+        private void AskToBeFriends(string uid)
+        {
+            RemoteDragonPeer peer;
+            if (!_room.Peers.TryGetValue(uid, out peer)) return;
+            string request = _hub.MakeRoomRequest(peer.Nickname);
+            if (request == null) return;
+            _room.SendFriendRequest(uid, request);
+            _asked.Add(uid);
+            RefreshRows();
+        }
+
+        private void SendChat()
+        {
+            string text = _input.Text.Trim();
+            if (text == "" || !_room.InRoom) return;
+            _input.Text = "";
+            _room.SendChatMessage(text);
+        }
+
+        // ---------------------------------------------------------------------
+        // Showing what is going on
+        // ---------------------------------------------------------------------
         public void PeriodicRefreshTick()
         {
             if (!Visible || IsDisposed) return;
-            RefreshStatsAndRosterOnly();
-            RefreshLanDropdown();
+            ShowStatus();
+            RefreshRows();
+            RefreshFoundRooms();
         }
 
-        private void RefreshLanDropdown()
+        private void RefreshFoundRooms()
         {
-            if (_cmbLanRooms.DroppedDown || _cmbLanRooms.Focused) return;
-            List<DiscoveredLanRoom> found = _room.GetDiscoveredLanRooms();
-            if (found.Count == 0 && _cachedLanList.Count == 0) return;
-
-            _cachedLanList.Clear();
-            _cachedLanList.AddRange(found);
-            _cmbLanRooms.Items.Clear();
-            for (int i = 0; i < found.Count; i++)
-            {
-                DiscoveredLanRoom r = found[i];
-                _cmbLanRooms.Items.Add(string.Format("Phòng [{0}] của {1} ({2} người • {3}:{4})",
-                    r.RoomCode, r.HostName, r.PlayerCount, r.HostIp, r.TcpPort));
-            }
-            if (found.Count > 0 && _cmbLanRooms.SelectedIndex < 0)
-            {
-                _cmbLanRooms.SelectedIndex = 0;
-            }
+            if (_room.InRoom) return;
+            _found = _room.GetDiscoveredLanRooms();
+            string text = _found.Count == 0 ? "Chưa thấy phòng nào gần đây" : "Có " + _found.Count + " phòng gần đây ▾";
+            if (_btnFound.Text == text) return;
+            _btnFound.Text = text;
+            UiKit.Paint(_btnFound, UiKit.Go, _found.Count > 0);
         }
 
         public void RefreshAllRoomUi()
         {
             if (IsDisposed) return;
             _room.RecalculateLocalCombatStats(false);
-
-            if (!string.IsNullOrEmpty(_room.RoomCode) && !_txtRoomCode.Focused)
-                _txtRoomCode.Text = _room.RoomCode;
-
-            _btnCopyCode.Text = "Copy Mã";
-            _btnLeaveRoom.Enabled = _room.InRoom;
-            _btnSwitchMascot.Text = "Đang: " + MascotCatalog.GetShortName(_state.ActiveMascot) + " " + _state.GetMascotStar(_state.ActiveMascot) + "★";
-            _btnSwitchMascot.BackColor = _state.ActiveMascot == MascotKind.Phoenix ? Color.FromArgb(156, 68, 18)
-                : _state.ActiveMascot == MascotKind.Goat ? Color.FromArgb(150, 38, 38)
-                : Color.FromArgb(38, 88, 72);
-
-            int totalDragons = _room.InRoom ? (1 + _room.Peers.Count) : 1;
-            _lblConnStatus.Text = _room.InRoom
-                ? string.Format("● MÃ PHÒNG: [{0}]  •  {1}  •  Đang có {2} Linh Thú giao chiến",
-                    _room.RoomCode, _room.ConnectionStatus, totalDragons)
-                : "○ Chưa vào phòng — Bấm [+ Tạo Phòng 6 Số] gửi mã cho bạn bè hoặc chọn Phòng LAN!";
-            _lblConnStatus.ForeColor = (_room.InRoom && _room.IsTransportConnected)
-                ? Color.FromArgb(100, 250, 185)
-                : Color.FromArgb(255, 212, 95);
-
-            if (_room.PvpEnabled)
+            if (_insideShown != _room.InRoom)
             {
-                _btnTogglePvp.Text = _compactMode ? "⚔ Đang: ĐẤU PvP" : "⚔ Chế Độ: ĐẤU TRƯỜNG PvP";
-                _btnTogglePvp.BackColor = Color.FromArgb(148, 42, 36);
+                if (!_room.InRoom) _asked.Clear();
+                _invited = "";
+                Hint("Hỏi bạn bè mã phòng của họ.", UiKit.Quiet);
+                Arrange(false);
             }
-            else
-            {
-                _btnTogglePvp.Text = _compactMode ? "✓ Đang: HÒA BÌNH" : "✓ Chế Độ: HÒA BÌNH (Bay Cùng)";
-                _btnTogglePvp.BackColor = Color.FromArgb(34, 96, 72);
-            }
+            if (_codeHint.Text == "") Hint("Hỏi bạn bè mã phòng của họ.", UiKit.Quiet);
+            if (!_name.Focused) _name.Text = _state.PlayerNickname;
+            ShowNameButton();
 
-            if (_room.AutoPkEnabled)
-            {
-                _btnToggleAutoPk.Text = _compactMode ? "★ Auto-PK: BẬT" : "★ Tự Động Đánh (Auto-PK): BẬT";
-                _btnToggleAutoPk.BackColor = Color.FromArgb(165, 98, 18);
-            }
-            else
-            {
-                _btnToggleAutoPk.Text = _compactMode ? "Auto-PK: TẮT" : "Tự Động Đánh (Auto-PK): TẮT";
-                _btnToggleAutoPk.BackColor = Color.FromArgb(48, 42, 74);
-            }
-
-            RefreshStatsAndRosterOnly();
+            ShowUnread();
+            _btnMascot.Text = "Linh thú: " + MascotCatalog.GetName(_state.ActiveMascot) + " " + _state.GetMascotStar(_state.ActiveMascot) + "★ ▾";
+            _roomCode.Text = "Phòng " + _room.RoomCode;
+            _btnCopy.Text = "Sao chép mã";
+            _btnInvite.Visible = _room.IsOnlineRelay;
+            _pvp.On = _room.PvpEnabled;
+            _auto.On = _room.AutoPkEnabled;
+            _input.ReadOnly = !_room.InRoom;
+            _input.Cue = _room.InRoom ? "Nhắn cho mọi người trong phòng" : "Vào phòng để trò chuyện";
+            _input.Invalidate();
+            UiKit.Paint(_btnSend, UiKit.Main, _room.InRoom);
+            _chat.Show(_room.ChatMessages);
+            ShowStatus();
+            RefreshFoundRooms();
+            RefreshRows();
         }
 
-        private void RefreshStatsAndRosterOnly()
+        public void ShowUnread()
+        {
+            int n = _hub.Unread;
+            string text = n > 0 ? "Bạn bè (" + (n > 99 ? "99+" : n.ToString()) + ")" : "Bạn bè";
+            if (_btnFriends.Text == text) return;
+            _btnFriends.Text = text;
+            UiKit.Paint(_btnFriends, n > 0 ? UiKit.Main : UiKit.Plain);
+        }
+
+        private void ShowStatus()
+        {
+            bool fresh = _invited != "" && (DateTime.UtcNow - _invitedUtc).TotalSeconds < 5;
+            string text = fresh ? _invited : _room.ConnectionStatus;
+            if (_status.Text != text) _status.Text = text;
+            _status.ForeColor = fresh || _room.IsTransportConnected ? UiKit.Good : UiKit.Gold;
+        }
+
+        private void RefreshRows()
         {
             DragonCombatStats s = _room.LocalStats;
-            string passiveSuffix = (_state.ActiveMascot == MascotKind.Phoenix)
-                ? (_room.LocalNirvanaReady
-                    ? " • ★Niết Bàn"
-                    : string.Format(" • NB {0:F0}s", Math.Ceiling(_room.LocalNirvanaCooldown)))
-                : string.Format(" • ★{1} -{0}%", (int)Math.Round(s.DamageReduction * 100f), _state.ActiveMascot == MascotKind.Goat ? "Da Lửa" : "Long Lân");
-            _lblMyCombatStats.Text = string.Format(
-                "★ LC {0:N0} • ♥ {1:N0} HP • ⚔ {2:N0} Công • ★ {3:N0} Giáp • {4}% Bạo{5}",
-                s.CombatPower, s.MaxHp, s.AttackPower, s.Defense, (int)Math.Round(s.CritChance * 100f), passiveSuffix);
+            string gift = _state.ActiveMascot == MascotKind.Phoenix
+                ? (_room.LocalNirvanaReady ? "Niết Bàn: sẵn sàng" : string.Format("Niết Bàn: còn {0:F0} giây", Math.Ceiling(_room.LocalNirvanaCooldown)))
+                : string.Format("{1}: giảm {0}% sát thương", (int)Math.Round(s.DamageReduction * 100f), _state.ActiveMascot == MascotKind.Goat ? "Da Lửa" : "Long Lân");
+            string stats = string.Format("Lực chiến {0:N0}   ·   Máu {1:N0}   ·   Công {2:N0}   ·   Giáp {3:N0}   ·   Chí mạng {4}%   ·   {5}",
+                s.CombatPower, s.MaxHp, s.AttackPower, s.Defense, (int)Math.Round(s.CritChance * 100f), gift);
+            if (_stats.Text != stats) _stats.Text = stats;
 
-            int myPStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;
-            List<RosterRowData> rows = new List<RosterRowData>();
-            rows.Add(new RosterRowData
+            List<RoomPeopleList.Row> rows = new List<RoomPeopleList.Row>();
+            rows.Add(new RoomPeopleList.Row
             {
-                IsSelf = true,
-                Name = _state.PlayerNickname + " (Bạn)",
-                Level = _state.GetCurrentLevel(),
+                Name = _state.PlayerNickname + " (bạn)",
+                Below = Describe(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot), s.CombatPower),
                 Kind = _state.ActiveMascot,
-                Star = _state.GetMascotStar(_state.ActiveMascot),
-                NirvanaReady = _room.LocalNirvanaReady,
-                CombatPower = s.CombatPower,
-                CurHp = _room.LocalHp,
+                Star = _state.GetFormStar(_state.ActiveMascot),
+                Hp = _room.LocalHp,
                 MaxHp = _room.LocalMaxHp,
                 Kills = _room.LocalKills,
-                Deaths = _room.LocalDeaths,
-                Accent = myPStar > 0 ? Color.FromArgb(255, 205, 85) : Color.FromArgb(95, 245, 185)
+                Deaths = _room.LocalDeaths
             });
-
             foreach (RemoteDragonPeer p in _room.Peers.Values)
             {
-                rows.Add(new RosterRowData
+                bool asked = _asked.Contains(p.Uid);
+                rows.Add(new RoomPeopleList.Row
                 {
-                    IsSelf = false,
+                    Uid = p.Uid,
                     Name = p.Nickname,
-                    Level = p.Level,
+                    Below = Describe(p.Kind, p.BattleStar, p.Stats.CombatPower),
                     Kind = p.Kind,
-                    Star = p.BattleStar,
-                    NirvanaReady = p.NirvanaReady,
-                    CombatPower = p.Stats.CombatPower,
-                    CurHp = p.CurrentHp,
+                    Star = p.FormStar,
+                    Hp = p.CurrentHp,
                     MaxHp = Math.Max(1, p.MaxHp),
                     Kills = p.Kills,
                     Deaths = p.Deaths,
-                    Accent = MascotCatalog.GetLook(p.Kind, p.FormStar).PrimaryColor
+                    Action = asked ? "Đã gửi" : "+ Kết bạn",
+                    ActionDone = asked
                 });
             }
-
-            _lstRoster.BeginUpdate();
-            while (_lstRoster.Items.Count > rows.Count) _lstRoster.Items.RemoveAt(_lstRoster.Items.Count - 1);
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (i < _lstRoster.Items.Count) _lstRoster.Items[i] = rows[i];
-                else _lstRoster.Items.Add(rows[i]);
-            }
-            _lstRoster.EndUpdate();
+            _people.SetRows(rows);
+            string title = _room.InRoom ? "Trong phòng (" + rows.Count + ")" : "Linh thú của bạn";
+            if (_peopleTitle.Text != title) _peopleTitle.Text = title;
         }
 
-        private sealed class RosterRowData
+        private static string Describe(MascotKind kind, int star, int power)
         {
-            public bool IsSelf;
-            public string Name;
-            public int Level;
-            public MascotKind Kind;
-            public int Star;
-            public bool NirvanaReady;
-            public int CombatPower;
-            public int CurHp;
-            public int MaxHp;
-            public int Kills;
-            public int Deaths;
-            public Color Accent;
+            return string.Format("{0} {1}★, lực chiến {2:N0}", MascotCatalog.GetName(kind), star, power);
         }
 
-        private void OnDrawRosterItem(object sender, DrawItemEventArgs e)
+        protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (e.Index < 0 || e.Index >= _lstRoster.Items.Count) return;
-            RosterRowData r = _lstRoster.Items[e.Index] as RosterRowData;
-            if (r == null) return;
-
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle rc = e.Bounds;
-
-            Color bg = r.IsSelf ? Color.FromArgb(26, 38, 36) : Color.FromArgb(24, 20, 36);
-            using (SolidBrush bBg = new SolidBrush(bg))
-            using (Pen pSep = new Pen(Color.FromArgb(48, 42, 68), 1f))
+            if (e.CloseReason == CloseReason.UserClosing)
             {
-                g.FillRectangle(bBg, rc);
-                g.DrawLine(pSep, rc.Left + 4, rc.Bottom - 1, rc.Right - 4, rc.Bottom - 1);
+                e.Cancel = true;            // Alt+F4 hides it, like ✕
+                Hide();
             }
-
-            using (Font fName = new Font("Segoe UI", 7.6f, FontStyle.Bold))
-            using (Font fSub = new Font("Segoe UI", 7.2f, FontStyle.Bold))
-            using (SolidBrush bName = new SolidBrush(r.Accent))
-            using (SolidBrush bScore = new SolidBrush(Color.FromArgb(255, 220, 110)))
-            {
-                string kd = string.Format("Hạ {0} / Bại {1}", r.Kills, r.Deaths);
-                SizeF ksz = g.MeasureString(kd, fSub);
-                float kdLeft = rc.Right - ksz.Width - 8f;
-                g.DrawString(kd, fSub, bScore, kdLeft, rc.Top + 5);
-
-                string rankTag = MascotCatalog.GetShortName(r.Kind) + " " + r.Star + "★"
-                    + (r.Kind != MascotKind.Phoenix ? "•Lv." + r.Level : r.NirvanaReady ? "•NB" : "");
-                StringFormat sfClip = new StringFormat(StringFormatFlags.NoWrap);
-                sfClip.Trimming = StringTrimming.EllipsisCharacter;
-                g.DrawString(string.Format("[{0}] {1} • LC {2:N0}", rankTag, r.Name, r.CombatPower),
-                    fName, bName, new RectangleF(rc.Left + 7f, rc.Top + 4.5f, Math.Max(80f, kdLeft - rc.Left - 12f), 17f), sfClip);
-            }
-
-            // Mini HP Bar inside Roster Row
-            float bx = rc.Left + 8;
-            float by = rc.Top + 24;
-            float bw = rc.Width - 16;
-            float bh = 11f;
-            float frac = Math.Max(0f, Math.Min(1f, (float)r.CurHp / Math.Max(1f, (float)r.MaxHp)));
-
-            using (SolidBrush bTrack = new SolidBrush(Color.FromArgb(42, 34, 58)))
-            using (SolidBrush bFill = new SolidBrush(r.IsSelf ? Color.FromArgb(48, 210, 138) : Color.FromArgb(228, 72, 62)))
-            using (Font fHp = new Font("Segoe UI", 6.5f, FontStyle.Bold))
-            using (SolidBrush bTxt = new SolidBrush(Color.White))
-            {
-                g.FillRectangle(bTrack, bx, by, bw, bh);
-                g.FillRectangle(bFill, bx, by, Math.Max(3f, bw * frac), bh);
-                StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                g.DrawString(string.Format("{0:N0} / {1:N0} HP", r.CurHp, r.MaxHp), fHp, bTxt, new RectangleF(bx, by - 0.5f, bw, bh + 1f), sf);
-            }
+            base.OnFormClosing(e);
         }
 
-        private void RebuildFullChatLog()
+        protected override void OnPaint(PaintEventArgs e)
         {
-            _lstChat.Items.Clear();
-            if (_room.ChatMessages.Count == 0)
-            {
-                AppendSingleChatLine(new RoomChatMessage
-                {
-                    TimeLocal = DateTime.Now,
-                    SenderName = "Hệ Thống",
-                    Text = "Chào mừng đến Đấu Trường Thần Long! Hãy tạo Mã Phòng 6 Số gửi bạn bè để cùng bay trên màn hình, chat trực tiếp & tỷ thí PvP theo sức mạnh Skin/Giáp!",
-                    NameColor = Color.FromArgb(255, 215, 95),
-                    IsSystemOrKillFeed = true
-                });
-                return;
-            }
-            for (int i = 0; i < _room.ChatMessages.Count; i++)
-            {
-                AppendSingleChatLine(_room.ChatMessages[i]);
-            }
-        }
-
-        private void AppendSingleChatLine(RoomChatMessage m)
-        {
-            if (_lstChat.IsDisposed) return;
-            _lstChat.Items.Add(m);
-            if (_lstChat.Items.Count > 120) _lstChat.Items.RemoveAt(0);
-            _lstChat.TopIndex = Math.Max(0, _lstChat.Items.Count - 1);
-        }
-
-        private void OnMeasureChatItem(object sender, MeasureItemEventArgs e)
-        {
-            if (e.Index < 0 || e.Index >= _lstChat.Items.Count) return;
-            RoomChatMessage m = _lstChat.Items[e.Index] as RoomChatMessage;
-            if (m == null) { e.ItemHeight = 22; return; }
-
-            int availW = Math.Max(160, _lstChat.ClientSize.Width - 16);
-            string full = m.IsSystemOrKillFeed
-                ? ("[" + m.TimeLocal.ToString("HH:mm") + "] " + m.Text)
-                : ("[" + m.TimeLocal.ToString("HH:mm") + "] " + m.SenderName + ": " + m.Text);
-            using (Font f = new Font("Segoe UI", 8.6f, m.IsSystemOrKillFeed ? FontStyle.Bold : FontStyle.Regular))
-            {
-                SizeF sz = e.Graphics.MeasureString(full, f, availW);
-                e.ItemHeight = Math.Max(22, (int)Math.Ceiling(sz.Height) + 8);
-            }
-        }
-
-        private void OnDrawChatItem(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0 || e.Index >= _lstChat.Items.Count) return;
-            RoomChatMessage m = _lstChat.Items[e.Index] as RoomChatMessage;
-            if (m == null) return;
-
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            Rectangle rc = e.Bounds;
-
-            Color rowBg = m.IsSystemOrKillFeed ? Color.FromArgb(22, 18, 34) : ((e.Index % 2 == 0) ? Color.FromArgb(16, 13, 25) : Color.FromArgb(19, 15, 29));
-            using (SolidBrush bBg = new SolidBrush(rowBg))
-            {
-                g.FillRectangle(bBg, rc);
-            }
-
-            RectangleF textRc = new RectangleF(rc.Left + 6f, rc.Top + 3f, Math.Max(80f, rc.Width - 12f), rc.Height - 4f);
-            string timePrefix = "[" + m.TimeLocal.ToString("HH:mm") + "] ";
-
-            if (m.IsSystemOrKillFeed)
-            {
-                using (Font fSys = new Font("Segoe UI", 8.5f, FontStyle.Bold))
-                using (SolidBrush bSys = new SolidBrush(m.NameColor))
-                {
-                    g.DrawString(timePrefix + m.Text, fSys, bSys, textRc);
-                }
-            }
-            else
-            {
-                using (Font fBold = new Font("Segoe UI", 8.6f, FontStyle.Bold))
-                using (Font fBody = new Font("Segoe UI", 8.6f, FontStyle.Regular))
-                using (SolidBrush bTime = new SolidBrush(Color.FromArgb(130, 124, 155)))
-                using (SolidBrush bName = new SolidBrush(m.NameColor))
-                using (SolidBrush bMsg = new SolidBrush(Color.FromArgb(245, 242, 255)))
-                {
-                    SizeF tSz = g.MeasureString(timePrefix, fBody);
-                    g.DrawString(timePrefix, fBody, bTime, textRc.X, textRc.Y);
-
-                    string namePart = m.SenderName + ": ";
-                    SizeF nSz = g.MeasureString(namePart, fBold);
-                    g.DrawString(namePart, fBold, bName, textRc.X + tSz.Width - 3f, textRc.Y);
-
-                    float msgX = textRc.X + tSz.Width + nSz.Width - 6f;
-                    if (msgX < textRc.Right - 65f)
-                    {
-                        g.DrawString(m.Text, fBody, bMsg, new RectangleF(msgX, textRc.Y, textRc.Right - msgX, textRc.Height));
-                    }
-                    else
-                    {
-                        g.DrawString(m.Text, fBody, bMsg, new RectangleF(textRc.X + 8f, textRc.Y + 16f, textRc.Width - 8f, textRc.Height - 16f));
-                    }
-                }
-            }
-        }
-
-        private static Button MakeBtn(string text, Point loc, Size sz, Color bg)
-        {
-            Button b = new Button();
-            b.UseMnemonic = false;
-            b.Text = text;
-            b.Location = loc;
-            b.Size = sz;
-            b.FlatStyle = FlatStyle.Flat;
-            b.FlatAppearance.BorderSize = 1;
-            b.FlatAppearance.BorderColor = Color.FromArgb(135, 255, 212, 95);
-            b.BackColor = bg;
-            b.ForeColor = Color.White;
-            b.Font = new Font("Segoe UI", 8.1f, FontStyle.Bold);
-            b.Cursor = Cursors.Hand;
-            return b;
-        }
-
-        private void OnHdrDown(object sender, MouseEventArgs e)
-        {
-            if (e.Button == MouseButtons.Left)
-            {
-                _dragging = true;
-                NativeMethods.POINT pt;
-                NativeMethods.GetCursorPos(out pt);
-                _dragScreenStart = new Point(pt.X, pt.Y);
-                _dragFormStart = Location;
-            }
-        }
-
-        private void OnHdrMove(object sender, MouseEventArgs e)
-        {
-            if (!_dragging) return;
-            NativeMethods.POINT pt;
-            NativeMethods.GetCursorPos(out pt);
-            Location = new Point(_dragFormStart.X + (pt.X - _dragScreenStart.X), _dragFormStart.Y + (pt.Y - _dragScreenStart.Y));
-        }
-
-        private void OnHdrUp(object sender, MouseEventArgs e)
-        {
-            _dragging = false;
+            base.OnPaint(e);
+            using (Pen outer = new Pen(Color.FromArgb(215, 255, 212, 95), 2f)) e.Graphics.DrawRectangle(outer, 1, 1, Width - 3, Height - 3);
         }
     }
 }

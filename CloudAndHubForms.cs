@@ -480,16 +480,16 @@ namespace DesktopDragon3D
                     _canvas.DrawSprite(_cloudTexture, place, 0f, 0f);
                 _canvas.Finish(g);
 
-                // Hover mini-pills at top of cloud: [★ Linh Thú] [⚔ PK • Chat] ... [Ẩn/Hiện Điểm] [✕ Ẩn ổ]
+                // Hover mini-pills at top of cloud: mascots, arena, score on/off, hide the nest
                 if (_isHovered)
                 {
                     RectangleF mascotBase = new RectangleF(8f, 5f, 64f, 19f);
                     _rectMascotBtn = new RectangleF(mascotBase.X * sc, mascotBase.Y * sc, mascotBase.Width * sc, mascotBase.Height * sc);
-                    DrawMiniPill(g, mascotBase, "★ Linh Thú", Color.FromArgb(228, 118, 72, 16), Color.FromArgb(245, 255, 218, 95));
+                    DrawMiniPill(g, mascotBase, "Linh thú", Color.FromArgb(228, 118, 72, 16), Color.FromArgb(245, 255, 218, 95));
 
                     RectangleF arenaBase = new RectangleF(76f, 5f, 66f, 19f);
                     _rectArenaBtn = new RectangleF(arenaBase.X * sc, arenaBase.Y * sc, arenaBase.Width * sc, arenaBase.Height * sc);
-                    DrawMiniPill(g, arenaBase, "⚔ PK • Chat", Color.FromArgb(228, 132, 34, 42), Color.FromArgb(245, 255, 165, 135));
+                    DrawMiniPill(g, arenaBase, "Phòng đấu", Color.FromArgb(228, 132, 34, 42), Color.FromArgb(245, 255, 165, 135));
 
                     RectangleF scoreToggleBase = new RectangleF(BaseW - 122f, 5f, 62f, 19f);
                     _rectToggleScoreBtn = new RectangleF(scoreToggleBase.X * sc, scoreToggleBase.Y * sc, scoreToggleBase.Width * sc, scoreToggleBase.Height * sc);
@@ -497,7 +497,7 @@ namespace DesktopDragon3D
 
                     RectangleF hideBase = new RectangleF(BaseW - 56f, 5f, 48f, 19f);
                     _rectHideNestBtn = new RectangleF(hideBase.X * sc, hideBase.Y * sc, hideBase.Width * sc, hideBase.Height * sc);
-                    DrawMiniPill(g, hideBase, "✕ Ẩn ổ", Color.FromArgb(215, 54, 24, 34), Color.FromArgb(210, 255, 130, 120));
+                    DrawMiniPill(g, hideBase, "Ẩn tổ", Color.FromArgb(215, 54, 24, 34), Color.FromArgb(210, 255, 130, 120));
                 }
                 else
                 {
@@ -593,7 +593,7 @@ namespace DesktopDragon3D
 
             RectangleF shopBase = new RectangleF(cardX + cardW - 135f, cardY + 4f, 60f, 17f);
             _rectShopBtn = new RectangleF(shopBase.X * sc, shopBase.Y * sc, shopBase.Width * sc, shopBase.Height * sc);
-            DrawMiniPill(g, shopBase, "Cửa Hàng", Color.FromArgb(220, 102, 64, 18), Color.FromArgb(240, 255, 210, 90));
+            DrawMiniPill(g, shopBase, "Cửa hàng", Color.FromArgb(220, 102, 64, 18), Color.FromArgb(240, 255, 210, 90));
 
             string modeStr = _state.FollowMouseMode ? "Theo chuột" : "Ngủ ở tổ";
             Color mBg = _state.FollowMouseMode ? Color.FromArgb(210, 26, 92, 66) : Color.FromArgb(210, 74, 52, 110);
@@ -619,7 +619,7 @@ namespace DesktopDragon3D
             }
 
             // Line 3: MERGED UNIFIED TOTAL ("Tổng tích lũy: X lượt") & Spendable Points with crisp Vector Gem Icon!
-            string totalMerged = string.Format("Tổng tích lũy: {0:N0} lượt", _state.TotalExp);
+            string totalMerged = string.Format("Tổng: {0:N0} lượt", _state.TotalExp);
             string ptsStr = string.Format("{0:N0} điểm", _state.AvailablePoints);
             using (Font fSub = new Font("Segoe UI", 7.3f, FontStyle.Regular))
             using (Font fPts = new Font("Segoe UI", 7.5f, FontStyle.Bold))
@@ -675,8 +675,8 @@ namespace DesktopDragon3D
         private bool _dragging = false;
         private Point _dragStartScreen;
         private Point _dragStartWin;
-        private double _animTime = 0.0;
 
+        public int Unread;                  // new messages and friend requests
         public event Action OrbClicked;
 
         public EdgeMenuOrbForm(DragonStateData state, Bitmap headBmp)
@@ -814,13 +814,12 @@ namespace DesktopDragon3D
             }
         }
 
-        public void UpdateAndRender(float dt, bool menuOpen)
+        public void UpdateAndRender(bool menuOpen)
         {
-            _animTime += dt;
             RealmInfo realm = _state.GetActiveLook();
 
             // Nothing on the medallion moves by itself, so it is only drawn when something changed.
-            string key = _hovered + "|" + menuOpen + "|" + realm.PrimaryColor.ToArgb() + "|" + _state.OrbX + "|" + _state.OrbY;
+            string key = _hovered + "|" + menuOpen + "|" + realm.PrimaryColor.ToArgb() + "|" + _state.OrbX + "|" + _state.OrbY + "|" + Unread;
             if (key == _drawnKey && _iconBmp == _drawnIcon) return;
             _drawnKey = key;
             _drawnIcon = _iconBmp;
@@ -877,9 +876,22 @@ namespace DesktopDragon3D
                     sf.LineAlignment = StringAlignment.Center;
                     g.DrawString("MENU", tf, ttxt, tagRc, sf);
                 }
+
+                if (Unread > 0)
+                {
+                    string count = Unread > 9 ? "9+" : Unread.ToString();
+                    RectangleF dot = new RectangleF(OrbSize - 19f, 1f, 18f, 18f);
+                    using (SolidBrush red = new SolidBrush(Color.FromArgb(222, 48, 58)))
+                    using (Font f = new Font("Segoe UI", 10.5f, FontStyle.Bold, GraphicsUnit.Pixel))
+                    using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                    {
+                        g.FillEllipse(red, dot);
+                        g.DrawString(count, f, Brushes.White, new RectangleF(dot.X - 3f, dot.Y + 0.5f, dot.Width + 6f, dot.Height), sf);
+                    }
+                }
             }
 
-            byte op = (byte)((_hovered || menuOpen) ? 255 : 195);
+            byte op = (byte)((_hovered || menuOpen || Unread > 0) ? 255 : 195);
             if (!_canvas.Push(Handle, _state.OrbX, _state.OrbY, op)) _drawnKey = "";
         }
 
@@ -891,7 +903,46 @@ namespace DesktopDragon3D
     }
 
     // =========================================================================
-    // CUSTOM GLASS & GOLD FLOATING SIDE QUICK MENU (POPS NEXT TO EDGE MEDALLION!)
+    // ONE OF THE FOUR BIG DOORS OF THE MENU, WITH THE NUMBER OF NEW THINGS BEHIND IT
+    // =========================================================================
+    internal sealed class MenuTile : Button
+    {
+        private int _count;
+
+        public MenuTile(string text, Color back)
+        {
+            UseMnemonic = false;
+            Text = text;
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 1;
+            Font = UiKit.Text(14f, true);
+            ForeColor = Color.White;
+            Cursor = Cursors.Hand;
+            UiKit.Paint(this, back);
+        }
+
+        public int Count
+        {
+            get { return _count; }
+            set
+            {
+                if (_count == value) return;
+                _count = value;
+                AccessibleDescription = value > 0 ? value + " mục mới" : "";
+                Invalidate();
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            UiKit.Badge(e.Graphics, Width - UiKit.U(7), UiKit.U(14), _count);
+        }
+    }
+
+    // =========================================================================
+    // THE MENU NEXT TO THE MEDALLION
     // =========================================================================
     internal sealed class QuickMenuPopupForm : Form
     {
@@ -899,32 +950,27 @@ namespace DesktopDragon3D
         private const string StartupValueName = "DesktopDragonFollower";
 
         private readonly DragonStateData _state;
-
-        private Label _lblTitle;
-        private Label _lblUnifiedStats;
-        private GoldenSliderControl _sldDragon;
-        private Label _lblDragonPct;
+        private Label _title;
+        private Label _points;
+        private MenuTile _btnFriends;
+        private GoldenSliderControl _sldMascot;
+        private Label _mascotSize;
         private GoldenSliderControl _sldNest;
-        private Label _lblNestPct;
-
-        private Button _btnMascot;
-        private Button _btnMode;
-        private Button _btnNestVis;
-        private Button _btnScoreVis;
-        private Button _btnMidFire;
-        private Button _btnMultiplayer;
-        private Button _btnShopCompact;
-        private Button _btnShopFull;
+        private Label _nestSize;
+        private SwitchRow _follow;
+        private SwitchRow _nest;
+        private SwitchRow _score;
+        private SwitchRow _fire;
+        private SwitchRow _smooth;
+        private SwitchRow _startup;
         private Button _btnGiftCode;
-        private Button _btnStartup;
         private Button _btnUpdate;
-        private Button _btnFps;
-
-        private bool _syncing = false;
+        private bool _syncing;
 
         public event Action SettingsChanged;
-        public event Action<bool> OpenShopRequested;
+        public event Action OpenShopRequested;
         public event Action OpenMultiplayerRequested;
+        public event Action OpenFriendsRequested;
         public event Action OpenMascotRoomRequested;
         public event Action GiftCodeRequested;
         public event Action ResetPositionsRequested;
@@ -938,277 +984,147 @@ namespace DesktopDragon3D
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
-            Size = new Size(304, 646);
-            BackColor = Color.FromArgb(20, 16, 28);
-            ForeColor = Color.FromArgb(242, 238, 248);
-            Font = new Font("Segoe UI", 8.8f, FontStyle.Regular);
+            KeyPreview = true;
+            BackColor = UiKit.Back;
+            ForeColor = UiKit.White;
+            Font = UiKit.Text(13f);
             DoubleBuffered = true;
-
-            BuildPopupControls();
+            Build();
             Deactivate += delegate { Hide(); };
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            RealmInfo realm = _state.GetActiveLook();
-
-            using (Pen outer = new Pen(Color.FromArgb(220, realm.PrimaryColor), 2f))
-            using (Pen inner = new Pen(Color.FromArgb(70, 255, 235, 160), 1f))
-            {
-                g.DrawRectangle(outer, 1, 1, Width - 3, Height - 3);
-                g.DrawRectangle(inner, 4, 4, Width - 9, Height - 9);
-            }
-
-            // Draw gem icon beside unified stats
-            UiDraw.DrawGemIcon(g, 20f, 48f, 5.5f, Color.FromArgb(95, 245, 195));
+            using (Pen outer = new Pen(Color.FromArgb(220, _state.GetActiveLook().PrimaryColor), 2f))
+                e.Graphics.DrawRectangle(outer, 1, 1, Width - 3, Height - 3);
         }
 
-        private void BuildPopupControls()
+        protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
-            _lblTitle = new Label();
-            _lblTitle.Location = new Point(14, 10);
-            _lblTitle.Size = new Size(245, 22);
-            _lblTitle.Font = new Font("Segoe UI", 10.2f, FontStyle.Bold);
-            _lblTitle.ForeColor = Color.FromArgb(255, 215, 85);
-            Controls.Add(_lblTitle);
-
-            Button btnClose = MakeMenuBtn("✕", new Point(266, 8), new Size(28, 24), Color.FromArgb(48, 28, 38));
-            btnClose.Click += delegate { Hide(); };
-            Controls.Add(btnClose);
-
-            _lblUnifiedStats = new Label();
-            _lblUnifiedStats.Location = new Point(30, 38);
-            _lblUnifiedStats.Size = new Size(262, 20);
-            _lblUnifiedStats.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-            _lblUnifiedStats.ForeColor = Color.FromArgb(230, 225, 242);
-            Controls.Add(_lblUnifiedStats);
-
-            // Sliders Section
-            Label lDrag = new Label();
-            lDrag.Text = "Cỡ Linh Vật:";
-            lDrag.Location = new Point(14, 69);
-            lDrag.Size = new Size(88, 20);
-            Controls.Add(lDrag);
-
-            _sldDragon = new GoldenSliderControl();
-            _sldDragon.Minimum = 35;
-            _sldDragon.Maximum = 200;
-            _sldDragon.Location = new Point(102, 66);
-            _sldDragon.Size = new Size(146, 24);
-            _sldDragon.ValueChanged += delegate
-            {
-                if (_syncing) return;
-                _state.UserDragonScale = _sldDragon.Value / 100f;
-                _lblDragonPct.Text = _sldDragon.Value + "%";
-                _state.Save();
-                if (SettingsChanged != null) SettingsChanged();
-            };
-            Controls.Add(_sldDragon);
-
-            _lblDragonPct = new Label();
-            _lblDragonPct.Location = new Point(250, 69);
-            _lblDragonPct.Size = new Size(44, 20);
-            _lblDragonPct.TextAlign = ContentAlignment.MiddleRight;
-            _lblDragonPct.ForeColor = Color.FromArgb(255, 215, 90);
-            _lblDragonPct.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-            Controls.Add(_lblDragonPct);
-
-            Label lNest = new Label();
-            lNest.Text = "Kích cỡ Tổ:";
-            lNest.Location = new Point(14, 99);
-            lNest.Size = new Size(88, 20);
-            Controls.Add(lNest);
-
-            _sldNest = new GoldenSliderControl();
-            _sldNest.Minimum = 40;
-            _sldNest.Maximum = 165;
-            _sldNest.Location = new Point(102, 96);
-            _sldNest.Size = new Size(146, 24);
-            _sldNest.ValueChanged += delegate
-            {
-                if (_syncing) return;
-                _state.NestScale = _sldNest.Value / 100f;
-                _lblNestPct.Text = _sldNest.Value + "%";
-                _state.Save();
-                if (SettingsChanged != null) SettingsChanged();
-            };
-            Controls.Add(_sldNest);
-
-            _lblNestPct = new Label();
-            _lblNestPct.Location = new Point(250, 99);
-            _lblNestPct.Size = new Size(44, 20);
-            _lblNestPct.TextAlign = ContentAlignment.MiddleRight;
-            _lblNestPct.ForeColor = Color.FromArgb(255, 215, 90);
-            _lblNestPct.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-            Controls.Add(_lblNestPct);
-
-            _btnMascot = MakeMenuBtn("", new Point(14, 130), new Size(276, 34), Color.FromArgb(128, 84, 20));
-            _btnMascot.Click += delegate
-            {
-                Hide();
-                if (OpenMascotRoomRequested != null) OpenMascotRoomRequested();
-            };
-            Controls.Add(_btnMascot);
-
-            // Toggle Buttons
-            _btnMode = MakeMenuBtn("", new Point(14, 170), new Size(276, 34), Color.FromArgb(30, 88, 66));
-            _btnMode.Click += delegate
-            {
-                _state.FollowMouseMode = !_state.FollowMouseMode;
-                _state.Save();
-                RefreshMenuState();
-                if (SettingsChanged != null) SettingsChanged();
-            };
-            Controls.Add(_btnMode);
-
-            _btnNestVis = MakeMenuBtn("", new Point(14, 210), new Size(276, 34), Color.FromArgb(52, 42, 76));
-            _btnNestVis.Click += delegate
-            {
-                _state.NestHidden = !_state.NestHidden;
-                _state.Save();
-                RefreshMenuState();
-                if (SettingsChanged != null) SettingsChanged();
-            };
-            Controls.Add(_btnNestVis);
-
-            _btnScoreVis = MakeMenuBtn("", new Point(14, 250), new Size(276, 34), Color.FromArgb(42, 38, 64));
-            _btnScoreVis.Click += delegate
-            {
-                _state.ShowHudAlways = !_state.ShowHudAlways;
-                _state.Save();
-                RefreshMenuState();
-                if (SettingsChanged != null) SettingsChanged();
-            };
-            Controls.Add(_btnScoreVis);
-
-            _btnMidFire = MakeMenuBtn("", new Point(14, 290), new Size(276, 34), Color.FromArgb(110, 46, 22));
-            _btnMidFire.Click += delegate
-            {
-                _state.MiddleDragFireEnabled = !_state.MiddleDragFireEnabled;
-                _state.Save();
-                RefreshMenuState();
-                if (SettingsChanged != null) SettingsChanged();
-            };
-            Controls.Add(_btnMidFire);
-
-            _btnMultiplayer = MakeMenuBtn("⚔ Phòng Bạn Bè • PK & Chat Online", new Point(14, 330), new Size(276, 36), Color.FromArgb(146, 42, 48));
-            _btnMultiplayer.FlatAppearance.BorderColor = Color.FromArgb(245, 255, 215, 85);
-            _btnMultiplayer.Click += delegate
-            {
-                Hide();
-                if (OpenMultiplayerRequested != null) OpenMultiplayerRequested();
-            };
-            Controls.Add(_btnMultiplayer);
-
-            // Two Shop Open Modes: Compact Side Box vs Expanded Window!
-            Label lShopHdr = new Label();
-            lShopHdr.UseMnemonic = false;
-            lShopHdr.Text = "MỞ CỬA HÀNG ĐỔI ĐIỂM & XEM THỬ ĐỒ 3D:";
-            lShopHdr.Font = new Font("Segoe UI", 7.6f, FontStyle.Bold);
-            lShopHdr.ForeColor = Color.FromArgb(190, 182, 212);
-            lShopHdr.Location = new Point(14, 376);
-            lShopHdr.Size = new Size(276, 16);
-            Controls.Add(lShopHdr);
-
-            _btnShopCompact = MakeMenuBtn("« Ô Nhỏ Bên Cạnh", new Point(14, 396), new Size(134, 38), Color.FromArgb(115, 76, 20));
-            _btnShopCompact.Click += delegate
-            {
-                Hide();
-                if (OpenShopRequested != null) OpenShopRequested(true);
-            };
-            Controls.Add(_btnShopCompact);
-
-            _btnShopFull = MakeMenuBtn("» Mở To Đầy Đủ", new Point(156, 396), new Size(134, 38), Color.FromArgb(135, 88, 22));
-            _btnShopFull.Click += delegate
-            {
-                Hide();
-                if (OpenShopRequested != null) OpenShopRequested(false);
-            };
-            Controls.Add(_btnShopFull);
-
-            _btnGiftCode = MakeMenuBtn("", new Point(14, 440), new Size(276, 32), Color.FromArgb(28, 104, 78));
-            _btnGiftCode.Click += delegate
-            {
-                Hide();
-                if (GiftCodeRequested != null) GiftCodeRequested();
-            };
-            Controls.Add(_btnGiftCode);
-
-            // Bottom Utility Row
-            _btnFps = MakeMenuBtn("", new Point(14, 480), new Size(276, 32), Color.FromArgb(24, 70, 96));
-            _btnFps.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
-            _btnFps.Click += delegate
-            {
-                _state.TargetFpsMode = _state.TargetFpsMode == 0 ? 1 : 0;
-                _state.Save();
-                RefreshMenuState();
-                if (SettingsChanged != null) SettingsChanged();
-            };
-            Controls.Add(_btnFps);
-
-            _btnStartup = MakeMenuBtn("", new Point(14, 520), new Size(276, 30), Color.FromArgb(34, 30, 48));
-            _btnStartup.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
-            _btnStartup.Click += delegate
-            {
-                ToggleStartup();
-                RefreshMenuState();
-            };
-            Controls.Add(_btnStartup);
-
-            _btnUpdate = MakeMenuBtn("", new Point(14, 556), new Size(276, 30), Color.FromArgb(34, 30, 48));
-            _btnUpdate.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
-            _btnUpdate.Click += delegate { if (UpdateRequested != null) UpdateRequested(); };
-            Controls.Add(_btnUpdate);
-
-            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 594), new Size(156, 32), Color.FromArgb(40, 36, 56));
-            btnReset.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
-            btnReset.Click += delegate
-            {
-                if (ResetPositionsRequested != null) ResetPositionsRequested();
-            };
-            Controls.Add(btnReset);
-
-            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 594), new Size(114, 32), Color.FromArgb(92, 28, 36));
-            btnExit.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
-            btnExit.Click += delegate
-            {
-                Hide();
-                if (ExitRequested != null) ExitRequested();
-            };
-            Controls.Add(btnExit);
+            if (key == Keys.Escape) { Hide(); return true; }
+            return base.ProcessCmdKey(ref msg, key);
         }
 
-        private static Button MakeMenuBtn(string text, Point loc, Size sz, Color bg)
+        private void Build()
         {
-            Button b = new Button();
-            b.UseMnemonic = false;
-            b.Text = text;
-            b.Location = loc;
-            b.Size = sz;
-            b.FlatStyle = FlatStyle.Flat;
-            b.FlatAppearance.BorderSize = 1;
-            b.FlatAppearance.BorderColor = Color.FromArgb(135, 255, 212, 95);
-            b.BackColor = bg;
-            b.ForeColor = Color.White;
-            b.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-            b.Cursor = Cursors.Hand;
+            const int left = 14, wide = 292, half = 143;
+            _title = UiKit.Label("", 15f, true, UiKit.Gold);
+            _title.Bounds = UiKit.R(left, 11, 252, 22);
+            _title.AutoEllipsis = true;
+            Controls.Add(_title);
+            Button close = AddButton("✕", UiKit.End, 278, 8, 32, 28, Hide);
+            close.AccessibleName = "Đóng";
+            _points = UiKit.Label("", 12f, false, UiKit.Quiet);
+            _points.Bounds = UiKit.R(left, 34, wide, 18);
+            Controls.Add(_points);
+
+            int y = 60;
+            AddTile("Linh thú", UiKit.Main, left, y, delegate { return OpenMascotRoomRequested; });
+            AddTile("Cửa hàng", UiKit.Main, left + half + 6, y, delegate { return OpenShopRequested; });
+            y += 50;
+            _btnFriends = AddTile("Bạn bè", UiKit.Go, left, y, delegate { return OpenFriendsRequested; });
+            AddTile("Phòng đấu", Color.FromArgb(132, 44, 48), left + half + 6, y, delegate { return OpenMultiplayerRequested; });
+
+            y += 56;
+            _sldMascot = AddSlider("Cỡ linh thú", y, 35, 200, out _mascotSize, delegate(int v) { _state.UserDragonScale = v / 100f; });
+            y += 28;
+            _sldNest = AddSlider("Cỡ tổ mây", y, 40, 165, out _nestSize, delegate(int v) { _state.NestScale = v / 100f; });
+
+            y += 34;
+            _follow = AddSwitch("Bay theo chuột", ref y, delegate { _state.FollowMouseMode = !_state.FollowMouseMode; });
+            _nest = AddSwitch("Hiện tổ mây", ref y, delegate { _state.NestHidden = !_state.NestHidden; });
+            _score = AddSwitch("Hiện điểm dưới tổ mây", ref y, delegate { _state.ShowHudAlways = !_state.ShowHudAlways; });
+            _fire = AddSwitch("Giữ con lăn chuột để phun lửa", ref y, delegate { _state.MiddleDragFireEnabled = !_state.MiddleDragFireEnabled; });
+            _smooth = AddSwitch("", ref y, delegate { _state.TargetFpsMode = _state.TargetFpsMode == 0 ? 1 : 0; });
+            _startup = AddSwitch("Mở cùng Windows", ref y, ToggleStartup);
+
+            y += 8;
+            _btnGiftCode = AddButton("", UiKit.Plain, left, y, wide, 32, delegate { Go(GiftCodeRequested); });
+            y += 38;
+            _btnUpdate = AddButton("", UiKit.Plain, left, y, wide, 32, delegate { if (UpdateRequested != null) UpdateRequested(); });
+            y += 38;
+            AddButton("Đặt lại vị trí", UiKit.Plain, left, y, half, 32, delegate { if (ResetPositionsRequested != null) ResetPositionsRequested(); });
+            AddButton("Thoát", UiKit.End, left + half + 6, y, half, 32, delegate { Go(ExitRequested); });
+            Size = new Size(UiKit.U(320), UiKit.U(y + 46));
+        }
+
+        private void Go(Action open)
+        {
+            Hide();
+            if (open != null) open();
+        }
+
+        private MenuTile AddTile(string text, Color back, int x, int y, Func<Action> open)
+        {
+            MenuTile t = new MenuTile(text, back);
+            t.Bounds = UiKit.R(x, y, 143, 44);
+            t.Click += delegate { Go(open()); };
+            Controls.Add(t);
+            return t;
+        }
+
+        private Button AddButton(string text, Color back, int x, int y, int w, int h, Action click)
+        {
+            Button b = UiKit.Button(text, back);
+            b.Bounds = UiKit.R(x, y, w, h);
+            b.Click += delegate { click(); };
+            Controls.Add(b);
             return b;
         }
+
+        private SwitchRow AddSwitch(string text, ref int y, Action flip)
+        {
+            SwitchRow s = new SwitchRow(text);
+            s.Bounds = UiKit.R(6, y, 308, 30);
+            s.Toggled += delegate
+            {
+                flip();
+                _state.Save();
+                RefreshMenuState();
+                if (SettingsChanged != null) SettingsChanged();
+            };
+            Controls.Add(s);
+            y += 30;
+            return s;
+        }
+
+        private GoldenSliderControl AddSlider(string text, int y, int min, int max, out Label percent, Action<int> set)
+        {
+            Label name = UiKit.Label(text, 13f, false, UiKit.White);
+            name.Bounds = UiKit.R(14, y + 3, 88, 20);
+            Controls.Add(name);
+            Label shown = UiKit.Label("", 13f, true, UiKit.Gold);
+            shown.Bounds = UiKit.R(256, y + 3, 50, 20);
+            shown.TextAlign = ContentAlignment.TopRight;
+            Controls.Add(shown);
+            GoldenSliderControl s = new GoldenSliderControl { Minimum = min, Maximum = max, Bounds = UiKit.R(102, y, 152, 24) };
+            s.AccessibleName = text;
+            s.ValueChanged += delegate
+            {
+                if (_syncing) return;
+                set(s.Value);
+                shown.Text = s.Value + "%";
+                _state.Save();
+                if (SettingsChanged != null) SettingsChanged();
+            };
+            Controls.Add(s);
+            percent = shown;
+            return s;
+        }
+
+        public void SetUnread(int count) { _btnFriends.Count = count; }
 
         public void SetUpdateStatus(string text, bool hasUpdate)
         {
             _btnUpdate.Text = text;
-            _btnUpdate.BackColor = hasUpdate ? Color.FromArgb(28, 110, 78) : Color.FromArgb(34, 30, 48);
+            UiKit.Paint(_btnUpdate, hasUpdate ? UiKit.Go : UiKit.Plain);
         }
 
         public void ShowNearOrb(Rectangle orbBounds)
         {
             RefreshMenuState();
-            Screen scr = Screen.FromRectangle(orbBounds);
-            Rectangle wa = scr.WorkingArea;
+            Rectangle wa = Screen.FromRectangle(orbBounds).WorkingArea;
 
             int x = orbBounds.Left - Width - 8;
             if (x < wa.Left + 6) x = orbBounds.Right + 8;
@@ -1226,57 +1142,28 @@ namespace DesktopDragon3D
         public void RefreshMenuState()
         {
             _syncing = true;
-            MascotKind mascot = _state.ActiveMascot;
-            _lblTitle.Text = (mascot == MascotKind.Dragon ? "★ " : "") + _state.GetActiveTitle();
-            _lblTitle.ForeColor = _state.GetActiveLook().PrimaryColor;
+            _title.Text = _state.GetActiveTitle();
+            _title.ForeColor = _state.GetActiveLook().PrimaryColor;
+            _points.Text = string.Format("{0:N0} điểm   ·   Tổng {1:N0} lượt gõ và bấm", _state.AvailablePoints, _state.TotalExp);
 
-            _lblUnifiedStats.Text = string.Format("Tổng cày: {0:N0} lượt  •  {1:N0} điểm", _state.TotalExp, _state.AvailablePoints);
+            _sldMascot.Value = Math.Max(35, Math.Min(200, (int)Math.Round(_state.UserDragonScale * 100f)));
+            _mascotSize.Text = _sldMascot.Value + "%";
+            _sldNest.Value = Math.Max(40, Math.Min(165, (int)Math.Round(_state.NestScale * 100f)));
+            _nestSize.Text = _sldNest.Value + "%";
 
-            int dPct = Math.Max(35, Math.Min(200, (int)Math.Round(_state.UserDragonScale * 100f)));
-            int nPct = Math.Max(40, Math.Min(165, (int)Math.Round(_state.NestScale * 100f)));
-            _sldDragon.Value = dPct;
-            _lblDragonPct.Text = dPct + "%";
-            _sldNest.Value = nPct;
-            _lblNestPct.Text = nPct + "%";
-
-            _btnMascot.Text = string.Format("Linh Thú: {0} {1} (Click để Đổi)", MascotCatalog.GetName(mascot), _state.GetStarText(mascot));
-
-            _btnGiftCode.Text = _state.IsTrialActive
-                ? "Đang Dùng Thử: còn " + GiftCodes.FormatLeft(_state.TrialLeft)
-                : "★ Nhập Mã Quà Tặng";
-
-            _btnMode.Text = _state.FollowMouseMode
-                ? "✓ Chế độ: Đang Bay Theo Chuột"
-                : "Chế độ: Đang Ngủ Nghỉ Tại Tổ";
-            _btnMode.BackColor = _state.FollowMouseMode ? Color.FromArgb(28, 96, 70) : Color.FromArgb(72, 50, 110);
-
-            _btnNestVis.Text = _state.NestHidden
-                ? "Tổ Mây: Đang Ẩn (Click để Hiện Lại)"
-                : "✓ Tổ Mây: Đang Hiện Trên Màn Hình";
-            _btnNestVis.BackColor = _state.NestHidden ? Color.FromArgb(105, 62, 22) : Color.FromArgb(46, 40, 68);
-
-            _btnScoreVis.Text = _state.ShowHudAlways
-                ? "✓ Điểm Dưới Tổ: Đang Hiện (Click để Ẩn)"
-                : "Điểm Dưới Tổ: Đã Ẩn (Chỉ Hiện Tổ Mây)";
-            _btnScoreVis.BackColor = _state.ShowHudAlways ? Color.FromArgb(42, 62, 82) : Color.FromArgb(56, 44, 72);
-
-            _btnMidFire.Text = _state.MiddleDragFireEnabled
-                ? "✓ Dí & Kéo Con Lăn Chuột: Phun Lửa 3D"
-                : "Dí & Kéo Con Lăn Phun Lửa: Đang Tắt";
-            _btnMidFire.BackColor = _state.MiddleDragFireEnabled ? Color.FromArgb(128, 52, 22) : Color.FromArgb(48, 42, 58);
-
-            _btnStartup.Text = IsStartupEnabled()
-                ? "✓ Mở cùng Windows: Đang Bật"
-                : "Mở cùng Windows: Đang Tắt";
+            _follow.On = _state.FollowMouseMode;
+            _nest.On = !_state.NestHidden;
+            _score.On = _state.ShowHudAlways;
+            _fire.On = _state.MiddleDragFireEnabled;
+            _startup.On = IsStartupEnabled();
 
             int hz = Math.Max(30, _state.LiveMonitorHz);
             int fps = _state.LiveMeasuredFps > 0 ? Math.Min(_state.LiveMeasuredFps, hz) : hz;
-            int screens = DisplayMonitorHelper.MonitorCount;
-            _btnFps.Text = _state.TargetFpsMode == 0
-                ? string.Format("✓ Siêu Mượt: {0} FPS • Màn {1}Hz • {2} màn hình", fps, hz, screens)
-                : string.Format("Tiết Kiệm Pin: {0} FPS (Click để Siêu Mượt {1}Hz)", fps, hz);
-            _btnFps.BackColor = _state.TargetFpsMode == 0 ? Color.FromArgb(22, 86, 118) : Color.FromArgb(52, 46, 64);
+            _smooth.On = _state.TargetFpsMode == 0;
+            _smooth.Text = "Chuyển động mượt nhất (" + fps + " hình/giây)";
 
+            _btnGiftCode.Text = _state.IsTrialActive ? "Đang dùng thử, còn " + GiftCodes.FormatLeft(_state.TrialLeft) : "Nhập mã quà tặng";
+            UiKit.Paint(_btnGiftCode, _state.IsTrialActive ? UiKit.Go : UiKit.Plain);
             _syncing = false;
             Invalidate();
         }

@@ -1,10 +1,10 @@
 # 🐉 Thần Long 3D Bảo Các & Đấu Trường Online (Desktop Dragon 3D)
 
-Ứng dụng thú cưng & đấu trường **Rồng Phương Đông 3D Online** sống động ngay trên màn hình Windows Desktop — sử dụng công nghệ **dựng lưới xương sống Spine-3D liền khối (76 trạm Catmull-Rom)**, **Phun Lửa 3D HDR ngẩng đầu há hàm**, **Phòng Bạn Bè Online 6 Số & Mạng LAN**, **Chiến Đấu PvP theo sức mạnh Skin/Giáp**, **Phòng Chat trực tiếp nổi lời thoại trên đầu Rồng**, cùng **Kho Lưu Trữ Mã Hóa Kép Chống Hack (DPAPI + AES-256 + HMAC-SHA256)**.
+Ứng dụng thú cưng & đấu trường **Rồng Phương Đông 3D Online** sống động ngay trên màn hình Windows Desktop — sử dụng công nghệ **dựng lưới xương sống Spine-3D liền khối (76 trạm Catmull-Rom)**, **Phun Lửa 3D HDR ngẩng đầu há hàm**, **Phòng Bạn Bè Online 6 Số & Mạng LAN**, **Chiến Đấu PvP theo sức mạnh Skin/Giáp**, **Kết bạn, nhắn tin và nhóm chat**, cùng **Kho Lưu Trữ Mã Hóa Kép Chống Hack (DPAPI + AES-256 + HMAC-SHA256)**.
 
-![Đấu Trường PvP Online & Phòng Chat Trực Tiếp](docs/preview_pvp.png)
+![Phòng đấu](docs/preview_pvp.png)
 
-![Cửa Hàng 44 Thần Trang HD & Phòng Mặc Thử 3D](docs/preview_shop.png)
+![Cửa hàng và phòng mặc thử](docs/preview_shop.png)
 
 ![6 Hệ Phun Lửa 3D HDR](docs/preview_breath.png)
 
@@ -37,26 +37,34 @@
 
 ### 4. 🛒 Nút `MENU` Nổi Cạnh Màn Hình, Cày Chay & Phòng Mặc Thử 3D
 - **Cày chay thực lực (`Lv.1 → Lv.100+`, 8 Đại Cảnh Giới)**: Mỗi lượt gõ phím hoặc click cho linh thú đang xuất chiến 1 EXP để lên cấp, và cho bạn 1 **Điểm Đổi Quà**. Mỗi linh thú có cấp và thanh kinh nghiệm riêng.
-- **Chọn linh thú trước, chọn đồ sau**: cửa hàng có ba thẻ *Thần Long*, *Phượng Hoàng Lửa* và *Xích Dương* ở trên cùng; bấm vào con nào thì hiện các mục của con đó, kèm ảnh món đồ mặc trên chính con đó.
-  - **Thần Long**: *Tiến Hóa, Skin Rồng, Phun Lửa, Áo Giáp, Long Bào, Mũ Miện, Mắt Rồng, Râu Rồng, Móng Vuốt*.
-  - **Phượng Hoàng Lửa**: *Tiến Hóa, Bộ Lông* (9 màu)*, Phun Lửa, Vũ Giáp, Vũ Y, Vương Miện, Mắt Phượng, Mào Phượng, Móng Vuốt*.
-  - **Xích Dương**: *Tiến Hóa, Phun Lửa*.
-  - *Bộ Lông, Vũ Giáp, Vương Miện* là đồ riêng của phượng hoàng. *Vũ Y, Mắt, Mào, Móng Vuốt* dùng chung với *Long Bào, Mắt, Râu, Móng Vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả ba con.
+- **Chọn linh thú trước, chọn đồ sau**: cửa hàng có ba thẻ *Thần Long*, *Phượng Hoàng* và *Xích Dương* ở trên cùng; bấm vào con nào thì hiện các mục của con đó, kèm ảnh món đồ mặc trên chính con đó.
+  - **Thần Long**: *Tiến hóa, Skin, Phun lửa, Áo giáp, Áo choàng, Mũ, Mắt, Râu, Móng vuốt*.
+  - **Phượng Hoàng**: *Tiến hóa, Bộ lông* (9 màu)*, Phun lửa, Áo giáp, Dải lụa, Vương miện, Mắt, Mào, Móng vuốt*.
+  - **Xích Dương**: *Tiến hóa, Phun lửa*.
+  - *Bộ lông, Áo giáp, Vương miện* là đồ riêng của phượng hoàng. *Dải lụa, Mắt, Mào, Móng vuốt* dùng chung với *Áo choàng, Mắt, Râu, Móng vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả ba con.
 - **Trang bị là mô hình 3D thật**: giáp, vương miện, hào quang, long châu là khối kim loại và đá quý có ánh sáng, phản chiếu; dải lụa bay theo chuyển động; vảy và lông vũ được chiếu sáng theo hướng quay của thân.
-- **Chọn cấp xuất chiến**: trong mục *Tiến Hóa* (hoặc `MENU` → **Linh Thú**), mỗi linh thú có công tắc riêng. Bật lên rồi bấm sao muốn dùng trong các sao đã đạt: con 3★ chọn được 1★, 2★, 3★; con 5★ chọn được cả năm. Chỉ đổi hình dáng và kích cỡ, sức mạnh PvP vẫn theo sao cao nhất. Tắt đi thì luôn ra sao cao nhất.
-- **Phòng Mặc Thử 3D**: Hỗ trợ cả chế độ **`◧ Ô Nhỏ Bên Cạnh`** và **`⛶ Mở Rộng Lớn`**, cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên linh thú bên cạnh trước khi đổi điểm. Nút **Mang Ra Màn Hình** cho linh thú đang bay mặc nguyên bộ đang thử (cần đã sở hữu đồ, hoặc đang trong giờ dùng thử của mã quà tặng).
+- **Chọn hình dáng xuất chiến**: trong mục *Tiến hóa* (hoặc `MENU` → **Linh thú**), mỗi linh thú có công tắc riêng. Bật lên rồi bấm sao muốn dùng trong các sao đã đạt: con 3★ chọn được 1★, 2★, 3★; con 5★ chọn được cả năm. Chỉ đổi hình dáng và kích cỡ, sức mạnh PvP vẫn theo sao cao nhất. Tắt đi thì luôn ra sao cao nhất.
+- **Phòng Mặc Thử 3D**: Hỗ trợ cả cửa sổ lớn và cửa sổ thu nhỏ (**Thu nhỏ** / **Mở rộng**), cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên linh thú bên cạnh trước khi đổi điểm. Nút **Mang ra màn hình** cho linh thú đang bay mặc nguyên bộ đang thử (cần đã sở hữu đồ, hoặc đang trong giờ dùng thử của mã quà tặng).
 
-### 5. ⚔ Phòng Bạn Bè Xuyên Internet (Mã 6 Số) & LAN + Chiến Đấu PvP & Phòng Chat
-- **Kết nối mọi nơi không cần mở Port**: Tạo **Mã Phòng 6 Số** gửi bạn bè qua Internet (kênh MQTT-TLS 1.2 mã hóa đầu-cuối `AES-256`), hoặc tự động tìm phòng trong cùng **mạng Wi-Fi / LAN (`< 2ms`)**.
-- **Hiển thị Rồng bạn bè trực tiếp trên Desktop**: Thấy toàn bộ Rồng của bạn bè bay lượn mượt mà với đúng Skin, Giáp, Long Bào, Mũ Miện, Thanh Máu 3D và Lực Chiến.
-- **Chiến Đấu PvP Theo Sức Mạnh Skin & Giáp**: Trang bị của cả hai linh thú đều cộng **Máu (`HP`), Công (`ATK`), Giáp (`DEF`), Bạo Kích, Xuyên Giáp, Hút Máu, Làm Chậm**. Hỗ trợ cả **tự tay dí con lăn ngắm bắn né đòn** lẫn chế độ **Tự Động Đánh (`Auto-PK`)**.
-- **Phòng Chat Trực Tiếp**: Chat tiếng Việt thời gian thực trong phòng kèm **bong bóng lời thoại nổi trực tiếp trên đầu Rồng**.
+### 5. 👥 Bạn bè, tin nhắn và nhóm chat
+- **Kết bạn không cần vào phòng đấu**: mở `MENU` → **Bạn bè**, sao chép mã kết bạn của bạn gửi cho người khác, hoặc dán mã của họ rồi bấm **Gửi lời mời**. Trong phòng đấu cũng có nút **+ Kết bạn** cạnh tên từng người.
+- **Nhắn tin riêng và tạo nhóm** (tối đa 20 người): trưởng nhóm đổi tên nhóm, thêm và mời người ra khỏi nhóm; ai cũng có thể rời nhóm.
+- **Người nhận đang tắt ứng dụng vẫn nhận được tin** khi mở lại. Dưới tin của bạn có ghi *Đã gửi* hoặc *Đã nhận*.
+- **Mời vào phòng đấu** ngay trong cuộc trò chuyện; người nhận bấm **Vào phòng** là vào.
+- Có tin mới: số đếm trên nút `MENU`, thông báo của Windows và bong bóng trên đầu linh thú (chỉ nói ai nhắn, không hiện nội dung). Tắt bằng công tắc **Báo khi có tin nhắn mới**.
+- Tin nhắn mã hóa đầu cuối, đi qua hai máy chủ MQTT công cộng. Danh sách bạn bè và tin nhắn chỉ lưu trên máy và tài khoản Windows này. Cả hai người cần dùng bản có tính năng này.
+
+### 5b. ⚔ Phòng đấu qua Internet hoặc cùng Wi-Fi
+- **Vào phòng**: bấm **Tạo phòng mới** rồi gửi mã 6 số cho bạn bè, hoặc nhập mã của họ. Người dùng chung Wi-Fi có thể mở phòng LAN, máy khác tự thấy phòng.
+- **Linh thú của mọi người bay trên màn hình của nhau** với đúng hình dáng, trang bị, thanh máu và lực chiến.
+- **Đánh nhau theo sức mạnh trang bị**: máu, công, giáp, chí mạng, xuyên giáp, hút máu, làm chậm. Giữ con lăn chuột và kéo để ngắm bắn, hoặc bật **Tự động đánh**. Tắt **Cho phép đánh nhau** nếu chỉ muốn bay cùng.
+- **Trò chuyện trong phòng** hiện thành bong bóng trên đầu linh thú.
 
 ### 6. 🔒 Kho Lưu Trữ Mã Hóa Kép Chống Hack (`DPAPI + AES-256 + HMAC-SHA256`)
 - Không dùng file `.cfg` dạng chữ: Toàn bộ dữ liệu cày điểm được niêm phong nhị phân bằng **Windows OS DPAPI khóa theo phần cứng máy & tài khoản Windows** kết hợp **AES-256-CBC + chữ ký HMAC-SHA256** và **chốt chống tua ngược trong Registry**, cùng bộ lọc chống Auto-Clicker / gói tin sát thương giả mạo.
 
 ### 7. 🔥 Linh Thú Thứ Hai: Phượng Hoàng Lửa (`1★ → 5★`)
-- **Đổi linh thú bất cứ lúc nào**: mở Cửa Hàng → thẻ *Phượng Hoàng Lửa* → **Xuất Chiến** (hoặc `MENU` → **Linh Thú**). Có sẵn từ đầu, không cần đổi điểm.
+- **Đổi linh thú bất cứ lúc nào**: mở Cửa hàng → thẻ *Phượng Hoàng* → **Xuất chiến** (hoặc `MENU` → **Linh thú**). Có sẵn từ đầu, không cần đổi điểm.
 - **Nuôi lớn như pet**: khi phượng hoàng đang xuất chiến, mỗi phím gõ hoặc click cho nó 1 EXP. Đủ EXP thì tiến hóa, to hơn và đổi hình dáng.
 
 | Sao | Tên | EXP cần |
@@ -69,12 +77,12 @@
 
 - **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tới đuôi.
 - **Chiến Đấu PvP Long – Phượng Tranh Bá & Tuyệt Kỹ Niết Bàn Trùng Sinh**:
-  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với **Bộ Lông, Vũ Giáp, Vương Miện, Phun Lửa** đang trang bị. Máu, Công, Giáp của tu luyện Rồng và các trang bị khác được cộng hưởng khoảng 30%.
+  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với **Bộ lông, Áo giáp, Vương miện, Phun lửa** đang trang bị. Máu, Công, Giáp của tu luyện Rồng và các trang bị khác được cộng hưởng khoảng 30%.
   - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long → Phượng Hoàng → Xích Dương** ngay trong Sảnh Đấu Trường.
   - **Nội tại Niết Bàn Trùng Sinh**: Khi bị đánh cạn máu trong PvP mà ấn `★Niết Bàn` đang sẵn sàng, Phượng Hoàng **không bị hạ gục** mà lập tức hóa **Đại Hỏa Hoàn Niết Bàn 3D**, hồi lại **`32% → 70% Máu`** (tùy bậc sao, hồi chiêu `44s → 28s`), nhận Khiên Lửa Bất Tử `2.5 giây` và nổ sát thương diện rộng ra xung quanh!
 
 ### 8. 🐐 Linh Thú Thứ Ba: Xích Dương, Dê Lửa (`1★ → 5★`)
-- **Nuôi giống phượng hoàng**: Cửa Hàng → thẻ *Xích Dương* → **Xuất Chiến**. Có sẵn từ đầu; đang xuất chiến thì mỗi phím gõ hoặc click cho nó 1 EXP.
+- **Nuôi giống phượng hoàng**: Cửa hàng → thẻ *Xích Dương* → **Xuất chiến**. Có sẵn từ đầu; đang xuất chiến thì mỗi phím gõ hoặc click cho nó 1 EXP.
 
 | Sao | Tên | EXP cần |
 |---|---|---|
@@ -130,11 +138,16 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `MascotWardrobe.cs`: Mặc trang bị lên Rồng và Phượng Hoàng: lụa, mũ, móng vuốt, mắt, vệt sáng.
 - `MascotSkins.cs`: Chất liệu của các skin: chiếu sáng vảy và lông, dải ngân hà, dung nham, cầu vồng.
 - `MascotEffects.cs`: Lửa, băng, sét, hào quang và dải lụa dùng chung.
-- `ShopIcons.cs`: Chụp ảnh các món đồ cho Bảo Các (`DesktopDragon.exe --render-shop-atlas assets`).
+- `ShopIcons.cs`: Chụp ảnh các món đồ cho cửa hàng (`DesktopDragon.exe --render-shop-atlas assets`).
 - `PortalEntrance.cs`: Màn dịch chuyển khi vào phòng PK: thời gian biểu, mây, tia sét, tinh thể và vòng bay quanh cổng.
 - `PortalSurface.cs`: Cổng dịch chuyển 3D dựng bằng chiếu tia: vòng kim loại khắc cổ tự và đường hầm xoáy.
 - `FrameEngine.cs`: Đồng hồ khung hình chạy theo tần số quét của màn hình (60/75/144 Hz…), mặt vẽ trong suốt dùng chung bộ nhớ với Windows và chia việc vẽ cho mọi nhân CPU.
-- `MascotRoomForm.cs`: Phòng Linh Thú để chọn Rồng, Phượng Hoàng hoặc Xích Dương và xem trước 5 sao.
+- `FriendWire.cs`: Danh tính, mã kết bạn, mã hóa và hộp thư trên máy chủ MQTT.
+- `FriendHub.cs`: Bạn bè, lời mời, tin nhắn, nhóm, gửi lại cho tới khi được xác nhận, lưu trữ và tự kiểm tra.
+- `FriendsForm.cs`: Cửa sổ Bạn bè & tin nhắn.
+- `MultiplayerLobbyForm.cs`: Cửa sổ Phòng đấu và thanh máu trên đầu linh thú.
+- `UiKit.cs`: Màu, nút, công tắc, danh sách dùng chung cho các cửa sổ, tự co theo tỷ lệ màn hình.
+- `MascotRoomForm.cs`: Cửa sổ Linh thú để chọn Rồng, Phượng Hoàng hoặc Xích Dương và xem trước 5 sao.
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
 - `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
 - `release.ps1`, `release/`: Phát hành và ký bản mới.

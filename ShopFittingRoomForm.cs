@@ -27,7 +27,7 @@ namespace DesktopDragon3D
         private double _time = 0.0;
         private const float HeadPlace = 0.475f;     // where the dragon's head hovers, so that its tail stays inside too
         private float _backOff = 0.0f;      // 0..1, how far the phoenix or goat has moved back to make room for its fire
-        private string _tryingLabel = "Giữ chuột kéo trong khung để thử hướng Phun Lửa 3D!";
+        private string _tryingLabel = "giữ chuột và kéo trong khung để phun lửa";
 
         public DragonFittingStageControl(DragonStateData state, DragonAssetBundle assets)
         {
@@ -181,15 +181,15 @@ namespace DesktopDragon3D
         {
             _previewLoadout = DragonVisualLoadout.FromDictionary(previewMap, _state.GetCurrentRealm(), _mascot);
             if (!string.IsNullOrEmpty(lastTriedName))
-                _tryingLabel = "Đang thử: " + lastTriedName;
+                _tryingLabel = lastTriedName;
             else
-                _tryingLabel = "Đang hiển thị trang bị hiện tại";
+                _tryingLabel = "trang bị đang mặc";
         }
 
         public void ResetToActualEquipped()
         {
             _previewLoadout = _state.GetLoadout(_mascot);
-            _tryingLabel = "Kéo chuột thử Lửa hoặc bấm thẻ để mặc thử!";
+            _tryingLabel = "bấm một món để mặc thử, kéo chuột để phun lửa";
             _previewSleeping = false;
         }
 
@@ -386,7 +386,7 @@ namespace DesktopDragon3D
             using (SolidBrush bTagBg = new SolidBrush(Color.FromArgb(185, 16, 12, 24)))
             {
                 g.FillRectangle(bTagBg, 6, 6, Width - 12, 21);
-                g.DrawString("XEM THỬ • " + _tryingLabel, fHdr, bHdr, 10f, 8f);
+                g.DrawString("Xem thử: " + _tryingLabel, fHdr, bHdr, 10f, 8f);
             }
         }
     }
@@ -548,7 +548,7 @@ namespace DesktopDragon3D
                     StringFormat sfc = new StringFormat();
                     sfc.Alignment = StringAlignment.Center;
                     sfc.LineAlignment = StringAlignment.Center;
-                    g.DrawString("ĐANG THỬ", bf, bt, badgeRc, sfc);
+                    g.DrawString("Đang thử", bf, bt, badgeRc, sfc);
                 }
             }
 
@@ -600,18 +600,18 @@ namespace DesktopDragon3D
                 ? Color.FromArgb(88, 66, 125)
                 : (_tryHovered ? Color.FromArgb(62, 52, 92) : Color.FromArgb(42, 36, 64));
             Color tryBd = _isPreviewing ? Color.FromArgb(215, 185, 255) : Color.FromArgb(120, 110, 155);
-            DrawButtonPill(g, _rcTryBtn, _isPreviewing ? "✓ Đang Thử" : "Xem Thử", tryBg, tryBd, Color.FromArgb(240, 235, 255), false, 0);
+            DrawButtonPill(g, _rcTryBtn, _isPreviewing ? "✓ Đang thử" : "Xem thử", tryBg, tryBd, Color.FromArgb(240, 235, 255), false, 0);
 
             _rcBuyBtn = new RectangleF(btnLeft, 45f, btnW, 42f);
             string lentMark = Lent ? "\n(dùng thử)" : "";
             if (_isEquipped)
             {
-                DrawButtonPill(g, _rcBuyBtn, "✓ Đang Mặc" + lentMark, Color.FromArgb(30, 112, 76), Color.FromArgb(95, 245, 175), Color.FromArgb(220, 255, 235), false, 0);
+                DrawButtonPill(g, _rcBuyBtn, "✓ Đang mặc" + lentMark, Color.FromArgb(30, 112, 76), Color.FromArgb(95, 245, 175), Color.FromArgb(220, 255, 235), false, 0);
             }
             else if (_isOwned)
             {
                 Color eqBg = _buyHovered ? Color.FromArgb(118, 90, 28) : Color.FromArgb(92, 70, 22);
-                DrawButtonPill(g, _rcBuyBtn, "Mặc Ngay" + lentMark, eqBg, Color.FromArgb(255, 215, 95), Color.FromArgb(255, 245, 195), false, 0);
+                DrawButtonPill(g, _rcBuyBtn, "Mặc ngay" + lentMark, eqBg, Color.FromArgb(255, 215, 95), Color.FromArgb(255, 245, 195), false, 0);
             }
             else
             {
@@ -620,7 +620,7 @@ namespace DesktopDragon3D
                     : Color.FromArgb(40, 36, 52);
                 Color buyBd = _canAfford ? Color.FromArgb(255, 222, 95) : Color.FromArgb(75, 70, 92);
                 Color buyFg = _canAfford ? Color.FromArgb(255, 248, 205) : Color.FromArgb(150, 145, 168);
-                DrawButtonPill(g, _rcBuyBtn, "Đổi Điểm", buyBg, buyBd, buyFg, true, _item.Cost);
+                DrawButtonPill(g, _rcBuyBtn, "Đổi điểm", buyBg, buyBd, buyFg, true, _item.Cost);
             }
         }
 
@@ -795,6 +795,7 @@ namespace DesktopDragon3D
         private Panel _headerPanel;
         private Label _lblTitle;
         private Button _btnGiftCode;
+        private Button _btnFriends;
         private Button _btnOpenArena;
         private Button _btnSwitchCompact;
         private Button _btnClose;
@@ -838,6 +839,7 @@ namespace DesktopDragon3D
         public event Action<ShopItemDef> RealItemEquipped;
         public event Action GiftCodeRequested;
         public event Action OpenMultiplayerRequested;
+        public event Action OpenFriendsRequested;
         public event Action MascotChanged;
 
         public DragonShopForm(DragonStateData state, DragonAssetBundle assets, Icon appIcon, bool startCompact)
@@ -848,7 +850,7 @@ namespace DesktopDragon3D
 
             CopyEquippedToPreview();
 
-            Text = "Thần Long Bảo Các — Cửa Hàng Trang Bị & Xem Thử 3D";
+            Text = "Cửa hàng — Thần Long 3D";
             Icon = appIcon;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -915,21 +917,21 @@ namespace DesktopDragon3D
         private void RefreshBringOutButton()
         {
             List<ShopItemDef> tried = GetTriedGear();
-            string text = "★ Mang Ra Màn Hình";
+            string text = "Mang ra màn hình";
             Color color = Color.FromArgb(150, 98, 20);
             if (IsStarOutOfReach)
             {
-                text = "Chưa Đạt " + _viewStar + "★";
+                text = "Chưa đạt " + _viewStar + "★";
                 color = Color.FromArgb(46, 42, 64);
             }
             else if (IsLocked(tried))
             {
-                text = "Nhập Mã Để Mang Ra";
+                text = "Nhập mã để mang ra";
                 color = Color.FromArgb(28, 104, 78);
             }
             else if (IsStageOnDesktop(tried))
             {
-                text = "✓ Đang Trên Màn Hình";
+                text = "✓ Đang trên màn hình";
                 color = Color.FromArgb(46, 42, 64);
             }
             if (_btnBringOut.Text != text) _btnBringOut.Text = text;
@@ -1049,7 +1051,7 @@ namespace DesktopDragon3D
 
         private static string GetMascotName(MascotKind kind)
         {
-            return kind == MascotKind.Phoenix ? "Phượng Hoàng Lửa" : MascotCatalog.GetName(kind);
+            return MascotCatalog.GetName(kind);
         }
 
         // The mascot may evolve while its page is open.
@@ -1114,7 +1116,7 @@ namespace DesktopDragon3D
             _headerPanel.MouseUp += OnHeaderMouseUp;
 
             _lblTitle = new Label();
-            _lblTitle.Text = "★ THẦN LONG BẢO CÁC — ĐỔI ĐIỂM & MẶC THỬ 3D";
+            _lblTitle.Text = "Cửa hàng";
             _lblTitle.Font = new Font("Segoe UI", 9.8f, FontStyle.Bold);
             _lblTitle.ForeColor = Color.FromArgb(255, 218, 90);
             _lblTitle.Location = new Point(14, 9);
@@ -1129,13 +1131,17 @@ namespace DesktopDragon3D
             _btnGiftCode.Click += delegate { if (GiftCodeRequested != null) GiftCodeRequested(); };
             _headerPanel.Controls.Add(_btnGiftCode);
 
-            _btnOpenArena = MakeFlatBtn("⚔ Đấu Trường & Chat", new Point(0, 5), new Size(156, 28), Color.FromArgb(176, 38, 46));
+            _btnOpenArena = MakeFlatBtn("Phòng đấu", new Point(0, 5), new Size(156, 28), Color.FromArgb(176, 38, 46));
             _btnOpenArena.FlatAppearance.BorderColor = Color.FromArgb(255, 225, 105);
             _btnOpenArena.Click += delegate
             {
                 if (OpenMultiplayerRequested != null) OpenMultiplayerRequested();
             };
             _headerPanel.Controls.Add(_btnOpenArena);
+
+            _btnFriends = MakeFlatBtn("Bạn bè", new Point(0, 5), new Size(110, 28), Color.FromArgb(28, 104, 78));
+            _btnFriends.Click += delegate { if (OpenFriendsRequested != null) OpenFriendsRequested(); };
+            _headerPanel.Controls.Add(_btnFriends);
 
             _btnSwitchCompact = MakeFlatBtn("", new Point(0, 5), new Size(146, 28), Color.FromArgb(62, 48, 92));
             _btnSwitchCompact.Click += delegate
@@ -1191,7 +1197,7 @@ namespace DesktopDragon3D
 
             _tabsPanel = new Panel();
             _tabsPanel.BackColor = Color.FromArgb(20, 16, 29);
-            _btnGrowthTab = MakeTabButton(delegate { return "Tiến Hóa"; }, delegate { return _assets.GetPortrait(_state, _viewKind, DragonCatalog.MaxStar); });
+            _btnGrowthTab = MakeTabButton(delegate { return "Tiến hóa"; }, delegate { return _assets.GetPortrait(_state, _viewKind, DragonCatalog.MaxStar); });
             _btnGrowthTab.Click += delegate { OpenTab(null); };
             Array cats = Enum.GetValues(typeof(EquipCategory));
             foreach (EquipCategory cat in cats)
@@ -1226,18 +1232,18 @@ namespace DesktopDragon3D
             _fittingStage = new DragonFittingStageControl(_state, _assets);
             _stageContainer.Controls.Add(_fittingStage);
 
-            _btnTestFire = MakeFlatBtn("Phun Lửa Thử", new Point(0, 0), new Size(110, 28), Color.FromArgb(128, 52, 24));
+            _btnTestFire = MakeFlatBtn("Thử phun lửa", new Point(0, 0), new Size(110, 28), Color.FromArgb(128, 52, 24));
             _btnTestFire.Click += delegate { _fittingStage.TriggerPreviewBreath(); };
             _stageContainer.Controls.Add(_btnTestFire);
 
-            _btnTestSleep = MakeFlatBtn("Ngủ / Thức", new Point(0, 0), new Size(96, 28), Color.FromArgb(64, 48, 102));
+            _btnTestSleep = MakeFlatBtn("Ngủ / thức", new Point(0, 0), new Size(96, 28), Color.FromArgb(64, 48, 102));
             _btnTestSleep.Click += delegate
             {
                 _fittingStage.PreviewSleeping = !_fittingStage.PreviewSleeping;
             };
             _stageContainer.Controls.Add(_btnTestSleep);
 
-            _btnResetPreview = MakeFlatBtn("Mặc Lại Đồ Gốc", new Point(0, 0), new Size(118, 28), Color.FromArgb(46, 42, 64));
+            _btnResetPreview = MakeFlatBtn("Bỏ đồ đang thử", new Point(0, 0), new Size(118, 28), Color.FromArgb(46, 42, 64));
             _btnResetPreview.Click += delegate
             {
                 CopyEquippedToPreview();
@@ -1257,7 +1263,7 @@ namespace DesktopDragon3D
             _slidersPanel.BackColor = Color.FromArgb(25, 20, 36);
 
             Label lD = new Label();
-            lD.Text = "Linh Vật:";
+            lD.Text = "Linh thú:";
             lD.Font = new Font("Segoe UI", 8.4f, FontStyle.Bold);
             lD.Location = new Point(10, 10);
             lD.Size = new Size(64, 20);
@@ -1283,7 +1289,7 @@ namespace DesktopDragon3D
             _slidersPanel.Controls.Add(_lblDragonPct);
 
             Label lN = new Label();
-            lN.Text = "Cỡ Tổ Mây:";
+            lN.Text = "Tổ mây:";
             lN.Font = new Font("Segoe UI", 8.4f, FontStyle.Bold);
             lN.Location = new Point(10, 38);
             lN.Size = new Size(68, 20);
@@ -1334,6 +1340,15 @@ namespace DesktopDragon3D
             UpdateTabVisuals();
         }
 
+        // New messages and friend requests are counted on the button.
+        public void ShowUnread(int count)
+        {
+            string text = count > 0 ? "Bạn bè (" + (count > 99 ? "99+" : count.ToString()) + ")" : "Bạn bè";
+            if (_btnFriends.Text == text) return;
+            _btnFriends.Text = text;
+            _btnFriends.BackColor = count > 0 ? Color.FromArgb(150, 98, 20) : Color.FromArgb(28, 104, 78);
+        }
+
         private void ApplyViewModeLayout(bool repositionWindow)
         {
             SuspendLayout();
@@ -1352,15 +1367,17 @@ namespace DesktopDragon3D
                     Location = new Point(wa.Right - W - 64, Math.Max(wa.Top + 10, wa.Bottom - H - 12));
                 }
 
-                _lblTitle.Text = "★ BẢO CÁC 3D";
-                _btnSwitchCompact.Text = "» Mở Rộng";
+                _lblTitle.Text = "Cửa hàng";
+                _btnSwitchCompact.Text = "Mở rộng";
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
                 _btnClose.Location = new Point(W - 42, 5);
                 _btnSwitchCompact.Size = new Size(104, 28);
                 _btnSwitchCompact.Location = new Point(W - 150, 5);
-                _btnOpenArena.Text = "⚔ Đấu Trường & Chat";
-                _btnOpenArena.Size = new Size(152, 28);
-                _btnOpenArena.Location = new Point(W - 306, 5);
+                _btnOpenArena.Text = "Phòng đấu";
+                _btnOpenArena.Size = new Size(86, 28);
+                _btnOpenArena.Location = new Point(W - 240, 5);
+                _btnFriends.Size = new Size(100, 28);
+                _btnFriends.Location = new Point(W - 344, 5);
                 _btnGiftCode.Visible = false;       // no room; the menu has the same button
 
                 _statsBar.Bounds = new Rectangle(2, 40, W - 4, 46);
@@ -1403,16 +1420,18 @@ namespace DesktopDragon3D
                         wa.Top + (wa.Height - H) / 2);
                 }
 
-                _lblTitle.Text = "★ THẦN LONG BẢO CÁC — ĐỔI ĐIỂM & PHÒNG MẶC THỬ LINH THÚ 3D";
-                _btnSwitchCompact.Text = "« Thu Nhỏ Ô Cạnh";
+                _lblTitle.Text = "Cửa hàng";
+                _btnSwitchCompact.Text = "Thu nhỏ";
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
                 _btnClose.Location = new Point(W - 42, 5);
-                _btnSwitchCompact.Size = new Size(144, 28);
-                _btnSwitchCompact.Location = new Point(W - 192, 5);
-                _btnOpenArena.Text = "⚔ Đấu Trường & Chat";
-                _btnOpenArena.Size = new Size(154, 28);
-                _btnOpenArena.Location = new Point(W - 352, 5);
-                _btnGiftCode.Location = new Point(W - 508, 5);
+                _btnSwitchCompact.Size = new Size(110, 28);
+                _btnSwitchCompact.Location = new Point(W - 156, 5);
+                _btnOpenArena.Text = "Phòng đấu";
+                _btnOpenArena.Size = new Size(110, 28);
+                _btnOpenArena.Location = new Point(W - 270, 5);
+                _btnFriends.Size = new Size(110, 28);
+                _btnFriends.Location = new Point(W - 384, 5);
+                _btnGiftCode.Location = new Point(W - 538, 5);
                 _btnGiftCode.Visible = true;
 
                 _statsBar.Bounds = new Rectangle(2, 40, W - 4, 52);
@@ -1537,10 +1556,10 @@ namespace DesktopDragon3D
             _sldNest.Value = nVal;
             _lblNestPct.Text = nVal + "%";
 
-            _btnHideNest.Text = _state.NestHidden ? "Hiện Lại Tổ Mây" : "Ẩn Tổ Mây Đi";
+            _btnHideNest.Text = _state.NestHidden ? "Hiện tổ mây" : "Ẩn tổ mây";
             _btnHideNest.BackColor = _state.NestHidden ? Color.FromArgb(115, 68, 22) : Color.FromArgb(54, 42, 78);
 
-            _btnFollowToggle.Text = _state.FollowMouseMode ? "Đang: Theo Chuột" : "Đang: Ngủ Tại Tổ";
+            _btnFollowToggle.Text = _state.FollowMouseMode ? "Đang bay theo chuột" : "Đang ngủ ở tổ";
             _btnFollowToggle.BackColor = _state.FollowMouseMode ? Color.FromArgb(28, 95, 68) : Color.FromArgb(72, 50, 110);
             _syncing = false;
 
@@ -1588,19 +1607,19 @@ namespace DesktopDragon3D
             _lblLevelRealm.ForeColor = look.PrimaryColor;
             if (_state.ShopCompactMode)
             {
-                _lblLevelRealm.Text = string.Format("★ {0} {1} • Lv.{2}", name, star, lv);
+                _lblLevelRealm.Text = string.Format("{0} {1} • Lv.{2}", name, star, lv);
                 _lblUnifiedTotal.Text = string.Format("{0:N0} EXP • {1}", exp, next);
-                _lblPoints.Text = string.Format("{0:N0} Điểm", _state.AvailablePoints);
+                _lblPoints.Text = string.Format("{0:N0} điểm", _state.AvailablePoints);
             }
             else
             {
-                _lblLevelRealm.Text = string.Format("★ {0} {1} ({2}) • Lv.{3}", name, star, look.Name, lv);
-                _lblUnifiedTotal.Text = string.Format("Kinh nghiệm: {0:N0}  •  {1}  •  Hôm nay: {2:N0}", exp, next, _state.TodayTotal);
+                _lblLevelRealm.Text = string.Format("{0} {1} ({2}) • Lv.{3}", name, star, look.Name, lv);
+                _lblUnifiedTotal.Text = string.Format("EXP: {0:N0}  •  {1}  •  Hôm nay: {2:N0}", exp, next, _state.TodayTotal);
                 _lblUnifiedTotal.Location = new Point(_lblLevelRealm.Right + 14, 9);
-                _lblPoints.Text = string.Format("{0:N0} Điểm Đổi Quà", _state.AvailablePoints);
+                _lblPoints.Text = string.Format("{0:N0} điểm", _state.AvailablePoints);
             }
 
-            _btnGiftCode.Text = _state.IsTrialActive ? "Dùng thử: " + GiftCodes.FormatLeft(_state.TrialLeft) : "★ Nhập Mã Quà";
+            _btnGiftCode.Text = _state.IsTrialActive ? "Dùng thử: " + GiftCodes.FormatLeft(_state.TrialLeft) : "Nhập mã quà tặng";
             _expFill.Width = Math.Max(6, (int)Math.Round(_expTrack.Width * _state.GetMascotLevelProgress01(kind)));
             _expFill.BackColor = look.PrimaryColor;
             _statsBar.Invalidate();

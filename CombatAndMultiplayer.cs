@@ -178,7 +178,7 @@ namespace DesktopDragon3D
             int lv = state != null ? state.GetCurrentLevel() : 1;
             Dictionary<EquipCategory, string> eq = state != null ? state.Equipped : null;
             DragonCombatStats s = Compute(lv, eq, star, state != null ? state.GetDragonStar() : 1);
-            return string.Format("⚔ PvP {0}★: LC {1:N0} • ♥ {2:N0} HP • ⚔ {3:N0} Công • ★ Niết Bàn hồi {4}% HP (CD {5}s)",
+            return string.Format("Sức đấu {0}★: lực chiến {1:N0} · máu {2:N0} · công {3:N0} · Niết Bàn hồi {4}% máu mỗi {5} giây",
                 star, s.CombatPower, s.MaxHp, s.AttackPower,
                 (int)Math.Round(s.NirvanaHealRatio * 100f), (int)Math.Round(s.NirvanaCooldownSec));
         }
@@ -190,7 +190,7 @@ namespace DesktopDragon3D
             Dictionary<EquipCategory, string> eq = state != null ? state.Equipped : null;
             DragonCombatStats s = Compute(lv, eq, 0, clampedStar);
             int drPct = (int)Math.Round(s.DamageReduction * 100f);
-            return string.Format("⚔ PvP {0}★ (+Trang bị): LC {1:N0} • ♥ {2:N0} HP • ⚔ {3:N0} Công • ★ {4:N0} Giáp • ★ {6} -{5}% ST",
+            return string.Format("Sức đấu {0}★: lực chiến {1:N0} · máu {2:N0} · công {3:N0} · giáp {4:N0} · {6} giảm {5}% sát thương",
                 clampedStar, s.CombatPower, s.MaxHp, s.AttackPower, s.Defense, drPct, passiveName);
         }
 
@@ -374,79 +374,79 @@ namespace DesktopDragon3D
             switch (item.Id)
             {
                 // Skins
-                case "skin_auto":     return "⚔ +8~85% Công • +120~1380 HP";
-                case "skin_crimson":  return "⚔ +16% Công • +240 HP";
-                case "skin_gold":     return "⚔ +34% Công • +550 HP • +10% Giáp";
-                case "skin_jade":     return "⚔ +52% Công • +950 HP • +22 Hồi/s";
-                case "skin_ice":      return "⚔ +75% Công • +1400 HP • +16% Giáp";
-                case "skin_cosmic":   return "⚔ +102% Công • +1950 HP • +12% Bạo";
-                case "skin_obsidian": return "⚔ +138% Công • +2650 HP • +20% Xuyên";
-                case "skin_rainbow":  return "⚔ +185% Công • +3600 HP • +22% Giáp";
+                case "skin_auto":     return "+8~85% công, +120~1380 máu";
+                case "skin_crimson":  return "+16% công, +240 máu";
+                case "skin_gold":     return "+34% công, +550 máu, +10% giáp";
+                case "skin_jade":     return "+52% công, +950 máu, +22 máu/giây";
+                case "skin_ice":      return "+75% công, +1400 máu, +16% giáp";
+                case "skin_cosmic":   return "+102% công, +1950 máu, +12% chí mạng";
+                case "skin_obsidian": return "+138% công, +2650 máu, +20% xuyên giáp";
+                case "skin_rainbow":  return "+185% công, +3600 máu, +22% giáp";
                 // Breath
-                case "breath_ember":     return "⚔ 100% Hỏa lực cơ bản";
-                case "breath_crimson":   return "⚔ 124% Hỏa lực • +10% Công";
-                case "breath_frost":     return "★ 140% Hỏa lực • Chậm địch 28%";
-                case "breath_jade":      return "⚔ 158% Hỏa lực • Hút 12% Máu";
-                case "breath_lightning": return "⚔ 182% Hỏa lực • +18% Xuyên giáp";
-                case "breath_cosmic":    return "★ 218% Hỏa lực • Nổ lan +22% Xuyên";
+                case "breath_ember":     return "100% hỏa lực cơ bản";
+                case "breath_crimson":   return "124% hỏa lực, +10% công";
+                case "breath_frost":     return "140% hỏa lực, làm chậm địch 28%";
+                case "breath_jade":      return "158% hỏa lực, hút 12% máu";
+                case "breath_lightning": return "182% hỏa lực, +18% xuyên giáp";
+                case "breath_cosmic":    return "218% hỏa lực, nổ lan +22% xuyên giáp";
                 // Armor
-                case "armor_none":    return "★ Giáp tự nhiên (+0 Giáp)";
-                case "armor_steel":   return "★ +190 Giáp • +380 HP";
-                case "armor_gold":    return "★ +400 Giáp • +850 HP";
-                case "armor_thunder": return "★ +680 Giáp • +1450 HP • +12% Công";
-                case "armor_supreme": return "★ +1080 Giáp • +2450 HP • +18% Giáp";
+                case "armor_none":    return "Giáp tự nhiên (+0 giáp)";
+                case "armor_steel":   return "+190 giáp, +380 máu";
+                case "armor_gold":    return "+400 giáp, +850 máu";
+                case "armor_thunder": return "+680 giáp, +1450 máu, +12% công";
+                case "armor_supreme": return "+1080 giáp, +2450 máu, +18% giáp";
                 // Robe
-                case "robe_none":    return "★ Dáng vẻ tự nhiên";
-                case "robe_red":     return "♥ +280 HP • +95 Giáp";
-                case "robe_emperor": return "♥ +680 HP • +230 Giáp";
-                case "robe_jade":    return "♥ +1180 HP • +360 Giáp • +35 Hồi/s";
-                case "robe_astral":  return "♥ +1950 HP • +560 Giáp • +14% Giáp";
+                case "robe_none":    return "Dáng vẻ tự nhiên";
+                case "robe_red":     return "+280 máu, +95 giáp";
+                case "robe_emperor": return "+680 máu, +230 giáp";
+                case "robe_jade":    return "+1180 máu, +360 giáp, +35 máu/giây";
+                case "robe_astral":  return "+1950 máu, +560 giáp, +14% giáp";
                 // Hat
-                case "hat_none":    return "★ Sừng rồng tự nhiên";
-                case "hat_circlet": return "★ +220 HP • +8% Công";
-                case "hat_warlord": return "★ +520 HP • +170 Giáp";
-                case "hat_emperor": return "★ +980 HP • +320 Giáp • +18 Hồi/s";
-                case "hat_sungod":  return "★ +1650 HP • +520 Giáp • +24% Công";
+                case "hat_none":    return "Sừng rồng tự nhiên";
+                case "hat_circlet": return "+220 máu, +8% công";
+                case "hat_warlord": return "+520 máu, +170 giáp";
+                case "hat_emperor": return "+980 máu, +320 giáp, +18 máu/giây";
+                case "hat_sungod":  return "+1650 máu, +520 giáp, +24% công";
                 // Eyes
-                case "eye_default": return "★ 6% Tỷ lệ Bạo kích cơ bản";
-                case "eye_fire":    return "★ +10% Tỷ lệ Bạo kích";
-                case "eye_ice":     return "★ +16% Bạo kích • +12% ST Bạo";
-                case "eye_thunder": return "★ +24% Bạo kích • +22% ST Bạo";
-                case "eye_divine":  return "★ +34% Bạo kích • +40% ST Bạo";
+                case "eye_default": return "6% chí mạng cơ bản";
+                case "eye_fire":    return "+10% chí mạng";
+                case "eye_ice":     return "+16% chí mạng, +12% sát thương chí mạng";
+                case "eye_thunder": return "+24% chí mạng, +22% sát thương chí mạng";
+                case "eye_divine":  return "+34% chí mạng, +40% sát thương chí mạng";
                 // Whiskers
-                case "whisker_default":   return "★ Linh hoạt tự nhiên";
-                case "whisker_flame":     return "⚔ +8% Xuyên giáp • +6% Công";
-                case "whisker_jade":      return "♥ +320 HP • Hồi 26 HP/s";
-                case "whisker_lightning": return "⚔ +18% Xuyên giáp • +6% Bạo";
-                case "whisker_galaxy":    return "⚔ +28% Xuyên giáp • +20% Công";
+                case "whisker_default":   return "Linh hoạt tự nhiên";
+                case "whisker_flame":     return "+8% xuyên giáp, +6% công";
+                case "whisker_jade":      return "+320 máu, hồi 26 máu/giây";
+                case "whisker_lightning": return "+18% xuyên giáp, +6% chí mạng";
+                case "whisker_galaxy":    return "+28% xuyên giáp, +20% công";
                 // Claws
-                case "claw_default":   return "⚔ Móng vuốt cơ bản";
-                case "claw_flame":     return "⚔ +18% Công kích";
-                case "claw_frost":     return "⚔ +32% Công • Chậm địch 18%";
-                case "claw_thunder":   return "⚔ +52% Công • +8% Bạo kích";
-                case "claw_sovereign": return "⚔ +85% Công • Hút 10% Máu";
+                case "claw_default":   return "Móng vuốt cơ bản";
+                case "claw_flame":     return "+18% công";
+                case "claw_frost":     return "+32% công, làm chậm địch 18%";
+                case "claw_thunder":   return "+52% công, +8% chí mạng";
+                case "claw_sovereign": return "+85% công, hút 10% máu";
                 // Phoenix feathers
-                case "plume_natural":  return "★ Sức mạnh theo số sao";
-                case "plume_crimson":  return "⚔ +5% Công • +90 HP";
-                case "plume_gold":     return "⚔ +8% Công • +150 HP";
-                case "plume_jade":     return "⚔ +15% Công • +320 HP • +8 Hồi/s";
-                case "plume_ice":      return "⚔ +22% Công • +480 HP • +60 Giáp";
-                case "plume_violet":   return "⚔ +32% Công • +650 HP • +4% Bạo";
-                case "plume_snow":     return "⚔ +42% Công • +900 HP • +120 Giáp";
-                case "plume_obsidian": return "⚔ +60% Công • +1250 HP • +80 Giáp • +6% Xuyên";
-                case "plume_rainbow":  return "⚔ +75% Công • +1600 HP • +120 Giáp • +6% Bạo";
+                case "plume_natural":  return "Sức mạnh theo số sao";
+                case "plume_crimson":  return "+5% công, +90 máu";
+                case "plume_gold":     return "+8% công, +150 máu";
+                case "plume_jade":     return "+15% công, +320 máu, +8 máu/giây";
+                case "plume_ice":      return "+22% công, +480 máu, +60 giáp";
+                case "plume_violet":   return "+32% công, +650 máu, +4% chí mạng";
+                case "plume_snow":     return "+42% công, +900 máu, +120 giáp";
+                case "plume_obsidian": return "+60% công, +1250 máu, +80 giáp, +6% xuyên giáp";
+                case "plume_rainbow":  return "+75% công, +1600 máu, +120 giáp, +6% chí mạng";
                 // Phoenix armor
-                case "wingarmor_none":   return "★ Lông tự nhiên (+0 Giáp)";
-                case "wingarmor_silver": return "★ +90 Giáp • +180 HP";
-                case "wingarmor_gold":   return "★ +190 Giáp • +400 HP";
-                case "wingarmor_azure":  return "★ +320 Giáp • +700 HP";
-                case "wingarmor_ember":  return "★ +500 Giáp • +1150 HP • +10% Công";
+                case "wingarmor_none":   return "Lông tự nhiên (+0 giáp)";
+                case "wingarmor_silver": return "+90 giáp, +180 máu";
+                case "wingarmor_gold":   return "+190 giáp, +400 máu";
+                case "wingarmor_azure":  return "+320 giáp, +700 máu";
+                case "wingarmor_ember":  return "+500 giáp, +1150 máu, +10% công";
                 // Phoenix crown
-                case "plumecrown_none":   return "★ Mào tự nhiên";
-                case "plumecrown_silver": return "★ +110 HP • +4% Công";
-                case "plumecrown_gold":   return "★ +250 HP • +80 Giáp";
-                case "plumecrown_azure":  return "★ +460 HP • +150 Giáp • +8 Hồi/s";
-                case "plumecrown_ember":  return "★ +780 HP • +240 Giáp • +12% Công";
+                case "plumecrown_none":   return "Mào tự nhiên";
+                case "plumecrown_silver": return "+110 máu, +4% công";
+                case "plumecrown_gold":   return "+250 máu, +80 giáp";
+                case "plumecrown_azure":  return "+460 máu, +150 giáp, +8 máu/giây";
+                case "plumecrown_ember":  return "+780 máu, +240 giáp, +12% công";
                 default: return "";
             }
         }
@@ -489,12 +489,16 @@ namespace DesktopDragon3D
         {
             byte[] aesKey, macKey;
             DeriveRoomKeys(roomCode, out aesKey, out macKey);
+            return Seal(aesKey, macKey, Encoding.UTF8.GetBytes(plainText));
+        }
 
+        // IV + AES-256-CBC + the first half of an HMAC over both.
+        public static byte[] Seal(byte[] aesKey, byte[] macKey, byte[] plainBytes)
+        {
             byte[] iv = new byte[16];
             using (RNGCryptoServiceProvider rng = new RNGCryptoServiceProvider())
                 rng.GetBytes(iv);
 
-            byte[] plainBytes = Encoding.UTF8.GetBytes(plainText);
             byte[] cipher;
             using (RijndaelManaged aes = new RijndaelManaged())
             {
@@ -526,15 +530,21 @@ namespace DesktopDragon3D
 
         public static bool TryDecryptRoomMessage(string roomCode, byte[] packet, out string plainText)
         {
-            plainText = null;
+            byte[] aesKey, macKey;
+            DeriveRoomKeys(roomCode, out aesKey, out macKey);
+            byte[] plain = Open(aesKey, macKey, packet);
+            plainText = plain == null ? null : Encoding.UTF8.GetString(plain);
+            return plain != null;
+        }
+
+        // Null when the packet was not sealed with these keys.
+        public static byte[] Open(byte[] aesKey, byte[] macKey, byte[] packet)
+        {
             if (packet == null || packet.Length < 16 + 16 + 16 || packet.Length > 32768)
-                return false;
+                return null;
 
             try
             {
-                byte[] aesKey, macKey;
-                DeriveRoomKeys(roomCode, out aesKey, out macKey);
-
                 int bodyLen = packet.Length - 16;
                 byte[] expectedMac;
                 using (HMACSHA256 hmac = new HMACSHA256(macKey))
@@ -542,7 +552,7 @@ namespace DesktopDragon3D
 
                 int diff = 0;
                 for (int i = 0; i < 16; i++) diff |= (packet[bodyLen + i] ^ expectedMac[i]);
-                if (diff != 0) return false;
+                if (diff != 0) return null;
 
                 byte[] iv = new byte[16];
                 Buffer.BlockCopy(packet, 0, iv, 0, 16);
@@ -557,16 +567,13 @@ namespace DesktopDragon3D
                     aes.IV = iv;
                     using (ICryptoTransform dec = aes.CreateDecryptor())
                     {
-                        byte[] plain = dec.TransformFinalBlock(packet, 16, bodyLen - 16);
-                        plainText = Encoding.UTF8.GetString(plain);
-                        return true;
+                        return dec.TransformFinalBlock(packet, 16, bodyLen - 16);
                     }
                 }
             }
             catch
             {
-                plainText = null;
-                return false;
+                return null;
             }
         }
     }
@@ -577,15 +584,18 @@ namespace DesktopDragon3D
     // =========================================================================
     internal sealed class MqttTlsRelayClient : IDisposable
     {
-        private static readonly string[] RelayHosts = new string[]
+        public static readonly string[] RelayHosts = new string[]
         {
             "broker.hivemq.com",
             "broker.emqx.io"
         };
         private const int TlsPort = 8883;
 
+        private readonly string[] _hosts = RelayHosts;
         private readonly string _topic;
         private readonly string _clientId;
+        private readonly bool _mailbox;         // the broker keeps the topic's messages while this client is away
+        private int _packetId;
         private volatile bool _running = false;
         private volatile bool _connected = false;
         private string _activeBroker = "";
@@ -607,6 +617,20 @@ namespace DesktopDragon3D
             _clientId = "TL3D_" + (playerUid ?? "X") + "_" + Guid.NewGuid().ToString("N").Substring(0, 6);
         }
 
+        // A mailbox on one broker. The same clientId finds it again after the app was closed.
+        public static MqttTlsRelayClient OpenMailbox(string host, string topic, string clientId)
+        {
+            return new MqttTlsRelayClient(host, topic, clientId);
+        }
+
+        private MqttTlsRelayClient(string host, string topic, string clientId)
+        {
+            _hosts = new string[] { host };
+            _topic = topic;
+            _clientId = clientId;
+            _mailbox = true;
+        }
+
         public void Start()
         {
             if (_running) return;
@@ -625,56 +649,69 @@ namespace DesktopDragon3D
 
         public void Publish(byte[] payload)
         {
-            if (!_connected || payload == null || payload.Length == 0) return;
+            Publish(_topic, payload, false);
+        }
+
+        // keep: the broker holds the message for a mailbox whose owner is away (QoS 1).
+        public bool Publish(string topic, byte[] payload, bool keep)
+        {
+            if (!_connected || payload == null || payload.Length == 0) return false;
             try
             {
-                byte[] topicBytes = Encoding.UTF8.GetBytes(_topic);
-                int remLen = 2 + topicBytes.Length + payload.Length;
+                byte[] topicBytes = Encoding.UTF8.GetBytes(topic);
+                int remLen = 2 + topicBytes.Length + (keep ? 2 : 0) + payload.Length;
 
                 using (MemoryStream ms = new MemoryStream(remLen + 6))
                 {
-                    ms.WriteByte(0x30); // PUBLISH, QoS 0
+                    ms.WriteByte((byte)(keep ? 0x32 : 0x30)); // PUBLISH, QoS 1 or 0
                     WriteVarInt(ms, remLen);
                     ms.WriteByte((byte)((topicBytes.Length >> 8) & 0xFF));
                     ms.WriteByte((byte)(topicBytes.Length & 0xFF));
                     ms.Write(topicBytes, 0, topicBytes.Length);
+                    if (keep)
+                    {
+                        int id = (Interlocked.Increment(ref _packetId) & 0x7FFF) + 1;
+                        ms.WriteByte((byte)(id >> 8));
+                        ms.WriteByte((byte)(id & 0xFF));
+                    }
                     ms.Write(payload, 0, payload.Length);
 
                     byte[] frame = ms.ToArray();
                     lock (_writeLock)
                     {
-                        if (_ssl != null && _connected)
-                        {
-                            _ssl.Write(frame, 0, frame.Length);
-                            _ssl.Flush();
-                        }
+                        if (_ssl == null || !_connected) return false;
+                        _ssl.Write(frame, 0, frame.Length);
+                        _ssl.Flush();
+                        return true;
                     }
                 }
             }
             catch
             {
                 _connected = false;
+                return false;
             }
         }
 
         private void RunConnectionLoop()
         {
             int hostIdx = 0;
+            int failures = 0;
             while (_running)
             {
-                string host = RelayHosts[hostIdx % RelayHosts.Length];
+                string host = _hosts[hostIdx % _hosts.Length];
                 hostIdx++;
 
                 try
                 {
-                    NotifyStatus(false, "Đang kết nối máy chủ Internet TLS (" + host + ")...");
+                    NotifyStatus(false, "Đang kết nối Internet...");
                     TcpClient tcp = new TcpClient();
                     tcp.NoDelay = true;
                     IAsyncResult ar = tcp.BeginConnect(host, TlsPort, null, null);
                     if (!ar.AsyncWaitHandle.WaitOne(4500))
                     {
                         tcp.Close();
-                        continue;
+                        throw new IOException("connect timed out");
                     }
                     tcp.EndConnect(ar);
                     tcp.ReceiveTimeout = 35000;
@@ -687,7 +724,7 @@ namespace DesktopDragon3D
                     _ssl = ssl;
 
                     // Send MQTT 3.1.1 CONNECT
-                    SendConnectPacket(ssl, _clientId, 25);
+                    SendConnectPacket(ssl, _clientId, 25, !_mailbox);
 
                     // Expect CONNACK (0x20, rem=2, flags, rc=0)
                     byte hdr;
@@ -696,11 +733,12 @@ namespace DesktopDragon3D
                         throw new IOException("MQTT CONNACK rejected");
 
                     // Send SUBSCRIBE to encrypted room topic & read SUBACK
-                    SendSubscribePacket(ssl, 1, _topic);
+                    SendSubscribePacket(ssl, 1, _topic, (byte)(_mailbox ? 1 : 0));
 
                     _activeBroker = host;
                     _connected = true;
-                    NotifyStatus(true, "Đã vào Phòng Internet TLS (" + host + ")");
+                    failures = 0;
+                    NotifyStatus(true, "Đã kết nối");
 
                     // Dedicated keepalive pinger so blocking ssl.Read drains 100% of multi-packet TLS records immediately!
                     Thread pingThread = new Thread(delegate()
@@ -744,6 +782,14 @@ namespace DesktopDragon3D
                                 Buffer.BlockCopy(pBody, offset, msg, 0, msg.Length);
                                 if (PayloadReceived != null) PayloadReceived(msg);
                             }
+                            if (qos == 1 && pBody.Length >= 4 + tLen)
+                            {
+                                lock (_writeLock)
+                                {
+                                    ssl.Write(new byte[] { 0x40, 0x02, pBody[2 + tLen], pBody[3 + tLen] }, 0, 4); // PUBACK
+                                    ssl.Flush();
+                                }
+                            }
                         }
                     }
                 }
@@ -759,13 +805,16 @@ namespace DesktopDragon3D
 
                 if (_running)
                 {
-                    NotifyStatus(false, "Đang tự động kết nối lại phòng...");
-                    Thread.Sleep(1200);
+                    NotifyStatus(false, "Mất kết nối, đang kết nối lại...");
+                    // A mailbox stays open all day, so without a network it asks less and less often.
+                    int wait = _mailbox ? Math.Min(60000, 1500 << Math.Min(6, failures)) : 1200;
+                    failures++;
+                    for (int waited = 0; waited < wait && _running; waited += 300) Thread.Sleep(300);
                 }
             }
         }
 
-        private static void SendConnectPacket(Stream s, string clientId, ushort keepAliveSec)
+        private static void SendConnectPacket(Stream s, string clientId, ushort keepAliveSec, bool cleanSession)
         {
             byte[] cid = Encoding.UTF8.GetBytes(clientId);
             int remLen = 10 + 2 + cid.Length;
@@ -773,8 +822,8 @@ namespace DesktopDragon3D
             {
                 ms.WriteByte(0x10); // CONNECT
                 WriteVarInt(ms, remLen);
-                // Variable header: "MQTT" (0x00 0x04 M Q T T), Level=4, Flags=0x02 (CleanSession), KeepAlive
-                ms.Write(new byte[] { 0x00, 0x04, (byte)'M', (byte)'Q', (byte)'T', (byte)'T', 0x04, 0x02 }, 0, 8);
+                // Variable header: "MQTT" (0x00 0x04 M Q T T), Level=4, Flags (0x02 = CleanSession), KeepAlive
+                ms.Write(new byte[] { 0x00, 0x04, (byte)'M', (byte)'Q', (byte)'T', (byte)'T', 0x04, (byte)(cleanSession ? 0x02 : 0x00) }, 0, 8);
                 ms.WriteByte((byte)((keepAliveSec >> 8) & 0xFF));
                 ms.WriteByte((byte)(keepAliveSec & 0xFF));
                 // Client ID
@@ -787,7 +836,7 @@ namespace DesktopDragon3D
             }
         }
 
-        private static void SendSubscribePacket(Stream s, ushort pktId, string topic)
+        private static void SendSubscribePacket(Stream s, ushort pktId, string topic, byte qos)
         {
             byte[] tb = Encoding.UTF8.GetBytes(topic);
             int remLen = 2 + 2 + tb.Length + 1;
@@ -800,7 +849,7 @@ namespace DesktopDragon3D
                 ms.WriteByte((byte)((tb.Length >> 8) & 0xFF));
                 ms.WriteByte((byte)(tb.Length & 0xFF));
                 ms.Write(tb, 0, tb.Length);
-                ms.WriteByte(0x00); // QoS 0
+                ms.WriteByte(qos);
                 byte[] pkt = ms.ToArray();
                 s.Write(pkt, 0, pkt.Length);
                 s.Flush();
@@ -1140,14 +1189,14 @@ namespace DesktopDragon3D
                 }
                 if (!started)
                 {
-                    if (ConnectionStateChanged != null) ConnectionStateChanged(false, "Không thể mở cổng LAN 29105!");
+                    if (ConnectionStateChanged != null) ConnectionStateChanged(false, "Không mở được phòng LAN trên máy này.");
                     return;
                 }
 
                 _connected = true;
                 string localIp = GetPrimaryLocalIPv4();
                 if (ConnectionStateChanged != null)
-                    ConnectionStateChanged(true, "Chủ Phòng LAN (" + localIp + ":" + _boundPort + ")");
+                    ConnectionStateChanged(true, "Phòng LAN, địa chỉ " + localIp + ":" + _boundPort);
 
                 // Start UDP broadcast beacon thread
                 Thread beaconThread = new Thread(RunUdpBeaconLoop);
@@ -1224,7 +1273,7 @@ namespace DesktopDragon3D
             try
             {
                 if (ConnectionStateChanged != null)
-                    ConnectionStateChanged(false, "Đang kết nối LAN tới " + _targetHost + ":" + _targetPort + "...");
+                    ConnectionStateChanged(false, "Đang kết nối tới " + _targetHost + ":" + _targetPort + "...");
 
                 TcpClient cl = new TcpClient();
                 cl.NoDelay = true;
@@ -1232,7 +1281,7 @@ namespace DesktopDragon3D
                 if (!ar.AsyncWaitHandle.WaitOne(3500))
                 {
                     cl.Close();
-                    if (ConnectionStateChanged != null) ConnectionStateChanged(false, "Hết thời gian kết nối LAN!");
+                    if (ConnectionStateChanged != null) ConnectionStateChanged(false, "Không kết nối được tới phòng LAN.");
                     return;
                 }
                 cl.EndConnect(ar);
@@ -1240,7 +1289,7 @@ namespace DesktopDragon3D
                 _connected = true;
 
                 if (ConnectionStateChanged != null)
-                    ConnectionStateChanged(true, "Đã vào Phòng LAN (" + _targetHost + ":" + _targetPort + ")");
+                    ConnectionStateChanged(true, "Đã kết nối tới " + _targetHost);
 
                 NetworkStream ns = cl.GetStream();
                 while (_running && _connected && cl.Connected)
@@ -1256,7 +1305,7 @@ namespace DesktopDragon3D
                 _connected = false;
                 try { if (_clientConn != null) _clientConn.Close(); } catch { }
                 if (_running && ConnectionStateChanged != null)
-                    ConnectionStateChanged(false, "Đã ngắt kết nối khỏi Phòng LAN.");
+                    ConnectionStateChanged(false, "Đã mất kết nối tới phòng LAN.");
             }
         }
 
@@ -1298,7 +1347,7 @@ namespace DesktopDragon3D
     internal sealed class RemoteDragonPeer
     {
         public string Uid;
-        public string Nickname = "Long Hữu";
+        public string Nickname = "Người chơi";
         public int Level = 1;
         public float DragonScale = 0.75f;
         public int DragonStar = 1;           // 1..5 = the star the friend's dragon (or goat) fights with
@@ -1456,6 +1505,7 @@ namespace DesktopDragon3D
         public event Action RoomUiChanged;
         public event Action<RoomChatMessage> ChatMessageAdded;
         public event Action LocalNirvanaTriggered;
+        public event Action<string> FriendRequestArrived;
 
         public bool LocalNirvanaReady
         {
@@ -1517,14 +1567,14 @@ namespace DesktopDragon3D
             LocalDeaths = 0;
             LocalRespawnTimer = 0f;
 
-            ConnectionStatus = "Đang mở kênh Internet TLS cho phòng " + RoomCode + "...";
+            ConnectionStatus = "Đang kết nối Internet...";
             string topic = RoomPacketCrypto.DeriveRoomMqttTopic(RoomCode);
             _mqttClient = new MqttTlsRelayClient(topic, _state.PlayerUid);
             _mqttClient.ConnectionStateChanged += OnTransportStateChanged;
             _mqttClient.PayloadReceived += OnEncryptedPayloadReceived;
             _mqttClient.Start();
 
-            AddSystemChat("★ Đang kết nối Phòng Internet [" + RoomCode + "] (Mã hóa AES-256)...");
+            AddSystemChat("Bạn vào phòng " + RoomCode + ".");
             NotifyUi();
         }
 
@@ -1546,7 +1596,7 @@ namespace DesktopDragon3D
             _lanTransport.PayloadReceived += OnEncryptedPayloadReceived;
             _lanTransport.Start();
 
-            AddSystemChat("★ Đã mở Phòng LAN [" + RoomCode + "] — Bạn bè cùng Wi-Fi sẽ tự thấy phòng!");
+            AddSystemChat("Đã mở phòng LAN " + RoomCode + ". Người dùng chung Wi-Fi sẽ tự thấy phòng này.");
             NotifyUi();
         }
 
@@ -1568,7 +1618,7 @@ namespace DesktopDragon3D
             _lanTransport.PayloadReceived += OnEncryptedPayloadReceived;
             _lanTransport.Start();
 
-            AddSystemChat("★ Đang kết nối Phòng LAN " + hostIp + ":" + port + "...");
+            AddSystemChat("Bạn vào phòng LAN " + RoomCode + ".");
             NotifyUi();
         }
 
@@ -1607,7 +1657,7 @@ namespace DesktopDragon3D
             lock (_queueLock) _incomingPlainQueue.Clear();
             if (notify)
             {
-                AddSystemChat("Đã rời khỏi phòng.");
+                AddSystemChat("Bạn đã rời phòng.");
                 NotifyUi();
             }
         }
@@ -1666,6 +1716,14 @@ namespace DesktopDragon3D
             }
         }
 
+        // Hands one person here a friend request; versions without friends do not know the word and ignore it.
+        public void SendFriendRequest(string toUid, string request)
+        {
+            string eid = Guid.NewGuid().ToString("N").Substring(0, 8);
+            _seenEventIds.Add(eid);
+            SendEncryptedPacket("FQ|" + eid + "|" + _state.PlayerUid + "|" + SanitizeField(toUid) + "|" + request);
+        }
+
         public void SetRoomPvpMode(bool enabled)
         {
             PvpEnabled = enabled;
@@ -1677,8 +1735,8 @@ namespace DesktopDragon3D
                 SendEncryptedPacket("MODE|" + eid + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname) + "|" + (enabled ? "1" : "0"));
             }
             AddSystemChat(enabled
-                ? "⚔ Đã BẬT chế độ Đấu Trường PvP! Dí con lăn chuột hoặc bật Auto-PK để giao chiến!"
-                : "✓ Đã chuyển sang chế độ Hòa Bình (Bay giao lưu & Chat).");
+                ? "Bạn đã bật đánh nhau. Giữ con lăn chuột và kéo để phun lửa, hoặc bật Tự động đánh."
+                : "Bạn đã tắt đánh nhau. Mọi người chỉ bay cùng và trò chuyện.");
             NotifyUi();
         }
 
@@ -1701,7 +1759,7 @@ namespace DesktopDragon3D
                 _seenEventIds.Add(eid);
                 SendEncryptedPacket("RESET|" + eid + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname));
             }
-            AddSystemChat("★ Đã hồi đầy 100% Máu & làm mới tỷ số toàn phòng!");
+            AddSystemChat("Bạn đã hồi đầy máu và đặt lại tỷ số cho cả phòng.");
             NotifyUi();
         }
 
@@ -1748,7 +1806,7 @@ namespace DesktopDragon3D
                     LocalRespawnTimer = 0f;
                     RecalculateLocalCombatStats(true);
                     LocalInvulnTimer = 2.2f;
-                    SpawnFloatingText(localHeadX, localHeadY - 40f, "★ HỒI SINH 100%!", Color.FromArgb(110, 255, 185), true);
+                    SpawnFloatingText(localHeadX, localHeadY - 40f, "Hồi sinh!", Color.FromArgb(110, 255, 185), true);
                 }
             }
             else if (PvpEnabled && LocalHp > 0 && LocalHp < LocalMaxHp)
@@ -1792,7 +1850,7 @@ namespace DesktopDragon3D
                 {
                     RemoteDragonPeer gone = Peers[timedOut[i]];
                     Peers.Remove(timedOut[i]);
-                    AddSystemChat("• [" + gone.Nickname + "] đã rời phòng (mất tín hiệu).");
+                    AddSystemChat(gone.Nickname + " đã mất kết nối.");
                 }
                 NotifyUi();
             }
@@ -1860,7 +1918,7 @@ namespace DesktopDragon3D
                     }
 
                     Color popCol = isCrit ? Color.FromArgb(255, 230, 65) : Color.FromArgb(255, 110, 75);
-                    string popTxt = isCrit ? ("★ BẠO -" + dmg + "!") : ("-" + dmg);
+                    string popTxt = isCrit ? ("Chí mạng -" + dmg) : ("-" + dmg);
                     SpawnFloatingText(ex + (_rng.Next(0, 44) - 22), ey + 18f, popTxt, popCol, isCrit);
 
                     string eid = Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -2062,7 +2120,7 @@ namespace DesktopDragon3D
                 if (isNew)
                 {
                     string species = MascotCatalog.GetName(peer.Kind) + " " + peer.BattleStar + "★";
-                    AddSystemChat("★ [" + peer.Nickname + "] (" + species + " • LC " + peer.Stats.CombatPower.ToString("N0") + ") đã bay vào phòng!");
+                    AddSystemChat(peer.Nickname + " đã vào phòng (" + species + ", lực chiến " + peer.Stats.CombatPower.ToString("N0") + ").");
                     NotifyUi();
                 }
             }
@@ -2080,7 +2138,7 @@ namespace DesktopDragon3D
                 if (Peers.TryGetValue(uid, out gone))
                 {
                     Peers.Remove(uid);
-                    AddSystemChat("• [" + gone.Nickname + "] đã rời khỏi phòng.");
+                    AddSystemChat(gone.Nickname + " đã rời phòng.");
                     NotifyUi();
                 }
             }
@@ -2102,6 +2160,11 @@ namespace DesktopDragon3D
                 }
                 AppendChatLog(sender, body, col, false);
             }
+            else if (kind == "FQ" && p.Length >= 5)
+            {
+                if (p[2] == _state.PlayerUid || p[3] != _state.PlayerUid || !_seenEventIds.Add(p[1])) return;
+                if (FriendRequestArrived != null) FriendRequestArrived(p[4]);
+            }
             else if (kind == "MODE" && p.Length >= 5)
             {
                 string eid = p[1];
@@ -2111,8 +2174,8 @@ namespace DesktopDragon3D
                 PvpEnabled = (p[4] == "1");
                 if (!PvpEnabled) AutoPkEnabled = false;
                 AddSystemChat(PvpEnabled
-                    ? ("⚔ [" + who + "] đã BẬT Đấu Trường PvP!")
-                    : ("✓ [" + who + "] đã chuyển phòng sang Hòa Bình."));
+                    ? (who + " đã bật đánh nhau.")
+                    : (who + " đã tắt đánh nhau."));
                 NotifyUi();
             }
             else if (kind == "RESET" && p.Length >= 4)
@@ -2124,7 +2187,7 @@ namespace DesktopDragon3D
                 LocalKills = 0;
                 LocalDeaths = 0;
                 LocalRespawnTimer = 0f;
-                AddSystemChat("★ [" + p[3] + "] đã hồi đầy Máu & làm mới tỷ số phòng!");
+                AddSystemChat(p[3] + " đã hồi đầy máu và đặt lại tỷ số cho cả phòng.");
                 NotifyUi();
             }
             else if (kind == "HIT" && p.Length >= 7)
@@ -2173,7 +2236,7 @@ namespace DesktopDragon3D
                         LocalNirvanaCooldown = LocalStats.NirvanaCooldownSec;
 
                         SpawnFloatingText(_lastLocalHeadX, _lastLocalHeadY - 36f,
-                            "★ NIẾT BÀN +" + healHp.ToString("N0") + " HP!", Color.FromArgb(255, 226, 85), true);
+                            "Niết Bàn +" + healHp.ToString("N0"), Color.FromArgb(255, 226, 85), true);
 
                         if (LocalNirvanaTriggered != null) LocalNirvanaTriggered();
 
@@ -2195,11 +2258,11 @@ namespace DesktopDragon3D
                             {
                                 int estNova = Math.Max(25, (int)Math.Round(LocalStats.NirvanaNovaDamage * (600f / (600f + nearE.Stats.Defense))));
                                 nearE.HitFlashTimer = 0.25f;
-                                SpawnFloatingText(ex, ey + 14f, "★ HỎA HOÀN -" + estNova + "!", Color.FromArgb(255, 175, 55), true);
+                                SpawnFloatingText(ex, ey + 14f, "Hỏa hoàn -" + estNova, Color.FromArgb(255, 175, 55), true);
                             }
                         }
 
-                        AddSystemChat("★ NIẾT BÀN TRÙNG SINH! Phượng Hoàng " + pStar + "★ của bạn hóa hỏa hoàn bất tử, hồi ngay " + healHp.ToString("N0") + " HP & bùng nổ xung kích!");
+                        AddSystemChat("Niết Bàn: Phượng Hoàng " + pStar + "★ của bạn sống lại với " + healHp.ToString("N0") + " máu.");
                         NotifyUi();
                     }
                     else
@@ -2210,7 +2273,7 @@ namespace DesktopDragon3D
                         _seenEventIds.Add(koId);
                         SendEncryptedPacket("KO|" + koId + "|" + attacker.Uid + "|" + SanitizeField(attacker.Nickname) + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname));
                         string myKind = MascotCatalog.GetName(_state.ActiveMascot);
-                        AddSystemChat("⚔ " + myKind + " của bạn đã bị [" + attacker.Nickname + "] đánh bại! (Hồi sinh sau 5s)");
+                        AddSystemChat(myKind + " của bạn bị " + attacker.Nickname + " hạ gục. Hồi sinh sau 5 giây.");
                         NotifyUi();
                     }
                 }
@@ -2245,7 +2308,7 @@ namespace DesktopDragon3D
 
                 float px = scr.Left + phoenixPeer.SmoothNormX * scr.Width;
                 float py = scr.Top + phoenixPeer.SmoothNormY * scr.Height;
-                SpawnFloatingText(px, py - 34f, "★ NIẾT BÀN +" + healHp.ToString("N0") + " HP!", Color.FromArgb(255, 226, 85), true);
+                SpawnFloatingText(px, py - 34f, "Niết Bàn +" + healHp.ToString("N0"), Color.FromArgb(255, 226, 85), true);
 
                 // Apply AoE Nirvana Fire Nova blast damage if our mascot is within 305px!
                 if (PvpEnabled && LocalRespawnTimer <= 0f && LocalHp > 0 && LocalInvulnTimer <= 0f)
@@ -2257,11 +2320,11 @@ namespace DesktopDragon3D
                         int myDmg = Math.Max(15, (int)Math.Round(clampedNova * (600f / (600f + LocalStats.Defense))));
                         LocalHp = Math.Max(1, LocalHp - myDmg); // Nova burns heavily down to 1 HP
                         LocalHitFlashTimer = 0.25f;
-                        SpawnFloatingText(_lastLocalHeadX, _lastLocalHeadY + 16f, "★ HỎA HOÀN -" + myDmg + "!", Color.FromArgb(255, 165, 55), true);
+                        SpawnFloatingText(_lastLocalHeadX, _lastLocalHeadY + 16f, "Hỏa hoàn -" + myDmg, Color.FromArgb(255, 165, 55), true);
                     }
                 }
 
-                AddSystemChat("★ KỲ TÍCH! Phượng Hoàng " + phoenixPeer.PhoenixStar + "★ của [" + p[3] + "] kích hoạt NIẾT BÀN TRÙNG SINH, nổ hỏa hoàn hồi " + healHp.ToString("N0") + " HP!");
+                AddSystemChat("Niết Bàn: Phượng Hoàng " + phoenixPeer.PhoenixStar + "★ của " + p[3] + " sống lại với " + healHp.ToString("N0") + " máu.");
                 NotifyUi();
             }
             else if (kind == "KO" && p.Length >= 6)
@@ -2276,11 +2339,11 @@ namespace DesktopDragon3D
                 if (killerUid == _state.PlayerUid)
                 {
                     LocalKills++;
-                    AddSystemChat("★ TUYỆT ĐỈNH! Bạn vừa hạ gục [" + victimName + "]! (Hạ: " + LocalKills + ")");
+                    AddSystemChat("Bạn vừa hạ gục " + victimName + ".");
                 }
                 else if (victimUid != _state.PlayerUid)
                 {
-                    AddSystemChat("⚔ [" + killerName + "] vừa hạ gục [" + victimName + "]!");
+                    AddSystemChat(killerName + " vừa hạ gục " + victimName + ".");
                 }
                 NotifyUi();
             }
@@ -2325,7 +2388,7 @@ namespace DesktopDragon3D
 
         private void AddSystemChat(string text)
         {
-            AppendChatLog("Hệ Thống", text, Color.FromArgb(255, 215, 90), true);
+            AppendChatLog("Hệ thống", text, Color.FromArgb(255, 215, 90), true);
         }
 
         private void AppendChatLog(string sender, string text, Color col, bool isSys)
@@ -2414,6 +2477,10 @@ namespace DesktopDragon3D
                     Thread.Sleep(40);
                 }
 
+                string request = null;
+                host.FriendRequestArrived += delegate(string text) { request = text; };
+                client.SendFriendRequest("SOMEBODY_ELSE", "wrong");
+                client.SendFriendRequest("PEER_A", "right");
                 client.SendChatMessage("Thách đấu Đế Long!");
                 Thread.Sleep(150);
                 host.StepRoomAndCombat(0.05f, scr, 500, 500, 0, 0, 1f, 0f, false, false, new PointF(560, 500), 0f);
@@ -2422,6 +2489,8 @@ namespace DesktopDragon3D
                     return "FAIL: LAN P2P Peers did not discover each other!";
                 if (host.Peers["PEER_B"].SpeechBubbleText != "Thách đấu Đế Long!")
                     return "FAIL: Encrypted Live Chat bubble did not sync to peer!";
+                if (request != "right")
+                    return "FAIL: Friend request in the room went astray!";
             }
 
             // Test Live Internet MQTT-TLS 1.2 Encrypted 6-Digit Room Code Sync between 2 Clients!

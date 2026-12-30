@@ -2058,7 +2058,7 @@ namespace DesktopDragon3D
                     float sc = _state.GetActiveScale();
                     _phoenixRenderer.PlayEvolution(sc);
                     AddShockwave(Color.FromArgb(255, 220, 75), 1.05f, 22f);
-                    _bannerText = "★ NIẾT BÀN TRÙNG SINH — BẤT TỬ HỎA HOÀN! ★";
+                    _bannerText = "Niết Bàn: hồi sinh!";
                     _bannerTimer = 3.2f;
                 };
             }
@@ -2242,12 +2242,12 @@ namespace DesktopDragon3D
             RealmInfo look = _state.GetMascotLookAt(kind, star);
             if (evolved)
             {
-                TriggerBreakthroughBanner(new string('★', star) + " TIẾN HÓA: " + look.Name.ToUpper() + "!", look.PrimaryColor, true);
+                TriggerBreakthroughBanner(new string('★', star) + " Tiến hóa: " + look.Name + "!", look.PrimaryColor, true);
                 if (_offScreenVisibility >= 0.2f) _renderer.PlayEvolution(_state.GetActiveScale());
             }
             else if (levelUp)
             {
-                TriggerBreakthroughBanner("★ THĂNG CẤP Lv." + level + " — " + look.Name + "!", look.PrimaryColor, false);
+                TriggerBreakthroughBanner("Lên cấp " + level + ": " + look.Name + "!", look.PrimaryColor, false);
             }
         }
 
@@ -2775,6 +2775,10 @@ namespace DesktopDragon3D
         private MultiplayerLobbyForm _lobbyForm;
         private MascotRoomForm _mascotForm;
         private GiftCodeForm _giftForm;
+        private readonly FriendHub _friends;
+        private FriendsForm _friendsForm;
+        private bool _balloonIsFromFriends;
+        private DateTime _nextFriendBalloonUtc;
         private readonly UpdateService _updates;
 
         private readonly NotifyIcon _trayIcon;
@@ -2786,8 +2790,10 @@ namespace DesktopDragon3D
         private double _autoSaveAccum = 0.0;
         private double _uiStatsRefreshAccum = 0.0;
         private double _topmostAccum = 0.0;
+        private double _friendsAccum = 0.0;
 
-        public Dragon3DApplicationContext(bool openHubOnLaunch, EventWaitHandle showHubEvent)
+        // Two running copies would fight over one mailbox, so only the ordinary one is reachable for friends.
+        public Dragon3DApplicationContext(bool openHubOnLaunch, EventWaitHandle showHubEvent, bool reachable)
         {
             _pendingOpenHubOnLaunch = openHubOnLaunch;
             _showHubEvent = showHubEvent;
@@ -2800,6 +2806,13 @@ namespace DesktopDragon3D
 
             _appIcon = CreateIconFromBitmap(_assets.Palettes[1].HeadAwake);
             _room = new DragonRoomManager(_state);
+            _friends = reachable ? new FriendHub(_state, new RelayFriendWire(), FriendHub.DefaultPath)
+                : new FriendHub(_state, new LocalFriendWire(new LocalFriendWire.Post()), null);
+            _friends.Changed += OnFriendsChanged;
+            _friends.MessageArrived += OnFriendMessage;
+            _friends.RequestArrived += delegate(FriendRequest r) { TellFriendNews("Lời mời kết bạn", r.Name + " muốn kết bạn với bạn."); };
+            _friends.FriendAdded += delegate(FriendContact f) { TellFriendNews("Bạn mới", "Bạn và " + f.Name + " đã là bạn bè."); };
+            _room.FriendRequestArrived += _friends.TakeRoomRequest;
             PortalEntrance.Warm();
             // Models, metals, flames and scale patterns are made ahead of time: putting something on must not make the mascot stutter.
             ThreadPool.QueueUserWorkItem(delegate { GearModels.Warm(); FlameBook.Warm(); });
@@ -2822,8 +2835,9 @@ namespace DesktopDragon3D
             _edgeOrbForm.OrbClicked += ToggleFloatingQuickMenu;
 
             _quickMenuForm.SettingsChanged += OnAnyStateChanged;
-            _quickMenuForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
+            _quickMenuForm.OpenShopRequested += delegate { OpenShopWindow(_state.ShopCompactMode); };
             _quickMenuForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
+            _quickMenuForm.OpenFriendsRequested += delegate { OpenFriendsWindow(true); };
             _quickMenuForm.OpenMascotRoomRequested += OpenMascotRoom;
             _quickMenuForm.GiftCodeRequested += OpenGiftCodeWindow;
             _quickMenuForm.ResetPositionsRequested += delegate
@@ -2836,13 +2850,14 @@ namespace DesktopDragon3D
 
             _trayIcon = new NotifyIcon();
             _trayIcon.Icon = _appIcon;
-            _trayIcon.Text = "Thần Long 3D (Click mở Cửa Hàng / Menu)";
+            _trayIcon.Text = "Thần Long 3D: bấm để mở cửa hàng, bấm phải để mở menu";
             _trayIcon.Visible = true;
             _trayIcon.MouseClick += delegate(object s, MouseEventArgs e)
             {
                 if (e.Button == MouseButtons.Left) OpenShopWindow(_state.ShopCompactMode);
                 else ToggleFloatingQuickMenu();
             };
+            _trayIcon.BalloonTipClicked += delegate { if (_balloonIsFromFriends) OpenFriendsWindow(true); };
 
             _updates = new UpdateService(_appIcon);
             _updates.StatusChanged += SyncUpdateButton;
@@ -2851,13 +2866,14 @@ namespace DesktopDragon3D
             SyncUpdateButton();
 
             RefreshOrbIcon();
+            OnFriendsChanged();
             _nestForm.Show();
             _edgeOrbForm.Show();
             _dragonForm.Show();
 
             UpdateInstaller.CleanUpOldFiles();
             if (UpdateInstaller.JustUpdated)
-                _trayIcon.ShowBalloonTip(5000, "Thần Long 3D", "Đã cập nhật lên bản " + UpdateFeed.CurrentVersion + ".", ToolTipIcon.Info);
+                ShowBalloon("Thần Long 3D", "Đã cập nhật lên bản " + UpdateFeed.CurrentVersion + ".", false);
 
             _clock = new FrameClock(OnMainFrameTick);
         }
@@ -2898,7 +2914,66 @@ namespace DesktopDragon3D
             RefreshOrbIcon();
             OnAnyStateChanged();
             if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.RefreshRoom();
+            _friends.TellProfile();
+            if (_friendsForm != null) _friendsForm.Reload();
+            RefreshLobby();
+        }
+
+        private void RefreshLobby()
+        {
             if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.RefreshAllRoomUi();
+        }
+
+        // ---------------------------------------------------------------------
+        // Friends
+        // ---------------------------------------------------------------------
+        private void OpenFriendsWindow(bool showNews)
+        {
+            if (_friendsForm == null)
+            {
+                _friendsForm = new FriendsForm(_state, _friends, _room, _assets, _appIcon);
+                _friendsForm.OpenArenaRequested += OpenMultiplayerWindow;
+                _friendsForm.ProfileChanged += RefreshLobby;
+            }
+            _friendsForm.Show();
+            _friendsForm.Activate();
+            if (showNews) _friendsForm.OpenNews();
+        }
+
+        private void OnFriendsChanged()
+        {
+            int unread = _friends.Unread;
+            _edgeOrbForm.Unread = unread;
+            _quickMenuForm.SetUnread(unread);
+            if (_lobbyForm != null) _lobbyForm.ShowUnread();
+            if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.ShowUnread(unread);
+        }
+
+        private void OnFriendMessage(ChatThread thread, ChatLine line)
+        {
+            if (_friendsForm != null && _friendsForm.IsReading(thread)) return;
+            if (thread.Group == null)
+                TellFriendNews(line.FromName, line.Kind == ChatLineKind.RoomInvite ? "Mời bạn vào phòng đấu." : "Đã gửi cho bạn một tin nhắn.");
+            else
+                TellFriendNews(thread.Title, line.Kind == ChatLineKind.RoomInvite ? line.FromName + " mời cả nhóm vào phòng đấu."
+                    : line.Kind == ChatLineKind.Note ? line.Text : line.FromName + " đã gửi một tin nhắn.");
+        }
+
+        // Says who, never what: others may be looking at this screen.
+        private void TellFriendNews(string title, string text)
+        {
+            if (!_friends.Notify) return;
+            _room.LocalSpeechBubble = title + ": " + text;
+            _room.LocalSpeechTimer = 5f;
+            if (DateTime.UtcNow < _nextFriendBalloonUtc) return;
+            _nextFriendBalloonUtc = DateTime.UtcNow.AddSeconds(8);
+            ShowBalloon(title, text, true);
+        }
+
+        private void ShowBalloon(string title, string text, bool fromFriends)
+        {
+            _balloonIsFromFriends = fromFriends;
+            _trayIcon.ShowBalloonTip(5000, title, text, ToolTipIcon.Info);
         }
 
         private void OpenGiftCodeWindow()
@@ -2920,7 +2995,7 @@ namespace DesktopDragon3D
             if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.OnTrialChanged();
             if (_quickMenuForm.Visible) _quickMenuForm.RefreshMenuState();
             if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.RefreshRoom();
-            if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.RefreshAllRoomUi();
+            RefreshLobby();
         }
 
         private void FollowTrial()
@@ -2932,7 +3007,7 @@ namespace DesktopDragon3D
                 _state.EndTrial();
                 _state.SaveInBackground();
                 OnTrialChanged();
-                _trayIcon.ShowBalloonTip(5000, "Thần Long 3D", "Đã hết giờ dùng thử. Linh thú đã mặc lại đồ của bạn.", ToolTipIcon.Info);
+                ShowBalloon("Thần Long 3D", "Đã hết giờ dùng thử. Linh thú đã mặc lại đồ của bạn.", false);
             }
             if (_giftForm != null && !_giftForm.IsDisposed) _giftForm.RefreshTimeLeft();
         }
@@ -2959,10 +3034,12 @@ namespace DesktopDragon3D
                 _shopForm.RealItemEquipped += delegate(ShopItemDef item)
                 {
                     _room.RecalculateLocalCombatStats(false);
-                    if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.RefreshAllRoomUi();
+                    RefreshLobby();
                     _dragonForm.ShowcaseNewlyEquipped(item);
                 };
                 _shopForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
+                _shopForm.OpenFriendsRequested += delegate { OpenFriendsWindow(true); };
+                _shopForm.ShowUnread(_friends.Unread);
                 _shopForm.GiftCodeRequested += OpenGiftCodeWindow;
                 _shopForm.Show();
             }
@@ -2983,8 +3060,14 @@ namespace DesktopDragon3D
         {
             if (_lobbyForm == null || _lobbyForm.IsDisposed)
             {
-                _lobbyForm = new MultiplayerLobbyForm(_state, _room, _appIcon);
+                _lobbyForm = new MultiplayerLobbyForm(_state, _room, _friends, _assets, _appIcon);
                 _lobbyForm.OpenShopRequested += delegate { OpenShopWindow(_state.ShopCompactMode); };
+                _lobbyForm.OpenFriendsRequested += delegate { OpenFriendsWindow(true); };
+                _lobbyForm.ProfileChanged += delegate
+                {
+                    _friends.TellProfile();
+                    if (_friendsForm != null) _friendsForm.Reload();
+                };
                 _lobbyForm.SwitchMascotRequested += OnMascotSwitched;
                 _lobbyForm.Show();
             }
@@ -3061,7 +3144,7 @@ namespace DesktopDragon3D
             _dragonForm.StepSimulationAndRender(dt);
             SyncAndStepRemotePeerWindows(dt);
             _nestForm.UpdateAndRender(dt, _dragonForm.IsSleepingAtNest);
-            _edgeOrbForm.UpdateAndRender(dt, _quickMenuForm.Visible);
+            _edgeOrbForm.UpdateAndRender(_quickMenuForm.Visible);
 
             if (_shopForm != null && !_shopForm.IsDisposed && _shopForm.Visible)
             {
@@ -3073,6 +3156,13 @@ namespace DesktopDragon3D
             _clock.Follow(_dragonForm.MascotPosition, _dragonForm.IsCalm && _peerOverlays.Count == 0, DisplayMonitorHelper.ResolveFpsCap(_state.TargetFpsMode));
             _state.LiveMeasuredFps = _clock.MeasuredFps;
             _state.LiveMonitorHz = (int)Math.Round(_clock.RefreshRate);
+
+            _friendsAccum += dt;
+            if (_friendsAccum >= 0.1)
+            {
+                _friendsAccum = 0.0;
+                _friends.Step();
+            }
 
             _uiStatsRefreshAccum += dt;
             if (_uiStatsRefreshAccum >= 0.4)
@@ -3142,13 +3232,15 @@ namespace DesktopDragon3D
             _updates.Dispose();
             _state.Save();
             _room.Dispose();
+            _friends.Dispose();
             foreach (RemoteDragonOverlayForm pf in _peerOverlays.Values)
             {
                 try { pf.Close(); pf.Dispose(); } catch { }
             }
             _peerOverlays.Clear();
             _trayIcon.Visible = false;
-            if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.Close();
+            if (_lobbyForm != null) _lobbyForm.Dispose();
+            if (_friendsForm != null) _friendsForm.Dispose();
             if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.Close();
             if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.Close();
             if (_quickMenuForm != null && !_quickMenuForm.IsDisposed) _quickMenuForm.Close();
@@ -3525,7 +3617,7 @@ namespace DesktopDragon3D
                 room.InRoom = true;
                 room.IsTransportConnected = true;
                 room.RoomCode = "868999";
-                room.ConnectionStatus = "Đã vào Phòng Internet TLS (AES-256)";
+                room.ConnectionStatus = "Đã kết nối";
                 room.PvpEnabled = true;
                 room.AutoPkEnabled = true;
                 room.LocalHp = 3850;
@@ -3552,10 +3644,10 @@ namespace DesktopDragon3D
                 rival.MaxHp = rival.Stats.MaxHp;
                 room.Peers[rival.Uid] = rival;
 
-                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ Thống", Text = "★ [Chu Tước Đế] (Phượng Hoàng 5★ • LC " + rival.Stats.CombatPower.ToString("N0") + ") đã bay vào phòng!", NameColor = Color.FromArgb(255, 215, 90), IsSystemOrKillFeed = true });
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ thống", Text = "Chu Tước Đế đã vào phòng (Phượng Hoàng 5★, lực chiến " + rival.Stats.CombatPower.ToString("N0") + ").", NameColor = Color.FromArgb(255, 215, 90), IsSystemOrKillFeed = true });
                 room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hoàng Kim Long", Text = "Long - Phượng Tranh Bá! Xem lửa ai mạnh hơn!", NameColor = Color.FromArgb(255, 215, 70), IsSystemOrKillFeed = false });
                 room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Chu Tước Đế", Text = "Thần Phượng 5★ có Niết Bàn bất tử đây!", NameColor = Color.FromArgb(255, 175, 75), IsSystemOrKillFeed = false });
-                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ Thống", Text = "★ KỲ TÍCH! Phượng Hoàng 5★ của [Chu Tước Đế] kích hoạt NIẾT BÀN TRÙNG SINH, nổ hỏa hoàn hồi 4,920 HP!", NameColor = Color.FromArgb(100, 250, 185), IsSystemOrKillFeed = true });
+                room.ChatMessages.Add(new RoomChatMessage { TimeLocal = DateTime.Now, SenderName = "Hệ thống", Text = "Niết Bàn: Phượng Hoàng 5★ của Chu Tước Đế sống lại với 4,920 máu.", NameColor = Color.FromArgb(100, 250, 185), IsSystemOrKillFeed = true });
 
                 using (Bitmap qa = new Bitmap(1464, 640, PixelFormat.Format32bppArgb))
                 using (Graphics g = Graphics.FromImage(qa))
@@ -3593,8 +3685,8 @@ namespace DesktopDragon3D
                         rPhoenix.RenderDragon(g, 0, 0, 700, 640, PhoenixCatalog.Get(5).Look, rival.VisualLoadout, 0.74f, PhoenixRenderer.BodyPoints, 220f, false, 1.0f);
                         DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 470f, 292f, 0.74f, rival.Nickname, rival.Level, rival.Stats.CombatPower, false, true, rival.CurrentHp, rival.MaxHp, 0f, 0f, 0.8f, rival.SpeechBubbleText, 4.0f, 5, true, 0f);
 
-                        room.SpawnFloatingText(458f, 365f, "★ NIẾT BÀN +4,920 HP!", Color.FromArgb(255, 226, 85), true);
-                        room.SpawnFloatingText(185f, 392f, "★ BẠO -540!", Color.FromArgb(255, 145, 75), true);
+                        room.SpawnFloatingText(458f, 365f, "Niết Bàn +4,920", Color.FromArgb(255, 226, 85), true);
+                        room.SpawnFloatingText(185f, 392f, "Chí mạng -540", Color.FromArgb(255, 145, 75), true);
                         DragonOverheadHudRenderer.DrawFloatingDamageNumbers(g, room.FloatingTexts, 0, 0, 1464);
                     }
 
@@ -3605,7 +3697,8 @@ namespace DesktopDragon3D
                         try
                         {
                             using (Icon ico = Icon.FromHandle(hIco))
-                            using (MultiplayerLobbyForm lobby = new MultiplayerLobbyForm(st, room, ico))
+                            using (FriendHub friends = new FriendHub(st, new LocalFriendWire(new LocalFriendWire.Post()), null))
+                            using (MultiplayerLobbyForm lobby = new MultiplayerLobbyForm(st, room, friends, assets, ico))
                             {
                                 lobby.Show();
                                 lobby.RefreshAllRoomUi();
@@ -3615,7 +3708,6 @@ namespace DesktopDragon3D
                                     lobby.DrawToBitmap(lShot, new Rectangle(0, 0, lobby.Width, lobby.Height));
                                     g.DrawImageUnscaled(lShot, 666, 36);
                                 }
-                                lobby.Close();
                             }
                         }
                         finally { NativeMethods.DestroyIcon(hIco); }
@@ -3707,7 +3799,8 @@ namespace DesktopDragon3D
                 {
                     string r1 = DragonSecurityVault.RunVaultSelfTest();
                     string r2 = DragonRoomManager.RunMultiplayerSelfTest();
-                    System.IO.File.WriteAllText(args[1], r1 + "\r\n" + r2);
+                    string r3 = FriendHub.RunSelfTest();
+                    System.IO.File.WriteAllText(args[1], r1 + "\r\n" + r2 + "\r\n" + r3);
                     return;
                 }
             }
@@ -3796,7 +3889,7 @@ namespace DesktopDragon3D
                 using (hubEvent)
                 {
                     bool openHubOnLaunch = !startInBackground && !allowMultiInstance;
-                    Application.Run(new Dragon3DApplicationContext(openHubOnLaunch, hubEvent));
+                    Application.Run(new Dragon3DApplicationContext(openHubOnLaunch, hubEvent, !allowMultiInstance));
                 }
             }
         }

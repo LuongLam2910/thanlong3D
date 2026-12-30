@@ -307,7 +307,7 @@ namespace DesktopDragon3D
             if (string.IsNullOrEmpty(st.PlayerNickname))
             {
                 string envUser = Environment.UserName;
-                if (string.IsNullOrEmpty(envUser)) envUser = "Thần Long";
+                if (string.IsNullOrEmpty(envUser)) envUser = "Người chơi";
                 if (envUser.Length > 14) envUser = envUser.Substring(0, 14);
                 st.PlayerNickname = envUser;
             }
@@ -413,7 +413,7 @@ namespace DesktopDragon3D
                 bw.Write(VaultVersion);
                 bw.Write(st.VaultSequence);
                 bw.Write(st.PlayerUid ?? "");
-                bw.Write(st.PlayerNickname ?? "Thần Long");
+                bw.Write(st.PlayerNickname ?? "Người chơi");
                 bw.Write(st.TotalClicks);
                 bw.Write(st.TotalKeys);
                 bw.Write(st.TodayClicks);

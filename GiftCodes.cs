@@ -84,7 +84,7 @@ namespace DesktopDragon3D
             Panel header = new Panel();
             header.BackColor = Color.FromArgb(28, 22, 40);
             header.Bounds = new Rectangle(2, 2, Width - 4, 36);
-            Label title = MakeLabel("★ Nhập mã quà tặng", new Rectangle(12, 8, 280, 22), 9.8f, FontStyle.Bold, Color.FromArgb(255, 218, 90));
+            Label title = MakeLabel("Nhập mã quà tặng", new Rectangle(12, 8, 280, 22), 9.8f, FontStyle.Bold, Color.FromArgb(255, 218, 90));
             foreach (Control c in new Control[] { header, title })
             {
                 c.MouseDown += delegate { _dragOffset = new Point(Cursor.Position.X - Left, Cursor.Position.Y - Top); };
@@ -111,12 +111,12 @@ namespace DesktopDragon3D
             _code.Bounds = new Rectangle(14, 52, 228, 30);
             Controls.Add(_code);
 
-            Button use = DragonShopForm.MakeFlatBtn("Dùng Mã", new Point(250, 52), new Size(108, _code.Height), Color.FromArgb(28, 110, 78));
+            Button use = DragonShopForm.MakeFlatBtn("Dùng mã", new Point(250, 52), new Size(108, _code.Height), Color.FromArgb(28, 110, 78));
             use.Click += delegate { UseCode(); };
             Controls.Add(use);
             AcceptButton = use;
 
-            _message = MakeLabel("Gõ mã rồi bấm Dùng Mã. Mỗi mã dùng được một lần trên máy này.", new Rectangle(14, 92, 344, 66), 8.8f, FontStyle.Regular, Quiet);
+            _message = MakeLabel("Gõ mã rồi bấm Dùng mã. Mỗi mã dùng được một lần trên máy này.", new Rectangle(14, 92, 344, 66), 8.8f, FontStyle.Regular, Quiet);
             Controls.Add(_message);
             _left = MakeLabel("", new Rectangle(14, 166, 344, 20), 9f, FontStyle.Bold, Good);
             Controls.Add(_left);
@@ -146,7 +146,7 @@ namespace DesktopDragon3D
             {
                 _state.Save();
                 _code.Clear();
-                Say("Nhận mã thành công: " + GiftCodes.Find(_state.TrialCode).Title + ".\nMở Cửa Hàng, bấm Xem Thử những món bạn thích rồi bấm Mang Ra Màn Hình.", Good);
+                Say("Nhận mã thành công: " + GiftCodes.Find(_state.TrialCode).Title + ".\nMở Cửa hàng, bấm Xem thử những món bạn thích rồi bấm Mang ra màn hình.", Good);
                 if (Redeemed != null) Redeemed();
             }
             else

@@ -154,7 +154,7 @@ namespace DesktopDragon3D
                 center.LineAlignment = StringAlignment.Center;
                 g.FillPath(bg, p);
                 g.DrawPath(pen, p);
-                g.DrawString(_active ? "✓ Đang Dùng" : "Xuất Chiến", f, text, rc, center);
+                g.DrawString(_active ? "✓ Đang dùng" : "Xuất chiến", f, text, rc, center);
             }
         }
     }
@@ -286,7 +286,7 @@ namespace DesktopDragon3D
 
             string title = new string('★', curStar) + new string('☆', maxStar - curStar) + "  " + look.Name;
             string progressText = curStar >= maxStar
-                ? string.Format("{0:N0} EXP • Đã đạt 5★ tối đa", curExp)
+                ? string.Format("{0:N0} EXP • Đã đạt cấp sao cao nhất", curExp)
                 : string.Format("{0:N0} / {1:N0} EXP lên {2}★", curExp, nextReq, curStar + 1);
 
             using (Font f1 = new Font("Segoe UI", 9.8f, FontStyle.Bold))
@@ -332,7 +332,7 @@ namespace DesktopDragon3D
             if (!HasHint) return;
             using (Font fHint = new Font("Segoe UI", 7.8f, FontStyle.Regular))
             using (SolidBrush bHint = new SolidBrush(Color.FromArgb(190, 184, 210)))
-                g.DrawString("Linh thú đang xuất chiến nhận +1 EXP cho mỗi phím gõ hoặc click chuột.", fHint, bHint, 9f, Height - 21f);
+                g.DrawString("Linh thú đang xuất chiến nhận 1 EXP cho mỗi lần gõ phím hoặc bấm chuột.", fHint, bHint, 9f, Height - 21f);
         }
 
         private void DrawSwitch(Graphics g, int reached)
@@ -353,9 +353,9 @@ namespace DesktopDragon3D
                 g.FillEllipse(knob, on ? row.X + w - h + 2.5f : row.X + 2.5f, y + 2.5f, h - 5f, h - 5f);
             }
 
-            string text = !CanPick ? "Chọn cấp xuất chiến: mở khi đạt 2★"
-                : on ? string.Format("Chọn cấp xuất chiến: BẬT • bấm một sao từ 1★ đến {0}★", reached)
-                : "Chọn cấp xuất chiến: TẮT • luôn ra cấp cao nhất";
+            string text = !CanPick ? "Chọn hình dáng xuất chiến: mở khi đạt 2★"
+                : on ? string.Format("Chọn hình dáng xuất chiến: bật • bấm một sao từ 1★ đến {0}★", reached)
+                : "Chọn hình dáng xuất chiến: tắt • luôn dùng sao cao nhất";
             using (Font f = new Font("Segoe UI", 8.0f, FontStyle.Bold))
             using (SolidBrush b = new SolidBrush(on ? Color.FromArgb(130, 245, 188) : Color.FromArgb(200, 195, 218)))
             using (StringFormat sf = new StringFormat(StringFormatFlags.NoWrap))
@@ -462,7 +462,7 @@ namespace DesktopDragon3D
         {
             _state = state;
             _assets = assets;
-            Text = "Linh Thú";
+            Text = "Linh thú — Thần Long 3D";
             Icon = appIcon;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -477,7 +477,7 @@ namespace DesktopDragon3D
             header.BackColor = Color.FromArgb(28, 22, 40);
             header.Bounds = new Rectangle(2, 2, Width - 4, 38);
             Label title = new Label();
-            title.Text = "★ LINH THÚ — CHỌN VÀ NUÔI LỚN";
+            title.Text = "Linh thú";
             title.Font = new Font("Segoe UI", 9.8f, FontStyle.Bold);
             title.ForeColor = Color.FromArgb(255, 218, 90);
             title.Location = new Point(14, 9);
@@ -513,15 +513,15 @@ namespace DesktopDragon3D
             _stage.Bounds = new Rectangle(236, 50, Width - 248, 326);
             Controls.Add(_stage);
 
-            Button fire = DragonShopForm.MakeFlatBtn("Phun Lửa Thử", new Point(12, 384), new Size(104, 30), Color.FromArgb(128, 52, 24));
+            Button fire = DragonShopForm.MakeFlatBtn("Thử phun lửa", new Point(12, 384), new Size(104, 30), Color.FromArgb(128, 52, 24));
             fire.Click += delegate { _stage.TriggerPreviewBreath(); };
             Controls.Add(fire);
-            Button sleep = DragonShopForm.MakeFlatBtn("Ngủ / Thức", new Point(122, 384), new Size(104, 30), Color.FromArgb(64, 48, 102));
+            Button sleep = DragonShopForm.MakeFlatBtn("Ngủ / thức", new Point(122, 384), new Size(104, 30), Color.FromArgb(64, 48, 102));
             sleep.Click += delegate { _stage.PreviewSleeping = !_stage.PreviewSleeping; };
             Controls.Add(sleep);
 
             Label hint = new Label();
-            hint.Text = "Linh thú đang xuất chiến nhận +1 EXP cho mỗi phím gõ hoặc click chuột (+1 Điểm Đổi Quà).\n\nBấm vào từng mốc 1★ → 5★ bên phải để xem thử hình dáng tiến hóa từ nhỏ đến lớn!\n\nBật “Chọn cấp xuất chiến” để cho linh thú ra với bất kỳ sao nào đã đạt. PvP vẫn tính theo sao cao nhất.";
+            hint.Text = "Mỗi lần gõ phím hoặc bấm chuột, linh thú đang xuất chiến nhận 1 EXP và bạn nhận 1 điểm.\n\nBấm các mốc từ 1★ đến 5★ để xem trước hình dáng.\n\nBật “Chọn hình dáng xuất chiến” để dùng bất kỳ sao nào đã đạt. Sức đấu vẫn tính theo sao cao nhất.";
             hint.ForeColor = Color.FromArgb(190, 184, 210);
             hint.Font = new Font("Segoe UI", 8.2f, FontStyle.Regular);
             hint.Bounds = new Rectangle(12, 424, 214, 166);
@@ -587,7 +587,7 @@ namespace DesktopDragon3D
             }
 
             bool active = _state.ActiveMascot == _viewKind;
-            _btnDeploy.Text = active ? "✓ Đang Xuất Chiến" : "Xuất Chiến";
+            _btnDeploy.Text = active ? "✓ Đang xuất chiến" : "Xuất chiến";
             _btnDeploy.BackColor = active ? Color.FromArgb(30, 100, 70) : Color.FromArgb(142, 90, 18);
             _growth.Invalidate();
         }

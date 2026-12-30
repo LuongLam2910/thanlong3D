@@ -707,7 +707,7 @@ namespace DesktopDragon3D
             Items.Add(new ShopItemDef(idx++, "skin_rainbow",  EquipCategory.Skin, "Thất Sắc Hồng Hoang",   "Thần giáp cầu vồng lưu chuyển 7 sắc thần thoại.", 160000, 8, Color.FromArgb(255, 130, 220)));
 
             // 2. PHUN LỬA (6 items: 8..13)
-            Items.Add(new ShopItemDef(idx++, "breath_ember",     EquipCategory.Breath, "Đốm Lửa Sơ Khai",       "Hơi thở tàn lửa ấm áp khi gõ/click nhanh.", 0, 0, Color.FromArgb(255, 150, 80)));
+            Items.Add(new ShopItemDef(idx++, "breath_ember",     EquipCategory.Breath, "Đốm Lửa Sơ Khai",       "Hơi thở tàn lửa ấm áp khi gõ hoặc bấm nhanh.", 0, 0, Color.FromArgb(255, 150, 80)));
             Items.Add(new ShopItemDef(idx++, "breath_crimson",   EquipCategory.Breath, "Tam Muội Chân Hỏa",     "Phun cầu lửa đỏ vàng cuồn cuộn cực mạnh!", 300, 1, Color.FromArgb(255, 90, 35)));
             Items.Add(new ShopItemDef(idx++, "breath_frost",     EquipCategory.Breath, "Hàn Băng Tuyệt Đỉnh",   "Phun bão tuyết hàn băng & pha lê băng giá.", 2000, 2, Color.FromArgb(100, 230, 255)));
             Items.Add(new ShopItemDef(idx++, "breath_jade",      EquipCategory.Breath, "Thanh Liên Địa Tâm Hỏa","Ngọn lửa sen xanh ngọc bích thần bí.", 6000, 3, Color.FromArgb(65, 250, 185)));
@@ -715,21 +715,21 @@ namespace DesktopDragon3D
             Items.Add(new ShopItemDef(idx++, "breath_cosmic",    EquipCategory.Breath, "Tinh Hà Hủy Diệt",      "Phun luồng quang phổ thất sắc & vòng xung kích!", 60000, 5, Color.FromArgb(255, 225, 95)));
 
             // 3. ÁO GIÁP TAY CHÂN (5 items: 14..18)
-            Items.Add(new ShopItemDef(idx++, "armor_none",    EquipCategory.Armor, "Không Mặc Giáp",        "Thân rồng tự nhiên thanh thoát.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(idx++, "armor_none",    EquipCategory.Armor, "Không mặc giáp",        "Thân rồng tự nhiên thanh thoát.", 0, 0, Color.FromArgb(160, 160, 175)));
             Items.Add(new ShopItemDef(idx++, "armor_steel",   EquipCategory.Armor, "Thiết Giáp Chiến Long", "Giáp vai, chân & hộ tâm phiến thép bạc 3D.", 500, 1, Color.FromArgb(200, 218, 240)));
             Items.Add(new ShopItemDef(idx++, "armor_gold",    EquipCategory.Armor, "Hoàng Kim Chiến Giáp",  "Giáp tứ chi vàng ròng nạm hồng ngọc.", 3500, 2, Color.FromArgb(255, 205, 65)));
             Items.Add(new ShopItemDef(idx++, "armor_thunder", EquipCategory.Armor, "Lôi Thần Tinh Giáp",    "Giáp kim cương lam phóng tia điện quanh thân.", 14000, 3, Color.FromArgb(95, 235, 255)));
             Items.Add(new ShopItemDef(idx++, "armor_supreme", EquipCategory.Armor, "Thái Cổ Thần Giáp",     "Thần giáp đỏ-vàng chí tôn hộ thể hoàng kim!", 50000, 4, Color.FromArgb(255, 95, 75)));
 
             // 4. LONG BÀO (5 items: 19..23)
-            Items.Add(new ShopItemDef(idx++, "robe_none",    EquipCategory.Robe, "Không Khoác Bào",      "Để lộ toàn bộ vảy rồng 3D.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(idx++, "robe_none",    EquipCategory.Robe, "Không khoác áo",      "Để lộ toàn bộ vảy rồng 3D.", 0, 0, Color.FromArgb(160, 160, 175)));
             Items.Add(new ShopItemDef(idx++, "robe_red",     EquipCategory.Robe, "Hồng Vân Phi Phong",   "Lụa đỏ Hỗn Thiên Lăng thêu vàng bay quanh vai.", 600, 1, Color.FromArgb(245, 65, 65)));
             Items.Add(new ShopItemDef(idx++, "robe_emperor", EquipCategory.Robe, "Hoàng Bào Cửu Long",   "Long bào hoàng đế lụa vàng kim uy nghiêm!", 4500, 2, Color.FromArgb(255, 215, 60)));
             Items.Add(new ShopItemDef(idx++, "robe_jade",    EquipCategory.Robe, "Bích Ngọc Tiên Y",     "Tiên bào lụa ngọc bích tỏa sương tiên giới.", 16000, 3, Color.FromArgb(75, 240, 190)));
             Items.Add(new ShopItemDef(idx++, "robe_astral",  EquipCategory.Robe, "Tinh Không Thần Bào",  "Thần bào tím ngân hà viền kim tuyến sao băng!", 55000, 4, Color.FromArgb(195, 110, 255)));
 
             // 5. MŨ / VƯƠNG MIỆN (5 items: 24..28)
-            Items.Add(new ShopItemDef(idx++, "hat_none",    EquipCategory.Hat, "Không Đội Mũ",          "Sừng rồng vàng tự nhiên.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(idx++, "hat_none",    EquipCategory.Hat, "Không đội mũ",          "Sừng rồng vàng tự nhiên.", 0, 0, Color.FromArgb(160, 160, 175)));
             Items.Add(new ShopItemDef(idx++, "hat_circlet", EquipCategory.Hat, "Kim Cô Linh Hoàn",      "Vòng kim cô vàng nạm hồng ngọc trên trán.", 350, 1, Color.FromArgb(255, 200, 70)));
             Items.Add(new ShopItemDef(idx++, "hat_warlord", EquipCategory.Hat, "Mũ Chiến Thần Long",    "Mũ chiến tướng cánh vàng nạm ngọc lam.", 2800, 2, Color.FromArgb(95, 225, 255)));
             Items.Add(new ShopItemDef(idx++, "hat_emperor", EquipCategory.Hat, "Mũ Bình Thiên Đế Vương","Miện hoàng đế rủ chuỗi ngọc châu đẳng cấp!", 12000, 3, Color.FromArgb(255, 220, 80)));
@@ -767,13 +767,13 @@ namespace DesktopDragon3D
             Items.Add(new ShopItemDef(6,   "plume_obsidian", EquipCategory.PhoenixPlumage, "Hắc Kim Ma Phượng",    "Lông hắc diệu thạch viền vàng nóng chảy.", 75000, 7, Color.FromArgb(255, 190, 75)));
             Items.Add(new ShopItemDef(7,   "plume_rainbow",  EquipCategory.PhoenixPlumage, "Thất Sắc Thần Phượng", "Bảy sắc cầu vồng lưu chuyển khắp bộ lông.", 160000, 8, Color.FromArgb(255, 145, 215)));
 
-            Items.Add(new ShopItemDef(14, "wingarmor_none",   EquipCategory.PhoenixArmor, "Không Mặc Giáp",      "Để lộ bộ lông vũ tự nhiên.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(14, "wingarmor_none",   EquipCategory.PhoenixArmor, "Không mặc giáp",      "Để lộ bộ lông vũ tự nhiên.", 0, 0, Color.FromArgb(160, 160, 175)));
             Items.Add(new ShopItemDef(15, "wingarmor_silver", EquipCategory.PhoenixArmor, "Ngân Vũ Chiến Giáp",  "Hộ tâm, giáp vai & vòng chân thép bạc 3D.", 500, 1, Color.FromArgb(205, 218, 240)));
             Items.Add(new ShopItemDef(16, "wingarmor_gold",   EquipCategory.PhoenixArmor, "Hoàng Kim Vũ Giáp",   "Giáp ngực & vai vàng ròng nạm hồng ngọc.", 3500, 2, Color.FromArgb(255, 208, 75)));
             Items.Add(new ShopItemDef(17, "wingarmor_azure",  EquipCategory.PhoenixArmor, "Lôi Thần Vũ Giáp",    "Giáp lam gắn tinh thể, tia điện chạy quanh vai.", 14000, 3, Color.FromArgb(115, 210, 255)));
             Items.Add(new ShopItemDef(18, "wingarmor_ember",  EquipCategory.PhoenixArmor, "Thái Cổ Phượng Giáp", "Giáp sơn son viền vàng chí tôn hộ thể!", 50000, 4, Color.FromArgb(255, 110, 84)));
 
-            Items.Add(new ShopItemDef(24, "plumecrown_none",   EquipCategory.PhoenixCrown, "Không Đội Mũ",         "Mào lông tự nhiên của phượng hoàng.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(24, "plumecrown_none",   EquipCategory.PhoenixCrown, "Không đội mũ",         "Mào lông tự nhiên của phượng hoàng.", 0, 0, Color.FromArgb(160, 160, 175)));
             Items.Add(new ShopItemDef(25, "plumecrown_silver", EquipCategory.PhoenixCrown, "Kim Cô Linh Hoàn",     "Vòng vàng nạm hồng ngọc ôm lấy trán.", 350, 1, Color.FromArgb(255, 200, 70)));
             Items.Add(new ShopItemDef(26, "plumecrown_gold",   EquipCategory.PhoenixCrown, "Mũ Chiến Thần Vũ",     "Mũ chiến tướng cánh vàng nạm ngọc lam.", 2800, 2, Color.FromArgb(95, 225, 255)));
             Items.Add(new ShopItemDef(27, "plumecrown_azure",  EquipCategory.PhoenixCrown, "Phượng Miện Đế Vương", "Miện hoàng đế rủ chuỗi ngọc châu đẳng cấp!", 12000, 3, Color.FromArgb(255, 220, 80)));
@@ -814,7 +814,7 @@ namespace DesktopDragon3D
         private static void NamePhoenixGear()
         {
 
-            On("robe_none", "Không Khoác Lụa", "Để lộ trọn đôi cánh và bộ đuôi.");
+            On("robe_none", "Không khoác lụa", "Để lộ trọn đôi cánh và bộ đuôi.");
             On("robe_red", "Hồng Vân Phi Phong", "Đôi dải lụa đỏ thêu vàng tung bay sau lưng.");
             On("robe_emperor", "Hoàng Lăng Phượng Bào", "Cổ áo và dải lụa vàng kim của bậc đế vương!");
             On("robe_jade", "Bích Ngọc Vũ Y", "Dải lụa ngọc bích nhẹ như sương tiên giới.");
@@ -888,17 +888,17 @@ namespace DesktopDragon3D
             bool bird = kind == MascotKind.Phoenix;
             switch (cat)
             {
-                case EquipCategory.Skin:     return "Skin Rồng";
-                case EquipCategory.Breath:   return "Phun Lửa";
-                case EquipCategory.Armor:    return "Áo Giáp";
-                case EquipCategory.Robe:     return bird ? "Vũ Y" : "Long Bào";
-                case EquipCategory.Hat:      return "Mũ Miện";
-                case EquipCategory.Eyes:     return bird ? "Mắt Phượng" : "Mắt Rồng";
-                case EquipCategory.Whiskers: return bird ? "Mào Phượng" : "Râu Rồng";
-                case EquipCategory.Claws:    return "Móng Vuốt";
-                case EquipCategory.PhoenixPlumage: return "Bộ Lông";
-                case EquipCategory.PhoenixArmor:   return "Vũ Giáp";
-                case EquipCategory.PhoenixCrown:   return "Vương Miện";
+                case EquipCategory.Skin:     return "Skin";
+                case EquipCategory.Breath:   return "Phun lửa";
+                case EquipCategory.Armor:    return "Áo giáp";
+                case EquipCategory.Robe:     return bird ? "Dải lụa" : "Áo choàng";
+                case EquipCategory.Hat:      return "Mũ";
+                case EquipCategory.Eyes:     return "Mắt";
+                case EquipCategory.Whiskers: return bird ? "Mào" : "Râu";
+                case EquipCategory.Claws:    return "Móng vuốt";
+                case EquipCategory.PhoenixPlumage: return "Bộ lông";
+                case EquipCategory.PhoenixArmor:   return "Áo giáp";
+                case EquipCategory.PhoenixCrown:   return "Vương miện";
                 default: return cat.ToString();
             }
         }
