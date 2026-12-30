@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Phượng hoàng lửa</title>
+<style>body{background:#110e20;color:#ffe3ac;text-align:center;font:16px system-ui}canvas{width:min(95vw,82vh);display:block;margin:auto}button{color:inherit;background:#352139;border:1px solid #cf984f;padding:10px;margin:3px;border-radius:7px;cursor:pointer}button.active{background:#993316}</style>
+<h2>Phượng hoàng lửa</h2><div id="tiers"></div><canvas width="940" height="780"></canvas>
+<button id="pause">Tạm dừng</button> Tốc độ <input type="range" min="0.2" max="2" value="1" step=".1" id="speed">
+<script src="rig.js"></script><script src="flight.js"></script>
+<script>
+let tier=4,c=document.querySelector('canvas').getContext('2d'),t=0,last=0,run=true
+let sets=rigs.map((rig,i)=>{
+let b=document.createElement('button');b.textContent='Tier '+i;b.onclick=()=>{tier=i;for(let x of tiers.children)x.classList.toggle('active',x===b)};tiers.append(b);if(i===4)b.click()
+let imgs={};for(let [name] of rig){let im=new Image();im.src='tier'+i+'/'+name+'_tier'+i+'.webp';imgs[name]=im}return imgs})
+pause.onclick=()=>{run=!run;pause.textContent=run?'Tạm dừng':'Tiếp tục'}
+function draw(now){if(run)t+=Math.min(now-last,60)*speed.value/1280;last=now;c.clearRect(0,0,940,780);flight(c,sets[tier],rigs[tier],t);requestAnimationFrame(draw)}
+requestAnimationFrame(draw)
+</script>

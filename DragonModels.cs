@@ -674,6 +674,9 @@ namespace DesktopDragon3D
         public string TodayDateStr = "";
         public long SpentPoints = 0;
 
+        public MascotKind ActiveMascot = MascotKind.Dragon;
+        public long PhoenixExp = 0;             // grows only while the phoenix is the active mascot
+
         public bool FollowMouseMode = true;
         public bool MiddleDragFireEnabled = true;
         public bool NestHidden = false;
@@ -789,6 +792,40 @@ namespace DesktopDragon3D
         public float GetEffectiveDragonScale()
         {
             return Math.Max(0.22f, Math.Min(2.40f, GetNaturalLevelScale() * UserDragonScale));
+        }
+
+        // ---- Active mascot (dragon or phoenix): name, colors, progress and size used by the desktop windows ----
+        public void AddMascotExp()
+        {
+            if (ActiveMascot == MascotKind.Phoenix) PhoenixExp++;
+        }
+
+        public int GetPhoenixStar()
+        {
+            return PhoenixCatalog.StarForExp(PhoenixExp);
+        }
+
+        public RealmInfo GetActiveLook()
+        {
+            return ActiveMascot == MascotKind.Phoenix ? PhoenixCatalog.Get(GetPhoenixStar()).Look : GetCurrentRealm();
+        }
+
+        public string GetActiveTitle()
+        {
+            return ActiveMascot == MascotKind.Phoenix
+                ? string.Format("{0}★ {1}", GetPhoenixStar(), GetActiveLook().Name)
+                : string.Format("Lv.{0} • {1}", GetCurrentLevel(), GetActiveLook().Name);
+        }
+
+        public float GetActiveProgress01()
+        {
+            return ActiveMascot == MascotKind.Phoenix ? PhoenixCatalog.Progress01(PhoenixExp) : GetLevelProgress01();
+        }
+
+        public float GetActiveScale()
+        {
+            if (ActiveMascot != MascotKind.Phoenix) return GetEffectiveDragonScale();
+            return Math.Max(0.22f, Math.Min(2.40f, PhoenixCatalog.ScaleForExp(PhoenixExp) * UserDragonScale));
         }
 
         public ShopItemDef GetEquippedItem(EquipCategory cat)
@@ -1009,6 +1046,22 @@ namespace DesktopDragon3D
         public readonly Bitmap[] ItemCardThumbs = new Bitmap[48];
         public readonly Bitmap[] ItemTabThumbs = new Bitmap[48];
         public readonly Bitmap[] BreathSprites = new Bitmap[8];
+        private readonly PhoenixStageArt[] _phoenix = new PhoenixStageArt[PhoenixCatalog.MaxStar];
+        private readonly Bitmap[] _phoenixPortraits = new Bitmap[PhoenixCatalog.MaxStar];
+
+        // Small picture of the whole bird, for cards and star tiles.
+        public Bitmap GetPhoenixPortrait(int star)
+        {
+            if (_phoenixPortraits[star - 1] == null) _phoenixPortraits[star - 1] = AssetLoader.LoadPng("phoenix_portrait_" + star + ".png");
+            return _phoenixPortraits[star - 1];
+        }
+
+        // Body parts of one star. Loaded on first use, so dragon-only users pay nothing for them.
+        public PhoenixStageArt GetPhoenixArt(int star)
+        {
+            if (_phoenix[star - 1] == null) _phoenix[star - 1] = new PhoenixStageArt(star);
+            return _phoenix[star - 1];
+        }
 
         public void LoadAll()
         {
@@ -1087,6 +1140,11 @@ namespace DesktopDragon3D
             }
             for (int i = 0; i < BreathSprites.Length; i++)
                 if (BreathSprites[i] != null) BreathSprites[i].Dispose();
+            for (int i = 0; i < _phoenix.Length; i++)
+            {
+                if (_phoenix[i] != null) _phoenix[i].Dispose();
+                if (_phoenixPortraits[i] != null) _phoenixPortraits[i].Dispose();
+            }
         }
     }
 

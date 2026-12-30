@@ -34,12 +34,20 @@ for ($i = 1; $i -le 4; $i++) {
     $resArgs += "/resource:$dir\assets\armor_$i.png,armor_$i.png"
 }
 
+for ($s = 1; $s -le 5; $s++) {
+    foreach ($part in "head", "body", "wing", "tail", "plume", "leg", "portrait") {
+        $resArgs += "/resource:$dir\assets\phoenix_${part}_$s.png,phoenix_${part}_$s.png"
+    }
+}
+
 $resArgs += "$dir\DragonModels.cs"
+$resArgs += "$dir\PhoenixMascot.cs"
 $resArgs += "$dir\SecurityVault.cs"
 $resArgs += "$dir\CombatAndMultiplayer.cs"
 $resArgs += "$dir\MultiplayerLobbyForm.cs"
 $resArgs += "$dir\CloudAndHubForms.cs"
 $resArgs += "$dir\ShopFittingRoomForm.cs"
+$resArgs += "$dir\MascotRoomForm.cs"
 $resArgs += "$dir\DesktopDragon.cs"
 
 Write-Host "Compiling v5 Pro HD Spine-Mesh DesktopDragon.exe..."

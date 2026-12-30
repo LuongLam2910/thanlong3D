@@ -13,7 +13,10 @@ namespace DesktopDragon3D
     {
         private readonly DragonStateData _state;
         private readonly DragonAssetBundle _assets;
-        private readonly Dragon3DRenderer _previewRenderer;
+        private readonly Dragon3DRenderer _dragonRenderer;
+        private readonly PhoenixRenderer _phoenixRenderer;
+        private Dragon3DRenderer _previewRenderer;
+        private MascotKind _mascot = MascotKind.Dragon;
 
         private DragonVisualLoadout _previewLoadout;
         private bool _previewSleeping = false;
@@ -21,13 +24,16 @@ namespace DesktopDragon3D
         private bool _mouseAiming = false;
         private Point _aimPt;
         private double _time = 0.0;
+        private float _backOff = 0.0f;      // 0..1, how far the phoenix has moved back to make room for its fire
         private string _tryingLabel = "Giữ chuột kéo trong khung để thử hướng Phun Lửa 3D!";
 
         public DragonFittingStageControl(DragonStateData state, DragonAssetBundle assets)
         {
             _state = state;
             _assets = assets;
-            _previewRenderer = new Dragon3DRenderer(assets);
+            _dragonRenderer = new Dragon3DRenderer(assets);
+            _phoenixRenderer = new PhoenixRenderer(assets);
+            _previewRenderer = _dragonRenderer;
 
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             BackColor = Color.FromArgb(16, 13, 24);
@@ -50,6 +56,51 @@ namespace DesktopDragon3D
                 if (_mouseAiming) _aimPt = e.Location;
             };
             MouseUp += delegate { _mouseAiming = false; };
+        }
+
+        // Chooses who stands on the stage. star is only used for the phoenix.
+        public void SetMascot(MascotKind kind, int star)
+        {
+            _phoenixRenderer.Star = star;
+            if (kind == _mascot) return;
+            _mascot = kind;
+            _previewRenderer = kind == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
+            _previewRenderer.Particles.Clear();
+            if (kind == MascotKind.Phoenix) _previewRenderer.ResetPose(Width * 0.5f, Height * 0.5f);
+            else InitGracefulStagePose(Width * 0.44f + 36f * StageScale, Height * 0.54f, StageScale);
+        }
+
+        public string Caption
+        {
+            set { _tryingLabel = value; }
+        }
+
+        private RealmInfo StageLook
+        {
+            get { return _mascot == MascotKind.Phoenix ? PhoenixCatalog.Get(_phoenixRenderer.Star).Look : _state.GetCurrentRealm(); }
+        }
+
+        private int StageJoints
+        {
+            get { return _mascot == MascotKind.Phoenix ? PhoenixRenderer.BodyPoints : 32; }
+        }
+
+        private float StageScale
+        {
+            get
+            {
+                if (_mascot != MascotKind.Phoenix) return (Height < 230) ? 0.54f : 0.70f;
+                // Fit the whole bird, tail included, then keep small stars visibly smaller.
+                RectangleF box = _phoenixRenderer.GetFlightBox();
+                float fit = Math.Min(Width * 0.86f / box.Width, (Height - 30f) * 0.96f / box.Height);
+                return Math.Min(fit, 1.15f * (float)Math.Sqrt(PhoenixCatalog.Get(_phoenixRenderer.Star).Scale) * Height / 254f);
+            }
+        }
+
+        private SizeF GetCloudSize()
+        {
+            float cw = Math.Min(210f, Width * 0.58f);
+            return new SizeF(cw, cw * ((float)_assets.CloudNest.Height / (float)_assets.CloudNest.Width));
         }
 
         public bool PreviewSleeping
@@ -101,11 +152,21 @@ namespace DesktopDragon3D
             float cx = Width * 0.44f;
             float cy = Height * 0.54f;
 
-            float scale = (Height < 230) ? 0.54f : 0.70f;
-            int joints = 32;
+            float scale = StageScale;
+            int joints = StageJoints;
 
             float headX, headY, headAng;
-            if (_previewSleeping)
+            if (_mascot == MascotKind.Phoenix)
+            {
+                bool firing = !_previewSleeping && (_mouseAiming || _previewFireTimer > 0f);
+                _backOff += ((firing ? 1f : 0f) - _backOff) * Math.Min(1f, dt * 4f);
+                PlacePhoenixHead(scale, out headX, out headY);
+                float pitch = _previewSleeping ? 0f : -10f;
+                if (_mouseAiming)
+                    pitch = (float)(Math.Atan2(_aimPt.Y - headY, Math.Max(24f, Math.Abs(_aimPt.X - headX))) * 180.0 / Math.PI);
+                headAng = _previewRenderer.FacingSign >= 0f ? pitch : 180f - pitch;
+            }
+            else if (_previewSleeping)
             {
                 headX = Width * 0.52f + 12f * scale + (float)Math.Sin(_time * 1.3) * 4f;
                 headY = cy - 6f * scale + (float)Math.Cos(_time * 1.3) * 4f;
@@ -143,14 +204,14 @@ namespace DesktopDragon3D
             _previewRenderer.PerchBlend += ((_previewSleeping ? 1f : 0f) - _previewRenderer.PerchBlend) * Math.Min(1f, dt * 5f);
             _previewRenderer.SleepBlend += ((_previewSleeping ? 1f : 0f) - _previewRenderer.SleepBlend) * Math.Min(1f, dt * 5f);
             // Gentle aerial breeze keeps the hovering 3D mannequin dragon gracefully extended in an S-wave!
-            if (!_previewSleeping)
+            if (!_previewSleeping && _mascot == MascotKind.Dragon)
             {
                 for (int i = 1; i < joints; i++)
                 {
                     _previewRenderer.Jx[i] -= _previewRenderer.FacingSign * 42f * scale * dt;
                 }
             }
-            _previewRenderer.StepKinematics(dt, headX, headY, headAng, scale, joints, _previewSleeping ? 5f : 180f, _previewLoadout.WhiskerCode, new PointF(Width * 0.5f, cy + 16f * scale), _state.GetCurrentRealm());
+            _previewRenderer.StepKinematics(dt, headX, headY, headAng, scale, joints, _previewSleeping ? 5f : 180f, _previewLoadout.WhiskerCode, new PointF(Width * 0.5f, cy + 16f * scale), StageLook);
 
             if (!_previewSleeping && (_mouseAiming || _previewFireTimer > 0f))
             {
@@ -161,6 +222,40 @@ namespace DesktopDragon3D
             Invalidate();
         }
 
+        private void PlacePhoenixHead(float scale, out float headX, out float headY)
+        {
+            float midX = Width * 0.5f;
+            float cy = Height * 0.54f;
+            if (_previewSleeping)
+            {
+                SizeF cloud = GetCloudSize();
+                PointF rest = _phoenixRenderer.GetPerchHeadOffset(scale);
+                _phoenixRenderer.FacingSign = 1.0f;
+                headX = midX + rest.X;
+                headY = cy + cloud.Height * 0.10f + rest.Y;
+                return;
+            }
+
+            _phoenixRenderer.FacingSign = (_mouseAiming && _aimPt.X < midX) ? -1.0f : 1.0f;
+
+            // Center the bird on the stage; when it breathes fire it backs off to leave room for the flames.
+            RectangleF box = _phoenixRenderer.GetFlightBox();
+            float centerX = (box.Left + box.Right) * 0.5f * scale, centerY = (box.Top + box.Bottom) * 0.5f * scale;
+            PointF sway = _phoenixRenderer.GetHoverSway(_time, scale);
+            headX = midX - _phoenixRenderer.FacingSign * (centerX + Width * 0.14f * _backOff) + sway.X * 0.25f;
+            headY = 15f + Height * 0.5f - centerY + sway.Y * 0.45f;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _dragonRenderer.Dispose();
+                _phoenixRenderer.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
@@ -168,7 +263,7 @@ namespace DesktopDragon3D
             g.InterpolationMode = InterpolationMode.Bilinear;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
-            RealmInfo realm = _state.GetCurrentRealm();
+            RealmInfo realm = StageLook;
 
             // Rich celestial sanctuary stage background
             using (LinearGradientBrush bg = new LinearGradientBrush(
@@ -201,17 +296,16 @@ namespace DesktopDragon3D
             // Miniature 3D Cloud Nest pedestal at bottom of stage
             if (_assets.CloudNest != null)
             {
-                float cw = Math.Min(210f, Width * 0.58f);
-                float ch = cw * ((float)_assets.CloudNest.Height / (float)_assets.CloudNest.Width);
+                float cw = GetCloudSize().Width;
+                float ch = GetCloudSize().Height;
                 float cloudY = _previewSleeping ? (cy - ch * 0.22f) : (Height - ch * 0.78f);
                 g.DrawImage(_assets.CloudNest, cx - cw * 0.5f, cloudY, cw, ch);
             }
 
             // Render the Live 3D Articulated Dragon wearing the Preview Loadout!
-            float scale = (Height < 230) ? 0.54f : 0.70f;
             _previewRenderer.RenderDragon(
                 g, 0, 0, Width, Height,
-                realm, _previewLoadout, scale, 32,
+                realm, _previewLoadout, StageScale, StageJoints,
                 _previewSleeping ? 8f : 180f,
                 _previewSleeping, 0.35f);
 
@@ -226,7 +320,7 @@ namespace DesktopDragon3D
             using (SolidBrush bTagBg = new SolidBrush(Color.FromArgb(185, 16, 12, 24)))
             {
                 g.FillRectangle(bTagBg, 6, 6, Width - 12, 21);
-                g.DrawString("PHÒNG THỬ RỒNG 3D • " + _tryingLabel, fHdr, bHdr, 10f, 8f);
+                g.DrawString("XEM THỬ • " + _tryingLabel, fHdr, bHdr, 10f, 8f);
             }
         }
     }
@@ -237,7 +331,7 @@ namespace DesktopDragon3D
     internal sealed class VisualShopCardControl : Control
     {
         private readonly ShopItemDef _item;
-        private readonly Bitmap _thumb;
+        private Bitmap _thumb;
         private bool _isOwned;
         private bool _isEquipped;
         private bool _isPreviewing;
@@ -265,6 +359,14 @@ namespace DesktopDragon3D
         }
 
         public ShopItemDef Item { get { return _item; } }
+
+        public string EquipText = "Mặc Ngay";
+        public string EquippedText = "✓ Đang Mặc";
+
+        public Bitmap Thumb
+        {
+            set { _thumb = value; }
+        }
 
         public void UpdateCardState(bool owned, bool equipped, bool previewing, bool canAfford)
         {
@@ -355,13 +457,20 @@ namespace DesktopDragon3D
             }
             if (_thumb != null)
             {
-                InterpolationMode prevInterp = g.InterpolationMode;
-                PixelOffsetMode prevOffset = g.PixelOffsetMode;
-                g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.DrawImage(_thumb, new Rectangle(10, 10, 80, 80));
-                g.InterpolationMode = prevInterp;
-                g.PixelOffsetMode = prevOffset;
+                if (_thumb.Width != 80 || _thumb.Height != 80)
+                {
+                    MascotRoomForm.DrawFitted(g, _thumb, new RectangleF(10f, 10f, 80f, 80f));
+                }
+                else
+                {
+                    InterpolationMode prevInterp = g.InterpolationMode;
+                    PixelOffsetMode prevOffset = g.PixelOffsetMode;
+                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.DrawImage(_thumb, new Rectangle(10, 10, 80, 80));
+                    g.InterpolationMode = prevInterp;
+                    g.PixelOffsetMode = prevOffset;
+                }
             }
 
             if (_isPreviewing)
@@ -442,12 +551,12 @@ namespace DesktopDragon3D
             _rcBuyBtn = new RectangleF(btnLeft, 45f, btnW, 42f);
             if (_isEquipped)
             {
-                DrawButtonPill(g, _rcBuyBtn, "✓ Đang Mặc", Color.FromArgb(30, 112, 76), Color.FromArgb(95, 245, 175), Color.FromArgb(220, 255, 235), false, 0);
+                DrawButtonPill(g, _rcBuyBtn, EquippedText, Color.FromArgb(30, 112, 76), Color.FromArgb(95, 245, 175), Color.FromArgb(220, 255, 235), false, 0);
             }
             else if (_isOwned)
             {
                 Color eqBg = _buyHovered ? Color.FromArgb(118, 90, 28) : Color.FromArgb(92, 70, 22);
-                DrawButtonPill(g, _rcBuyBtn, "Mặc Ngay", eqBg, Color.FromArgb(255, 215, 95), Color.FromArgb(255, 245, 195), false, 0);
+                DrawButtonPill(g, _rcBuyBtn, EquipText, eqBg, Color.FromArgb(255, 215, 95), Color.FromArgb(255, 245, 195), false, 0);
             }
             else
             {
@@ -511,6 +620,17 @@ namespace DesktopDragon3D
         private EquipCategory _activeTab = EquipCategory.Skin;
         private readonly Dictionary<EquipCategory, string> _previewMap = new Dictionary<EquipCategory, string>();
         private string _lastTriedItemId = "";
+        private MascotKind _knownMascot;
+
+        // "Linh Thú" tab: choose the mascot and look at the phoenix's five forms
+        private bool _mascotTab = true;
+        private MascotKind _viewKind;
+        private int _viewStar;
+        private int _knownStar;
+        private Button _btnMascotTab;
+        private VisualShopCardControl _cardDragon;
+        private VisualShopCardControl _cardPhoenix;
+        private MascotGrowthControl _growth;
 
         // Custom Header & Top Stats
         private Panel _headerPanel;
@@ -555,6 +675,7 @@ namespace DesktopDragon3D
         public event Action SettingsOrEquipChanged;
         public event Action<ShopItemDef> RealItemEquipped;
         public event Action OpenMultiplayerRequested;
+        public event Action MascotChanged;
 
         public DragonShopForm(DragonStateData state, DragonAssetBundle assets, Icon appIcon, bool startCompact)
         {
@@ -575,6 +696,8 @@ namespace DesktopDragon3D
             DoubleBuffered = true;
 
             BuildAllControls();
+            _knownMascot = _state.ActiveMascot;
+            ShowMascot(_state.ActiveMascot, _state.GetPhoenixStar());
             ApplyViewModeLayout(true);
             RefreshHeaderStats();
             PopulateCategoryCards();
@@ -588,6 +711,100 @@ namespace DesktopDragon3D
                 _previewMap[kv.Key] = kv.Value;
             }
             _lastTriedItemId = "";
+        }
+
+        // Breath fits every mascot. All other gear is drawn for the dragon, so the dragon models it.
+        private void PutOnStage(ShopItemDef item)
+        {
+            bool dragonOnly = item != null && item.Category != EquipCategory.Breath;
+            _fittingStage.SetMascot(dragonOnly ? MascotKind.Dragon : _state.ActiveMascot, _state.GetPhoenixStar());
+        }
+
+        private string GetStageLabel(ShopItemDef item)
+        {
+            bool notWorn = _state.ActiveMascot != MascotKind.Dragon && item.Category != EquipCategory.Breath;
+            return notWorn ? item.Name + " (đồ của Rồng)" : item.Name;
+        }
+
+        // Back from the mascot tab: show the gear being tried on again.
+        private void PutGearOnStage()
+        {
+            ShopItemDef tried = _lastTriedItemId == "" ? null : ShopCatalog.Find(_lastTriedItemId);
+            if (tried != null) _fittingStage.SetPreviewLoadout(_previewMap, GetStageLabel(tried));
+            else _fittingStage.ResetToActualEquipped();
+            PutOnStage(tried);
+        }
+
+        private void ShowMascot(MascotKind kind, int star)
+        {
+            _viewKind = kind;
+            _viewStar = star;
+            _knownStar = _state.GetPhoenixStar();
+            _fittingStage.ResetToActualEquipped();
+            _fittingStage.SetMascot(kind, star);
+            _fittingStage.Caption = kind == MascotKind.Phoenix
+                ? string.Format("Phượng Hoàng Lửa {0}★ {1}", star, PhoenixCatalog.Get(star).Look.Name)
+                : "Thần Long • " + _state.GetCurrentRealm().Name;
+            _growth.SetView(MascotKind.Phoenix, kind == MascotKind.Phoenix ? star : 0);   // the dragon's level is already in the header
+            RefreshMascotTab();
+        }
+
+        private void DeployMascot(MascotKind kind)
+        {
+            bool changed = _state.ActiveMascot != kind;
+            _state.ActiveMascot = kind;
+            _knownMascot = kind;
+            ShowMascot(kind, _state.GetPhoenixStar());
+            if (!changed) return;
+            _state.Save();
+            if (MascotChanged != null) MascotChanged();
+        }
+
+        private void RefreshMascotTab()
+        {
+            int star = _state.GetPhoenixStar();
+            if (star != _knownStar)
+            {
+                // Evolved while the shop is open: follow it unless another star is being looked at.
+                bool following = _viewKind == MascotKind.Phoenix && _viewStar == _knownStar;
+                _knownStar = star;
+                if (following) { ShowMascot(MascotKind.Phoenix, star); return; }
+            }
+
+            RealmInfo realm = _state.GetCurrentRealm();
+            bool phoenixOut = _state.ActiveMascot == MascotKind.Phoenix;
+            _cardDragon.Item.Name = string.Format("Thần Long • Cấp {0}", _state.GetCurrentLevel());
+            _cardDragon.Item.AccentColor = realm.PrimaryColor;
+            _cardDragon.Thumb = _assets.Palettes[_state.GetActiveLoadout().PaletteIdx].HeadAwake;
+            _cardDragon.UpdateCardState(true, !phoenixOut, phoenixOut && _viewKind == MascotKind.Dragon, true);
+            _cardPhoenix.Item.Name = string.Format("Phượng Hoàng Lửa • {0}★", star);
+            _cardPhoenix.Item.AccentColor = PhoenixCatalog.Get(star).Look.PrimaryColor;
+            _cardPhoenix.Thumb = _assets.GetPhoenixPortrait(star);
+            _cardPhoenix.UpdateCardState(true, phoenixOut, !phoenixOut && _viewKind == MascotKind.Phoenix, true);
+            _growth.Invalidate();
+        }
+
+        private VisualShopCardControl MakeMascotCard(MascotKind kind, string description)
+        {
+            ShopItemDef info = new ShopItemDef(0, "mascot_" + kind, EquipCategory.Skin, "", description, 0, 0, Color.White);
+            VisualShopCardControl card = new VisualShopCardControl(info, null);
+            card.EquipText = "Xuất Chiến";
+            card.EquippedText = "✓ Đang Dùng";
+            card.TryClicked += delegate { ShowMascot(kind, _state.GetPhoenixStar()); };
+            card.ActionClicked += delegate { DeployMascot(kind); };
+            return card;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                // These leave the card list while another tab is open, so the form does not own them then.
+                _cardDragon.Dispose();
+                _cardPhoenix.Dispose();
+                _growth.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         public void StepShopAnimation(float dt)
@@ -626,12 +843,12 @@ namespace DesktopDragon3D
             _headerPanel.MouseUp += OnHeaderMouseUp;
 
             _lblTitle = new Label();
-            _lblTitle.UseMnemonic = false;
             _lblTitle.Text = "★ THẦN LONG BẢO CÁC — ĐỔI ĐIỂM & MẶC THỬ 3D";
             _lblTitle.Font = new Font("Segoe UI", 9.8f, FontStyle.Bold);
             _lblTitle.ForeColor = Color.FromArgb(255, 218, 90);
             _lblTitle.Location = new Point(14, 9);
             _lblTitle.AutoSize = true;
+            _lblTitle.UseMnemonic = false;
             _lblTitle.MouseDown += OnHeaderMouseDown;
             _lblTitle.MouseMove += OnHeaderMouseMove;
             _lblTitle.MouseUp += OnHeaderMouseUp;
@@ -693,45 +910,45 @@ namespace DesktopDragon3D
             _statsBar.Controls.Add(_expTrack);
             Controls.Add(_statsBar);
 
-            // 3. 8 Visual Category Tabs (each tab has a mini 3D thumbnail!)
+            // 3. Mascot tab + 8 Visual Category Tabs (each tab has a mini 3D thumbnail!)
             _tabsPanel = new Panel();
             _tabsPanel.BackColor = Color.FromArgb(20, 16, 29);
+            _btnMascotTab = MakeTabButton("Linh Thú", _assets.GetPhoenixPortrait(PhoenixCatalog.MaxStar));
+            _btnMascotTab.Click += delegate
+            {
+                if (_mascotTab) return;
+                _mascotTab = true;
+                UpdateTabVisuals();
+                PopulateCategoryCards();
+                ShowMascot(_state.ActiveMascot, _state.GetPhoenixStar());
+            };
             Array cats = Enum.GetValues(typeof(EquipCategory));
             foreach (EquipCategory cat in cats)
             {
                 EquipCategory captured = cat;
-                Button tb = new Button();
-                tb.Text = "   " + ShopCatalog.GetCategoryTitle(captured);
-                tb.FlatStyle = FlatStyle.Flat;
-                tb.FlatAppearance.BorderSize = 1;
-                tb.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
-                tb.ForeColor = Color.White;
-                tb.TextAlign = ContentAlignment.MiddleCenter;
-                tb.Cursor = Cursors.Hand;
+                Button tb = MakeTabButton(ShopCatalog.GetCategoryTitle(captured),
+                    _assets.ItemTabThumbs[ShopCatalog.GetCategoryRepresentativeAtlasIndex(captured)]);
                 tb.Tag = captured;
-
-                int thumbIdx = ShopCatalog.GetCategoryRepresentativeAtlasIndex(captured);
-                Bitmap srcThumb = _assets.ItemTabThumbs[thumbIdx] ?? _assets.ItemThumbnails[thumbIdx];
-                tb.Paint += delegate(object sender, PaintEventArgs pe)
-                {
-                    if (srcThumb != null)
-                    {
-                        pe.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
-                        pe.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
-                        pe.Graphics.DrawImage(srcThumb, new Rectangle(5, (tb.Height - 22) / 2, 22, 22));
-                    }
-                };
-
                 tb.Click += delegate
                 {
+                    if (_mascotTab)
+                    {
+                        _mascotTab = false;
+                        PutGearOnStage();
+                    }
                     _activeTab = captured;
                     UpdateTabVisuals();
                     PopulateCategoryCards();
                 };
                 _tabBtns.Add(tb);
-                _tabsPanel.Controls.Add(tb);
             }
             Controls.Add(_tabsPanel);
+
+            _cardDragon = MakeMascotCard(MascotKind.Dragon, "Rồng phương Đông, lớn dần theo cấp tu luyện. Mặc được mọi trang bị trong cửa hàng.");
+            _cardPhoenix = MakeMascotCard(MascotKind.Phoenix, "Chim lửa đuôi dài, tiến hóa từ 1★ đến 5★. Khi đang xuất chiến, mỗi phím hoặc click được 1 EXP.");
+            _growth = new MascotGrowthControl(_state, _assets);
+            _growth.Margin = new Padding(5);
+            _growth.StarClicked += delegate(int star) { ShowMascot(MascotKind.Phoenix, star); };
 
             // 4. Scrollable Visual Item Cards Flow
             _cardsFlow = new FlowLayoutPanel();
@@ -763,6 +980,8 @@ namespace DesktopDragon3D
             {
                 CopyEquippedToPreview();
                 _fittingStage.ResetToActualEquipped();
+                if (_mascotTab) ShowMascot(_state.ActiveMascot, _state.GetPhoenixStar());
+                else PutOnStage(null);
                 RefreshCardStates();
             };
             _stageContainer.Controls.Add(_btnResetPreview);
@@ -773,7 +992,7 @@ namespace DesktopDragon3D
             _slidersPanel.BackColor = Color.FromArgb(25, 20, 36);
 
             Label lD = new Label();
-            lD.Text = "Cỡ Rồng:";
+            lD.Text = "Linh Vật:";
             lD.Font = new Font("Segoe UI", 8.4f, FontStyle.Bold);
             lD.Location = new Point(10, 10);
             lD.Size = new Size(64, 20);
@@ -901,18 +1120,20 @@ namespace DesktopDragon3D
                 _btnHideNest.Bounds = new Rectangle(250, 6, W - 274, 25);
                 _btnFollowToggle.Bounds = new Rectangle(250, 34, W - 274, 25);
 
-                // 2 Rows x 4 Columns Category Tabs
-                _tabsPanel.Bounds = new Rectangle(6, 358, W - 12, 66);
+                // Mascot tab across the top, then 2 Rows x 4 Columns Category Tabs
+                _tabsPanel.Bounds = new Rectangle(6, 358, W - 12, 97);
                 int tw = (W - 28) / 4;
+                _btnMascotTab.Text = "Linh Thú: Thần Long / Phượng Hoàng Lửa";
+                _btnMascotTab.Bounds = new Rectangle(4, 3, tw * 4 + 6, 28);
                 for (int i = 0; i < _tabBtns.Count; i++)
                 {
                     int r = i / 4;
                     int c = i % 4;
-                    _tabBtns[i].Bounds = new Rectangle(4 + c * (tw + 2), 3 + r * 31, tw, 28);
+                    _tabBtns[i].Bounds = new Rectangle(4 + c * (tw + 2), 34 + r * 31, tw, 28);
                 }
 
                 // 1-Column Wide Visual Cards
-                int cardsTop = 426;
+                int cardsTop = 457;
                 _cardsFlow.Bounds = new Rectangle(6, cardsTop, W - 12, H - cardsTop - 6);
                 foreach (VisualShopCardControl card in _activeCards)
                     card.Width = W - 44;
@@ -949,12 +1170,14 @@ namespace DesktopDragon3D
                 _expTrack.Bounds = new Rectangle(16, 33, W - 32, 10);
                 _expFill.Height = 10;
 
-                // 1 Row of 8 Visual Category Tabs across Top
+                // 1 Row across Top: mascot tab + 8 Visual Category Tabs
                 _tabsPanel.Bounds = new Rectangle(8, 96, W - 16, 38);
-                int tw = (W - 36) / 8;
+                int tw = (W - 38) / 9;
+                _btnMascotTab.Text = "   Linh Thú";
+                _btnMascotTab.Bounds = new Rectangle(4, 4, tw, 30);
                 for (int i = 0; i < _tabBtns.Count; i++)
                 {
-                    _tabBtns[i].Bounds = new Rectangle(4 + i * (tw + 2), 4, tw, 30);
+                    _tabBtns[i].Bounds = new Rectangle(4 + (i + 1) * (tw + 2), 4, tw, 30);
                 }
 
                 // Left Side (676px): 2-Column Wide Visual RPG Cards Gallery (318px per card — full titles)!
@@ -992,7 +1215,29 @@ namespace DesktopDragon3D
             Invalidate();
         }
 
-        private static Button MakeFlatBtn(string text, Point loc, Size sz, Color bg)
+        private Button MakeTabButton(string title, Bitmap thumb)
+        {
+            Button tb = new Button();
+            tb.Text = "   " + title;
+            tb.FlatStyle = FlatStyle.Flat;
+            tb.FlatAppearance.BorderSize = 1;
+            tb.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
+            tb.ForeColor = Color.White;
+            tb.TextAlign = ContentAlignment.MiddleCenter;
+            tb.Cursor = Cursors.Hand;
+            tb.Paint += delegate(object sender, PaintEventArgs pe)
+            {
+                if (thumb == null) return;
+                bool exactSize = thumb.Width == 22 && thumb.Height == 22;    // item pictures are pre-filtered for 1:1 drawing
+                pe.Graphics.InterpolationMode = exactSize ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                pe.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                MascotRoomForm.DrawFitted(pe.Graphics, thumb, new RectangleF(5f, (tb.Height - 22) / 2, 22f, 22f));
+            };
+            _tabsPanel.Controls.Add(tb);
+            return tb;
+        }
+
+        public static Button MakeFlatBtn(string text, Point loc, Size sz, Color bg)
         {
             Button b = new Button();
             b.UseMnemonic = false;
@@ -1025,16 +1270,25 @@ namespace DesktopDragon3D
             _btnFollowToggle.Text = _state.FollowMouseMode ? "Đang: Theo Chuột" : "Đang: Ngủ Tại Tổ";
             _btnFollowToggle.BackColor = _state.FollowMouseMode ? Color.FromArgb(28, 95, 68) : Color.FromArgb(72, 50, 110);
             _syncing = false;
+
+            if (_knownMascot != _state.ActiveMascot)
+            {
+                _knownMascot = _state.ActiveMascot;
+                if (_mascotTab) ShowMascot(_state.ActiveMascot, _state.GetPhoenixStar());
+                else PutOnStage(null);
+            }
         }
 
         private void UpdateTabVisuals()
         {
-            foreach (Button b in _tabBtns)
-            {
-                bool active = ((EquipCategory)b.Tag == _activeTab);
-                b.BackColor = active ? Color.FromArgb(132, 90, 22) : Color.FromArgb(34, 28, 48);
-                b.FlatAppearance.BorderColor = active ? Color.FromArgb(255, 225, 95) : Color.FromArgb(72, 64, 96);
-            }
+            PaintTab(_btnMascotTab, _mascotTab);
+            foreach (Button b in _tabBtns) PaintTab(b, !_mascotTab && (EquipCategory)b.Tag == _activeTab);
+        }
+
+        private static void PaintTab(Button b, bool active)
+        {
+            b.BackColor = active ? Color.FromArgb(132, 90, 22) : Color.FromArgb(34, 28, 48);
+            b.FlatAppearance.BorderColor = active ? Color.FromArgb(255, 225, 95) : Color.FromArgb(72, 64, 96);
         }
 
         public void RefreshHeaderStats()
@@ -1063,6 +1317,7 @@ namespace DesktopDragon3D
             _expFill.Width = Math.Max(6, (int)Math.Round(_expTrack.Width * prog));
             _expFill.BackColor = realm.PrimaryColor;
             _statsBar.Invalidate();
+            if (_mascotTab) RefreshMascotTab();
         }
 
         public void PopulateCategoryCards()
@@ -1070,6 +1325,18 @@ namespace DesktopDragon3D
             _cardsFlow.SuspendLayout();
             _cardsFlow.Controls.Clear();
             _activeCards.Clear();
+
+            if (_mascotTab)
+            {
+                int wide = _state.ShopCompactMode ? (Width - 44) : 646;
+                _cardDragon.Width = wide;
+                _cardPhoenix.Width = wide;
+                _growth.Size = new Size(wide, _state.ShopCompactMode ? 176 : 250);
+                _cardsFlow.Controls.AddRange(new Control[] { _cardPhoenix, _cardDragon, _growth });
+                RefreshMascotTab();
+                _cardsFlow.ResumeLayout();
+                return;
+            }
 
             List<ShopItemDef> list = ShopCatalog.GetByCategory(_activeTab);
             int cardWidth = _state.ShopCompactMode ? (Width - 44) : 318;
@@ -1110,7 +1377,8 @@ namespace DesktopDragon3D
         {
             _previewMap[item.Category] = item.Id;
             _lastTriedItemId = item.Id;
-            _fittingStage.SetPreviewLoadout(_previewMap, item.Name);
+            _fittingStage.SetPreviewLoadout(_previewMap, GetStageLabel(item));
+            PutOnStage(item);
             if (item.Category == EquipCategory.Breath)
             {
                 _fittingStage.TriggerPreviewBreath();
@@ -1133,7 +1401,8 @@ namespace DesktopDragon3D
             _lastTriedItemId = item.Id;
             _state.Save();
 
-            _fittingStage.SetPreviewLoadout(_previewMap, item.Name);
+            _fittingStage.SetPreviewLoadout(_previewMap, GetStageLabel(item));
+            PutOnStage(item);
             if (item.Category == EquipCategory.Breath)
                 _fittingStage.TriggerPreviewBreath();
 
@@ -1145,6 +1414,8 @@ namespace DesktopDragon3D
 
         public void SelectCategoryForQa(EquipCategory cat)
         {
+            _mascotTab = false;
+            PutGearOnStage();
             _activeTab = cat;
             UpdateTabVisuals();
             PopulateCategoryCards();

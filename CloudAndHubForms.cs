@@ -191,6 +191,7 @@ namespace DesktopDragon3D
             _state.EnsureTodayDate();
             _state.TotalClicks++;
             _state.TodayClicks++;
+            _state.AddMascotExp();
             _energyPulse = 1.0f;
             _plusOneTimer = 0.65f;
 
@@ -204,6 +205,7 @@ namespace DesktopDragon3D
             _state.EnsureTodayDate();
             _state.TotalKeys++;
             _state.TodayKeys++;
+            _state.AddMascotExp();
             _energyPulse = 1.0f;
             _plusOneTimer = 0.65f;
 
@@ -407,9 +409,8 @@ namespace DesktopDragon3D
             }
 
             float sc = _state.NestScale;
-            int lv = _state.GetCurrentLevel();
-            RealmInfo realm = _state.GetCurrentRealm();
-            float prog = _state.GetLevelProgress01();
+            RealmInfo realm = _state.GetActiveLook();
+            float prog = _state.GetActiveProgress01();
             float bobY = (float)Math.Sin(_animTime * 2.0) * 3.8f;
 
             using (Graphics g = Graphics.FromImage(_canvas))
@@ -502,7 +503,7 @@ namespace DesktopDragon3D
                     using (Font fTitle = new Font("Segoe UI", 7.8f, FontStyle.Bold))
                     using (SolidBrush bRealm = new SolidBrush(realm.PrimaryColor))
                     {
-                        g.DrawString(string.Format("Lv.{0} • {1}", lv, realm.Name), fTitle, bRealm, cardX + 9f, cardY + 5f);
+                        g.DrawString(_state.GetActiveTitle(), fTitle, bRealm, cardX + 9f, cardY + 5f);
                     }
 
                     RectangleF shopBase = new RectangleF(cardX + cardW - 135f, cardY + 4f, 60f, 17f);
@@ -587,7 +588,7 @@ namespace DesktopDragon3D
     {
         private const int OrbSize = 46;
         private readonly DragonStateData _state;
-        private readonly Bitmap _dragonIconBmp;
+        private Bitmap _iconBmp;
         private readonly Bitmap _canvas;
 
         private bool _hovered = false;
@@ -602,7 +603,7 @@ namespace DesktopDragon3D
         public EdgeMenuOrbForm(DragonStateData state, Bitmap headBmp)
         {
             _state = state;
-            _dragonIconBmp = headBmp;
+            _iconBmp = headBmp;
             _canvas = new Bitmap(OrbSize, OrbSize, PixelFormat.Format32bppArgb);
 
             FormBorderStyle = FormBorderStyle.None;
@@ -644,6 +645,11 @@ namespace DesktopDragon3D
                 return;
             }
             base.WndProc(ref m);
+        }
+
+        public void SetIcon(Bitmap bmp)
+        {
+            _iconBmp = bmp;
         }
 
         public void PositionOrbIfUnset()
@@ -732,7 +738,7 @@ namespace DesktopDragon3D
         public void UpdateAndRender(float dt, bool menuOpen)
         {
             _animTime += dt;
-            RealmInfo realm = _state.GetCurrentRealm();
+            RealmInfo realm = _state.GetActiveLook();
 
             using (Graphics g = Graphics.FromImage(_canvas))
             {
@@ -770,9 +776,7 @@ namespace DesktopDragon3D
                 }
 
                 // 3D Dragon Crest inside the medallion
-                float dw = 28f;
-                float dh = dw * ((float)_dragonIconBmp.Height / (float)_dragonIconBmp.Width);
-                g.DrawImage(_dragonIconBmp, cx - dw * 0.5f, cy - dh * 0.5f - 1f, dw, dh);
+                MascotRoomForm.DrawFitted(g, _iconBmp, new RectangleF(cx - 14f, cy - 15f, 28f, 28f));
 
                 // Tiny "MENU" badge at bottom rim
                 RectangleF tagRc = new RectangleF(cx - 16f, OrbSize - 13f, 32f, 11f);
@@ -819,6 +823,7 @@ namespace DesktopDragon3D
         private GoldenSliderControl _sldNest;
         private Label _lblNestPct;
 
+        private Button _btnMascot;
         private Button _btnMode;
         private Button _btnNestVis;
         private Button _btnScoreVis;
@@ -833,6 +838,7 @@ namespace DesktopDragon3D
         public event Action SettingsChanged;
         public event Action<bool> OpenShopRequested;
         public event Action OpenMultiplayerRequested;
+        public event Action OpenMascotRoomRequested;
         public event Action ResetPositionsRequested;
         public event Action ExitRequested;
 
@@ -843,7 +849,7 @@ namespace DesktopDragon3D
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
-            Size = new Size(304, 496);
+            Size = new Size(304, 536);
             BackColor = Color.FromArgb(20, 16, 28);
             ForeColor = Color.FromArgb(242, 238, 248);
             Font = new Font("Segoe UI", 8.8f, FontStyle.Regular);
@@ -858,7 +864,7 @@ namespace DesktopDragon3D
             base.OnPaint(e);
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            RealmInfo realm = _state.GetCurrentRealm();
+            RealmInfo realm = _state.GetActiveLook();
 
             using (Pen outer = new Pen(Color.FromArgb(220, realm.PrimaryColor), 2f))
             using (Pen inner = new Pen(Color.FromArgb(70, 255, 235, 160), 1f))
@@ -893,7 +899,7 @@ namespace DesktopDragon3D
 
             // Sliders Section
             Label lDrag = new Label();
-            lDrag.Text = "Kích cỡ Rồng:";
+            lDrag.Text = "Cỡ Linh Vật:";
             lDrag.Location = new Point(14, 69);
             lDrag.Size = new Size(88, 20);
             Controls.Add(lDrag);
@@ -950,8 +956,16 @@ namespace DesktopDragon3D
             _lblNestPct.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             Controls.Add(_lblNestPct);
 
+            _btnMascot = MakeMenuBtn("", new Point(14, 130), new Size(276, 34), Color.FromArgb(128, 84, 20));
+            _btnMascot.Click += delegate
+            {
+                Hide();
+                if (OpenMascotRoomRequested != null) OpenMascotRoomRequested();
+            };
+            Controls.Add(_btnMascot);
+
             // Toggle Buttons
-            _btnMode = MakeMenuBtn("", new Point(14, 130), new Size(276, 34), Color.FromArgb(30, 88, 66));
+            _btnMode = MakeMenuBtn("", new Point(14, 170), new Size(276, 34), Color.FromArgb(30, 88, 66));
             _btnMode.Click += delegate
             {
                 _state.FollowMouseMode = !_state.FollowMouseMode;
@@ -961,7 +975,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnMode);
 
-            _btnNestVis = MakeMenuBtn("", new Point(14, 170), new Size(276, 34), Color.FromArgb(52, 42, 76));
+            _btnNestVis = MakeMenuBtn("", new Point(14, 210), new Size(276, 34), Color.FromArgb(52, 42, 76));
             _btnNestVis.Click += delegate
             {
                 _state.NestHidden = !_state.NestHidden;
@@ -971,7 +985,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnNestVis);
 
-            _btnScoreVis = MakeMenuBtn("", new Point(14, 210), new Size(276, 34), Color.FromArgb(42, 38, 64));
+            _btnScoreVis = MakeMenuBtn("", new Point(14, 250), new Size(276, 34), Color.FromArgb(42, 38, 64));
             _btnScoreVis.Click += delegate
             {
                 _state.ShowHudAlways = !_state.ShowHudAlways;
@@ -981,7 +995,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnScoreVis);
 
-            _btnMidFire = MakeMenuBtn("", new Point(14, 250), new Size(276, 34), Color.FromArgb(110, 46, 22));
+            _btnMidFire = MakeMenuBtn("", new Point(14, 290), new Size(276, 34), Color.FromArgb(110, 46, 22));
             _btnMidFire.Click += delegate
             {
                 _state.MiddleDragFireEnabled = !_state.MiddleDragFireEnabled;
@@ -991,7 +1005,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnMidFire);
 
-            _btnMultiplayer = MakeMenuBtn("⚔ Phòng Bạn Bè • PK & Chat Online", new Point(14, 290), new Size(276, 36), Color.FromArgb(146, 42, 48));
+            _btnMultiplayer = MakeMenuBtn("⚔ Phòng Bạn Bè • PK & Chat Online", new Point(14, 330), new Size(276, 36), Color.FromArgb(146, 42, 48));
             _btnMultiplayer.FlatAppearance.BorderColor = Color.FromArgb(245, 255, 215, 85);
             _btnMultiplayer.Click += delegate
             {
@@ -1005,11 +1019,11 @@ namespace DesktopDragon3D
             lShopHdr.Text = "MỞ CỬA HÀNG ĐỔI ĐIỂM & XEM THỬ RỒNG 3D:";
             lShopHdr.Font = new Font("Segoe UI", 7.6f, FontStyle.Bold);
             lShopHdr.ForeColor = Color.FromArgb(190, 182, 212);
-            lShopHdr.Location = new Point(14, 336);
+            lShopHdr.Location = new Point(14, 376);
             lShopHdr.Size = new Size(276, 16);
             Controls.Add(lShopHdr);
 
-            _btnShopCompact = MakeMenuBtn("« Ô Nhỏ Bên Cạnh", new Point(14, 356), new Size(134, 38), Color.FromArgb(115, 76, 20));
+            _btnShopCompact = MakeMenuBtn("« Ô Nhỏ Bên Cạnh", new Point(14, 396), new Size(134, 38), Color.FromArgb(115, 76, 20));
             _btnShopCompact.Click += delegate
             {
                 Hide();
@@ -1017,7 +1031,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnShopCompact);
 
-            _btnShopFull = MakeMenuBtn("» Mở To Đầy Đủ", new Point(156, 356), new Size(134, 38), Color.FromArgb(135, 88, 22));
+            _btnShopFull = MakeMenuBtn("» Mở To Đầy Đủ", new Point(156, 396), new Size(134, 38), Color.FromArgb(135, 88, 22));
             _btnShopFull.Click += delegate
             {
                 Hide();
@@ -1026,7 +1040,7 @@ namespace DesktopDragon3D
             Controls.Add(_btnShopFull);
 
             // Bottom Utility Row
-            _btnStartup = MakeMenuBtn("", new Point(14, 406), new Size(276, 30), Color.FromArgb(34, 30, 48));
+            _btnStartup = MakeMenuBtn("", new Point(14, 446), new Size(276, 30), Color.FromArgb(34, 30, 48));
             _btnStartup.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             _btnStartup.Click += delegate
             {
@@ -1035,7 +1049,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnStartup);
 
-            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 444), new Size(156, 32), Color.FromArgb(40, 36, 56));
+            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 484), new Size(156, 32), Color.FromArgb(40, 36, 56));
             btnReset.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             btnReset.Click += delegate
             {
@@ -1043,7 +1057,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(btnReset);
 
-            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 444), new Size(114, 32), Color.FromArgb(92, 28, 36));
+            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 484), new Size(114, 32), Color.FromArgb(92, 28, 36));
             btnExit.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
             btnExit.Click += delegate
             {
@@ -1091,10 +1105,9 @@ namespace DesktopDragon3D
         public void RefreshMenuState()
         {
             _syncing = true;
-            int lv = _state.GetCurrentLevel();
-            RealmInfo realm = _state.GetCurrentRealm();
-            _lblTitle.Text = string.Format("★ Lv.{0} • {1}", lv, realm.Name);
-            _lblTitle.ForeColor = realm.PrimaryColor;
+            bool phoenix = _state.ActiveMascot == MascotKind.Phoenix;
+            _lblTitle.Text = (phoenix ? "" : "★ ") + _state.GetActiveTitle();
+            _lblTitle.ForeColor = _state.GetActiveLook().PrimaryColor;
 
             _lblUnifiedStats.Text = string.Format("Tổng cày: {0:N0} lượt  •  {1:N0} điểm", _state.TotalExp, _state.AvailablePoints);
 
@@ -1104,6 +1117,10 @@ namespace DesktopDragon3D
             _lblDragonPct.Text = dPct + "%";
             _sldNest.Value = nPct;
             _lblNestPct.Text = nPct + "%";
+
+            _btnMascot.Text = phoenix
+                ? string.Format("Linh Thú: Phượng Hoàng {0}★ (Click để Đổi)", _state.GetPhoenixStar())
+                : "Linh Thú: Thần Long (Click để Đổi)";
 
             _btnMode.Text = _state.FollowMouseMode
                 ? "✓ Chế độ: Đang Bay Theo Chuột"

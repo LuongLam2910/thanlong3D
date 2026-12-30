@@ -1114,6 +1114,7 @@ namespace DesktopDragon3D
         public string Nickname = "Long Hữu";
         public int Level = 1;
         public float DragonScale = 0.75f;
+        public int PhoenixStar = 0;          // 0 = the friend is flying a dragon, 1..5 = a phoenix of that star
         public readonly Dictionary<EquipCategory, string> EquippedMap = new Dictionary<EquipCategory, string>();
         public DragonVisualLoadout VisualLoadout;
         public DragonCombatStats Stats;
@@ -1567,7 +1568,7 @@ namespace DesktopDragon3D
 
         private void PerformLocalFlameHitCheck(Rectangle scr, PointF mouthPos, float aimRad)
         {
-            float scale = _state.GetEffectiveDragonScale();
+            float scale = _state.GetActiveScale();
             float vfxScale = Math.Max(0.65f, scale);
             float maxReach = 255f * vfxScale * LocalStats.BreathReachBonus;
             float cosA = (float)Math.Cos(aimRad);
@@ -1658,11 +1659,11 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
                 _state.GetCurrentLevel(),
-                _state.GetEffectiveDragonScale(),
+                _state.GetActiveScale(),
                 gearCsv,
                 nx, ny, vnx, vny,
                 facing, headAng,
@@ -1671,7 +1672,8 @@ namespace DesktopDragon3D
                 anx, any,
                 LocalHp, LocalMaxHp,
                 LocalRespawnTimer,
-                LocalKills, LocalDeaths);
+                LocalKills, LocalDeaths,
+                _state.ActiveMascot == MascotKind.Phoenix ? _state.GetPhoenixStar() : 0);
 
             SendEncryptedPacket(pkt);
         }
@@ -1761,6 +1763,9 @@ namespace DesktopDragon3D
                 if (float.TryParse(p[18], NumberStyles.Float, CultureInfo.InvariantCulture, out resp)) peer.RespawnTimer = Math.Max(0f, resp);
                 if (int.TryParse(p[19], out kl)) peer.Kills = Math.Max(0, kl);
                 if (p.Length >= 21 && int.TryParse(p[20], out dtCount)) peer.Deaths = Math.Max(0, dtCount);
+                int star = 0;
+                if (p.Length >= 22) int.TryParse(p[21], out star);
+                peer.PhoenixStar = Math.Max(0, Math.Min(PhoenixCatalog.MaxStar, star));
 
                 if (!peer.PoseInitialized)
                 {

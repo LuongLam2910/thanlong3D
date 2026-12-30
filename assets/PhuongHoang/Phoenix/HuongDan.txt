@@ -1,0 +1,8 @@
+Giải nén rồi mở index.html trong trình duyệt để đổi cấp và tốc độ.
+Mỗi cấp có 6 ảnh WebP nền trong suốt 512 × 512. Giữ khoảng trống để dùng đúng điểm xoay.
+head = đầu, body = thân, leg = chân, wing = cánh, tail = đuôi, plume = lông đuôi dài.
+phoenix = ảnh ghép tĩnh. Dùng lại cánh, chân và lông đuôi cho hai lớp gần và xa.
+rig.json chứa các lớp từ sau ra trước. Thứ tự giá trị từng dòng
+[tên ảnh, x, y, tâm xoay X, tâm xoay Y, rộng, cao, góc radian, loại lớp tùy chọn].
+Tâm xoay tính bằng pixel từ góc trên trái ảnh gốc. x, y tính từ gốc thân (635,443) trong khung 940 × 780. Trục Y hướng xuống.
+flight.js áp dụng chuyển động theo thời gian t tính bằng số chu kỳ. Bản mẫu dùng 1,28 giây mỗi chu kỳ. rig.js chứa cùng dữ liệu như 5 file JSON để chạy ngoại tuyến.

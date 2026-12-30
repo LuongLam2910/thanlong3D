@@ -296,6 +296,8 @@ namespace DesktopDragon3D
             if (st.TodayClicks < 0) st.TodayClicks = 0;
             if (st.TodayKeys < 0) st.TodayKeys = 0;
             if (st.SpentPoints < 0) st.SpentPoints = 0;
+            // One phoenix EXP per counted key/click, so it can never exceed the total.
+            st.PhoenixExp = Math.Max(0L, Math.Min(st.TotalExp, st.PhoenixExp));
 
             if (string.IsNullOrEmpty(st.PlayerUid))
             {
@@ -401,6 +403,10 @@ namespace DesktopDragon3D
                     bw.Write(kv.Value ?? "");
                 }
 
+                // Mascot fields come last: vaults sealed before they existed simply end here.
+                bw.Write((int)st.ActiveMascot);
+                bw.Write(st.PhoenixExp);
+
                 bw.Flush();
                 return ms.ToArray();
             }
@@ -457,6 +463,12 @@ namespace DesktopDragon3D
                         {
                             st.Equipped[(EquipCategory)cInt] = itemId;
                         }
+                    }
+
+                    if (ms.Length - ms.Position >= 12)
+                    {
+                        st.ActiveMascot = br.ReadInt32() == (int)MascotKind.Phoenix ? MascotKind.Phoenix : MascotKind.Dragon;
+                        st.PhoenixExp = br.ReadInt64();
                     }
 
                     st.EnsureTodayDate();
@@ -654,6 +666,8 @@ namespace DesktopDragon3D
                     else if (k == "TodayKeys" && long.TryParse(v, out lv)) st.TodayKeys = Math.Max(0L, Math.Min(500000L, lv));
                     else if (k == "TodayDateStr") st.TodayDateStr = v;
                     else if (k == "SpentPoints" && long.TryParse(v, out lv)) st.SpentPoints = Math.Max(0L, lv);
+                    else if (k == "ActiveMascot") st.ActiveMascot = (v == "Phoenix") ? MascotKind.Phoenix : MascotKind.Dragon;
+                    else if (k == "PhoenixExp" && long.TryParse(v, out lv)) st.PhoenixExp = Math.Max(0L, lv);
                     else if (k == "FollowMouseMode" && bool.TryParse(v, out bv)) st.FollowMouseMode = bv;
                     else if (k == "MiddleDragFireEnabled" && bool.TryParse(v, out bv)) st.MiddleDragFireEnabled = bv;
                     else if (k == "NestHidden" && bool.TryParse(v, out bv)) st.NestHidden = bv;

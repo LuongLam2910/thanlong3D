@@ -64,20 +64,20 @@ namespace DesktopDragon3D
     // =========================================================================
     // REUSABLE 3D ARTICULATED DRAGON RENDERER (WATERTIGHT SPINE MESH + 4K HQ)
     // =========================================================================
-    internal sealed class Dragon3DRenderer : IDisposable
+    internal class Dragon3DRenderer : IDisposable
     {
         public const int MaxSpineJoints = 54;
         public const int MeshStations = 76;
         public const int WhiskerNodes = 11;
         public const int EyeTrailLen = 12;
 
-        private readonly DragonAssetBundle _assets;
+        protected readonly DragonAssetBundle _assets;
         private readonly ScaledSpriteCache _scaleCache = new ScaledSpriteCache();
         private readonly Dictionary<long, PremulTextureBuffer> _bodyMipCache = new Dictionary<long, PremulTextureBuffer>();
         private readonly PremulTextureBuffer[] _breathVfxBufs = new PremulTextureBuffer[8];
 
-        private Bitmap _meshLayer;
         private int[] _meshPixels;
+        private Rectangle _meshUsed;        // part of the layer that holds pixels, so only that part is composited
         private byte[] _shadowStamp;
         private int _meshW, _meshH;
 
@@ -85,7 +85,7 @@ namespace DesktopDragon3D
         private int[] _vfxPixels;
         private int _vfxW, _vfxH;
         private float _breathStreamAccum = 0.0f;
-        private float _muzzleFlashHeat = 0.0f;
+        protected float _muzzleFlashHeat = 0.0f;
         private float _lastBreathAimRad = 0.0f;
         private float _lastBreathReach = 180.0f;
         private float _prevMouthX = float.NaN;
@@ -127,7 +127,7 @@ namespace DesktopDragon3D
         public float FacingSign = 1.0f;
         public float PerchBlend = 0.0f;
         public float SleepBlend = 0.0f;
-        private float _roarLiftBlend = 0.0f;
+        protected float _roarLiftBlend = 0.0f;
         private float _sleepZAccum = 0.0f;
 
         public float RoarLiftBlend { get { return _roarLiftBlend; } }
@@ -141,12 +141,38 @@ namespace DesktopDragon3D
             float roarExtraLift = 26.5f * _roarLiftBlend * awakeFactor;
             return Jang[0] - (calmNobleLift + roarExtraLift) * FacingSign;
         }
+
+        // Direction the open mouth points when there is no aim target.
+        // Dragon artwork: the open mouth bisector sits +30.5 deg below GetVisualHeadAngleDeg(), which with -36 deg roar lift points ~5.5 deg UPWARD!
+        protected virtual float GetNaturalMouthAngleDeg()
+        {
+            return GetVisualHeadAngleDeg() + 30.5f * FacingSign;
+        }
+
+        // Head position relative to the nest perch point while resting (X = forward, Y = down).
+        public virtual PointF GetPerchHeadOffset(float scale)
+        {
+            return new PointF(16f * scale, -24f * scale);
+        }
+
+        // Where the mascot drifts while it hovers next to the cursor.
+        public virtual PointF GetHoverSway(double time, float scale)
+        {
+            return new PointF(0f, (float)Math.Sin(time * 3.4) * 13f * scale);
+        }
+
+        // How strongly and how fast the flight path snakes from side to side.
+        public virtual float SlitherGain { get { return 1f; } }
+        public virtual float SlitherRate { get { return 8.4f; } }
+
+        protected bool IsBlinking { get { return _blinkActiveTimer > 0f; } }
+
         private float _nextBlinkTimer = 4.5f;
         private float _blinkActiveTimer = 0.0f;
-        private double _animTime = 0.0;
+        protected double _animTime = 0.0;
 
         public readonly List<Particle3D> Particles = new List<Particle3D>();
-        private readonly Random _rng = new Random();
+        protected readonly Random _rng = new Random();
 
         public Dragon3DRenderer(DragonAssetBundle assets)
         {
@@ -162,11 +188,10 @@ namespace DesktopDragon3D
         {
             _scaleCache.Dispose();
             _bodyMipCache.Clear();
-            if (_meshLayer != null) { _meshLayer.Dispose(); _meshLayer = null; }
             if (_vfxLayer != null) { _vfxLayer.Dispose(); _vfxLayer = null; }
         }
 
-        public void ResetPose(float x, float y)
+        public virtual void ResetPose(float x, float y)
         {
             for (int i = 0; i < MaxSpineJoints; i++)
             {
@@ -264,9 +289,8 @@ namespace DesktopDragon3D
             }
         }
 
-        public void StepKinematics(
-            float dt, float headX, float headY, float headAng,
-            float scale, int jointCount, float speed, int whiskerCode, PointF perch, RealmInfo realm)
+        // Clock, blinking and roar blend shared by every mascot.
+        protected void StepHeadTimers(float dt)
         {
             _animTime += dt;
 
@@ -281,16 +305,44 @@ namespace DesktopDragon3D
                 }
             }
 
-            Jx[0] = headX;
-            Jy[0] = headY;
-            Jz[0] = 0.25f;
-            Jang[0] = headAng;
-
             bool wantRoarLift = (_muzzleFlashHeat > 0.08f && SleepBlend < 0.35f);
             if (wantRoarLift)
                 _roarLiftBlend = Math.Min(1.0f, _roarLiftBlend + dt * 15.0f);
             else
                 _roarLiftBlend = Math.Max(0.0f, _roarLiftBlend - dt * 5.2f);
+        }
+
+        protected void StepSleepBubbles(float dt, float headX, float headY, float scale)
+        {
+            if (SleepBlend <= 0.65f) return;
+            _sleepZAccum += dt;
+            if (_sleepZAccum < 1.35f) return;
+            _sleepZAccum = 0f;
+            if (Particles.Count >= 100) return;
+
+            Particle3D pz = new Particle3D();
+            pz.X = headX + FacingSign * 22f * scale;
+            pz.Y = headY - 18f * scale;
+            pz.VX = FacingSign * 8f + ((float)_rng.NextDouble() - 0.5f) * 10f;
+            pz.VY = -24f - (float)_rng.NextDouble() * 10f;
+            pz.MaxLife = 2.0f;
+            pz.Life = pz.MaxLife;
+            pz.Size = (9.5f + (_rng.Next(0, 2) * 3.0f)) * Math.Max(0.75f, Math.Min(1.3f, scale));
+            pz.IsSleepZ = true;
+            pz.TextGlyph = (_rng.NextDouble() < 0.5) ? "Z" : "z";
+            pz.MainColor = Color.FromArgb(255, 235, 165);
+            Particles.Add(pz);
+        }
+
+        public virtual void StepKinematics(
+            float dt, float headX, float headY, float headAng,
+            float scale, int jointCount, float speed, int whiskerCode, PointF perch, RealmInfo realm)
+        {
+            Jx[0] = headX;
+            Jy[0] = headY;
+            Jz[0] = 0.25f;
+            Jang[0] = headAng;
+            StepHeadTimers(dt);
 
             float segSpacing = 10.6f * scale;
             float waveSpeed = (SleepBlend > 0.5f) ? 1.8f : 7.0f;
@@ -362,30 +414,7 @@ namespace DesktopDragon3D
                 Jang[i] = (float)(Math.Atan2(Jy[i - 1] - Jy[i], Jx[i - 1] - Jx[i]) * 180.0 / Math.PI);
             }
 
-            if (SleepBlend > 0.65f)
-            {
-                _sleepZAccum += dt;
-                if (_sleepZAccum >= 1.35f)
-                {
-                    _sleepZAccum = 0f;
-                    if (Particles.Count < 100)
-                    {
-                        Particle3D pz = new Particle3D();
-                        pz.X = headX + FacingSign * 22f * scale;
-                        pz.Y = headY - 18f * scale;
-                        pz.VX = FacingSign * 8f + ((float)_rng.NextDouble() - 0.5f) * 10f;
-                        pz.VY = -24f - (float)_rng.NextDouble() * 10f;
-                        pz.MaxLife = 2.0f;
-                        pz.Life = pz.MaxLife;
-                        pz.Size = (9.5f + (_rng.Next(0, 2) * 3.0f)) * Math.Max(0.75f, Math.Min(1.3f, scale));
-                        pz.IsSleepZ = true;
-                        pz.TextGlyph = (_rng.NextDouble() < 0.5) ? "Z" : "z";
-                        pz.MainColor = Color.FromArgb(255, 235, 165);
-                        Particles.Add(pz);
-                    }
-                }
-            }
-
+            StepSleepBubbles(dt, headX, headY, scale);
             StepWhiskers(dt, headX, headY, scale, whiskerCode);
             StepEyeTrail(headX, headY, scale);
             StepParticles(dt, realm, scale, speed, jointCount);
@@ -499,7 +528,7 @@ namespace DesktopDragon3D
             if (_eyeTrailCount < EyeTrailLen) _eyeTrailCount++;
         }
 
-        private void StepParticles(float dt, RealmInfo realm, float scale, float speed, int jointCount)
+        protected void StepParticles(float dt, RealmInfo realm, float scale, float speed, int jointCount)
         {
             if (_muzzleFlashHeat > 0f)
             {
@@ -593,7 +622,7 @@ namespace DesktopDragon3D
             return new PointF(mx, my);
         }
 
-        private void GetOpenJawsMouthWorldPos(float scale, out float mx, out float my)
+        protected virtual void GetOpenJawsMouthWorldPos(float scale, out float mx, out float my)
         {
             // Project from the lifted visual head angle so mouth cavity stays 100% centered between upper & lower roaring fangs!
             float headRad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
@@ -608,9 +637,7 @@ namespace DesktopDragon3D
             float mx, my;
             GetOpenJawsMouthWorldPos(scale, out mx, out my);
             float vfxScale = Math.Max(0.62f, scale);
-            // Open mouth bisector sits +30.5 deg below GetVisualHeadAngleDeg(), which with -36 deg roar lift points ~5.5 deg UPWARD!
-            float naturalMouthDeg = GetVisualHeadAngleDeg() + 30.5f * FacingSign;
-            _lastBreathAimRad = naturalMouthDeg * (float)(Math.PI / 180.0);
+            _lastBreathAimRad = GetNaturalMouthAngleDeg() * (float)(Math.PI / 180.0);
             _lastBreathReach = 195f * vfxScale;
 
             if (aimTarget.HasValue)
@@ -849,13 +876,25 @@ namespace DesktopDragon3D
             return buf;
         }
 
+        // Starts an empty mesh layer of the given size.
+        protected void BeginMeshLayer(int w, int h)
+        {
+            EnsureMeshLayerSize(w, h);
+            Array.Clear(_meshPixels, 0, _meshPixels.Length);
+            _meshUsed = Rectangle.Empty;
+        }
+
+        private void MarkMeshUsed(int minX, int minY, int maxX, int maxY)
+        {
+            Rectangle rc = Rectangle.FromLTRB(minX, minY, maxX + 1, maxY + 1);
+            _meshUsed = _meshUsed.IsEmpty ? rc : Rectangle.Union(_meshUsed, rc);
+        }
+
         private void EnsureMeshLayerSize(int w, int h)
         {
-            if (_meshLayer != null && _meshW == w && _meshH == h) return;
-            if (_meshLayer != null) _meshLayer.Dispose();
+            if (_meshPixels != null && _meshW == w && _meshH == h) return;
             _meshW = w;
             _meshH = h;
-            _meshLayer = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
             _meshPixels = new int[w * h];
             _shadowStamp = new byte[w * h];
         }
@@ -865,8 +904,7 @@ namespace DesktopDragon3D
         // =====================================================================
         private void RenderSeamlessBodyAndTailMesh(Graphics g, int winX, int winY, int viewW, int viewH, int paletteIdx, Bitmap stripBmp, float scale, int jointCount)
         {
-            EnsureMeshLayerSize(viewW, viewH);
-            Array.Clear(_meshPixels, 0, _meshPixels.Length);
+            BeginMeshLayer(viewW, viewH);
 
             // 1. Build cumulative arc-length from Tail Tip (jointCount - 1) to Neck Socket (0)
             _arcLen[0] = 0f;
@@ -1034,27 +1072,41 @@ namespace DesktopDragon3D
                     tex, viewW, viewH);
             }
 
-            // Copy premultiplied buffer into _meshLayer and composite 1:1 onto Graphics g!
-            BitmapData dstBd = _meshLayer.LockBits(
-                new Rectangle(0, 0, viewW, viewH),
-                ImageLockMode.WriteOnly,
-                PixelFormat.Format32bppPArgb);
+            CompositeMeshLayer(g);
+        }
+
+        // Composite the used part of the premultiplied buffer 1:1 onto Graphics g, straight from its memory.
+        protected void CompositeMeshLayer(Graphics g)
+        {
+            Rectangle rc = _meshUsed;
+            if (rc.IsEmpty) return;
+            GCHandle pin = GCHandle.Alloc(_meshPixels, GCHandleType.Pinned);
             try
             {
-                Marshal.Copy(_meshPixels, 0, dstBd.Scan0, _meshPixels.Length);
+                using (Bitmap layer = new Bitmap(_meshW, _meshH, _meshW * 4, PixelFormat.Format32bppPArgb, pin.AddrOfPinnedObject()))
+                {
+                    GraphicsState saved = g.Save();
+                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                    g.SetClip(rc, CombineMode.Intersect);
+                    g.DrawImageUnscaled(layer, 0, 0);
+                    g.Restore(saved);
+                }
             }
             finally
             {
-                _meshLayer.UnlockBits(dstBd);
+                pin.Free();
             }
-
-            InterpolationMode prevInterp = g.InterpolationMode;
-            g.InterpolationMode = InterpolationMode.NearestNeighbor;
-            g.DrawImageUnscaled(_meshLayer, 0, 0);
-            g.InterpolationMode = prevInterp;
         }
 
-        private void RasterizeTexturedTri(
+        // Narrows [from, to] to the pixels of a row where start + step * n >= 0 can hold (one pixel of slack on each side).
+        private static void ClipSpan(float start, float step, ref int from, ref int to)
+        {
+            if (step > 1e-7f) from = Math.Max(from, (int)Math.Max(-1f, Math.Floor(-start / step)) - 1);
+            else if (step < -1e-7f) to = Math.Min(to, (int)Math.Min(1e6f, Math.Ceiling(-start / step)) + 1);
+            else if (start < 0f) to = -1;
+        }
+
+        protected void RasterizeTexturedTri(
             float x0, float y0, float u0, float v0,
             float x1, float y1, float u1, float v1,
             float x2, float y2, float u2, float v2,
@@ -1069,6 +1121,7 @@ namespace DesktopDragon3D
             int minY = Math.Max(0, (int)Math.Floor(Math.Min(y0, Math.Min(y1, y2))));
             int maxY = Math.Min(viewH - 1, (int)Math.Ceiling(Math.Max(y0, Math.Max(y1, y2))));
             if (minX > maxX || minY > maxY) return;
+            MarkMeshUsed(minX, minY, maxX, maxY);
 
             float dw1dx = (y2 - y0) * invDenom;
             float dw1dy = (x0 - x2) * invDenom;
@@ -1091,8 +1144,20 @@ namespace DesktopDragon3D
                 float tu = u0 + w1 * (u1 - u0) + w2 * (u2 - u0);
                 float tv = v0 + w1 * (v1 - v0) + w2 * (v2 - v0);
 
+                // Skip straight to the part of the row that lies inside the triangle
+                int from = 0, to = maxX - minX;
+                ClipSpan(w1 + 0.0005f, dw1dx, ref from, ref to);
+                ClipSpan(w2 + 0.0005f, dw2dx, ref from, ref to);
+                ClipSpan(1.0005f - w1 - w2, -dw1dx - dw2dx, ref from, ref to);
+                if (from > to) continue;
+                w1 += from * dw1dx;
+                w2 += from * dw2dx;
+                tu += from * dudx;
+                tv += from * dvdx;
+
                 int rowIdx = py * viewW;
-                for (int px = minX; px <= maxX; px++)
+                int lastX = minX + to;
+                for (int px = minX + from; px <= lastX; px++)
                 {
                     float w0 = 1.0f - w1 - w2;
                     if (w0 >= -0.0005f && w1 >= -0.0005f && w2 >= -0.0005f)
@@ -1169,6 +1234,7 @@ namespace DesktopDragon3D
             int minY = Math.Max(0, (int)Math.Floor(Math.Min(y0, Math.Min(y1, y2))));
             int maxY = Math.Min(viewH - 1, (int)Math.Ceiling(Math.Max(y0, Math.Max(y1, y2))));
             if (minX > maxX || minY > maxY) return;
+            MarkMeshUsed(minX, minY, maxX, maxY);
 
             float dw1dx = (y2 - y0) * invDenom;
             float dw1dy = (x0 - x2) * invDenom;
@@ -1234,7 +1300,7 @@ namespace DesktopDragon3D
         // =====================================================================
         // FULL 4K HIGH-QUALITY BICUBIC DRAGON & EQUIPMENT COMPOSITOR
         // =====================================================================
-        public void RenderDragon(
+        public virtual void RenderDragon(
             Graphics g, int winX, int winY, int clipW, int clipH,
             RealmInfo realm, DragonVisualLoadout gear, float scale, int jointCount,
             float speed, bool forceEyesClosed, float comboHeat)
@@ -1666,7 +1732,7 @@ namespace DesktopDragon3D
             }
         }
 
-        private void RenderHdrVolumetricBreathAndParticles(Graphics g, int winX, int winY, int clipW, int clipH, int activeBreathCode, float scale)
+        protected void RenderHdrVolumetricBreathAndParticles(Graphics g, int winX, int winY, int clipW, int clipH, int activeBreathCode, float scale)
         {
             bool hasActiveBeam = (_muzzleFlashHeat > 0.08f && SleepBlend < 0.3f);
             bool hasVolumetric = hasActiveBeam;
@@ -2029,14 +2095,15 @@ namespace DesktopDragon3D
     // =========================================================================
     internal sealed class RemoteDragonOverlayForm : Form
     {
-        private readonly Dragon3DRenderer _renderer;
+        private readonly DragonAssetBundle _assets;
+        private Dragon3DRenderer _renderer;     // dragon or phoenix, whichever the friend is flying
         private Bitmap _canvas;
         private int _canvasSize = 860;
         private float _lastScale = -1f;
 
         public RemoteDragonOverlayForm(DragonAssetBundle assets, RemoteDragonPeer initialPeer)
         {
-            _renderer = new Dragon3DRenderer(assets);
+            _assets = assets;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
@@ -2046,7 +2113,21 @@ namespace DesktopDragon3D
             Rectangle scr = Screen.PrimaryScreen.Bounds;
             float sx = scr.Left + (initialPeer != null ? initialPeer.SmoothNormX : 0.5f) * scr.Width;
             float sy = scr.Top + (initialPeer != null ? initialPeer.SmoothNormY : 0.5f) * scr.Height;
-            _renderer.ResetPose(sx, sy);
+            SelectRenderer(initialPeer != null ? initialPeer.PhoenixStar : 0, sx, sy);
+        }
+
+        private void SelectRenderer(int phoenixStar, float x, float y)
+        {
+            PhoenixRenderer phoenix = _renderer as PhoenixRenderer;
+            if (_renderer == null || (phoenix != null) != (phoenixStar > 0))
+            {
+                if (_renderer != null) _renderer.Dispose();
+                phoenix = phoenixStar > 0 ? new PhoenixRenderer(_assets) : null;
+                _renderer = phoenix != null ? phoenix : new Dragon3DRenderer(_assets);
+                if (phoenix != null) phoenix.Star = phoenixStar;
+                _renderer.ResetPose(x, y);
+            }
+            if (phoenix != null) phoenix.Star = phoenixStar;
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -2092,7 +2173,8 @@ namespace DesktopDragon3D
             float vy = peer.VelNormY * scr.Height;
             float speed = (float)Math.Sqrt(vx * vx + vy * vy);
 
-            RealmInfo realm = CombatStatsCalculator.GetRealmForLevel(peer.Level);
+            SelectRenderer(peer.PhoenixStar, hx, hy);
+            RealmInfo realm = peer.PhoenixStar > 0 ? PhoenixCatalog.Get(peer.PhoenixStar).Look : CombatStatsCalculator.GetRealmForLevel(peer.Level);
             int jointCount = realm.SpineCount;
 
             _renderer.FacingSign = (peer.FacingSign >= 0f) ? 1f : -1f;
@@ -2165,7 +2247,9 @@ namespace DesktopDragon3D
         private readonly DragonStateData _state;
         private readonly CloudNestForm _nestForm;
         private readonly DragonRoomManager _room;
-        private readonly Dragon3DRenderer _renderer;
+        private readonly Dragon3DRenderer _dragonRenderer;
+        private readonly PhoenixRenderer _phoenixRenderer;
+        private Dragon3DRenderer _renderer;     // the one of the active mascot
 
         private Bitmap _canvas;
         private int _canvasSize = 860;
@@ -2190,6 +2274,7 @@ namespace DesktopDragon3D
 
         private int _lastLevel = 1;
         private int _lastRealmIdx = 0;
+        private int _lastPhoenixStar = 1;
         private float _comboHeat = 0.0f;
         private float _bannerTimer = 0.0f;
         private string _bannerText = "";
@@ -2205,9 +2290,9 @@ namespace DesktopDragon3D
             _state = state;
             _nestForm = nestForm;
             _room = room;
-            _renderer = new Dragon3DRenderer(assets);
-            _lastLevel = _state.GetCurrentLevel();
-            _lastRealmIdx = _state.GetCurrentRealm().RealmIndex;
+            _dragonRenderer = new Dragon3DRenderer(assets);
+            _phoenixRenderer = new PhoenixRenderer(assets);
+            SelectActiveRenderer();
 
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -2224,6 +2309,45 @@ namespace DesktopDragon3D
             _headX = _state.FollowMouseMode ? (cur.X - 75f) : perch.X;
             _headY = _state.FollowMouseMode ? (cur.Y - 35f) : perch.Y;
             _renderer.ResetPose(_headX, _headY);
+        }
+
+        private void SelectActiveRenderer()
+        {
+            _lastLevel = _state.GetCurrentLevel();
+            _lastRealmIdx = _state.GetCurrentRealm().RealmIndex;
+            _lastPhoenixStar = _state.GetPhoenixStar();
+            _phoenixRenderer.Star = _lastPhoenixStar;
+            _renderer = _state.ActiveMascot == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
+        }
+
+        // Swaps dragon <-> phoenix in place, at the spot where the previous mascot was flying.
+        public void OnMascotChanged()
+        {
+            float facing = _renderer.FacingSign;
+            _renderer.Particles.Clear();
+            SelectActiveRenderer();
+            _renderer.Particles.Clear();
+            _renderer.FacingSign = facing;
+            _renderer.PerchBlend = 0f;
+            _renderer.SleepBlend = 0f;
+            _renderer.ResetPose(_headX, _headY);
+            _isPerchedOnNest = false;
+            _hasOffScreenTarget = false;
+            _bannerTimer = 0f;
+            AddShockwave(_state.GetActiveLook().GlowColor, 0.7f, 16f);
+        }
+
+        private void AddShockwave(Color col, float life, float size)
+        {
+            Particle3D ring = new Particle3D();
+            ring.X = _headX;
+            ring.Y = _headY;
+            ring.MaxLife = life;
+            ring.Life = life;
+            ring.Size = size;
+            ring.IsShockwave = true;
+            ring.MainColor = col;
+            _renderer.Particles.Add(ring);
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -2244,7 +2368,7 @@ namespace DesktopDragon3D
 
         private void EnsureCanvasForScale()
         {
-            float eff = _state.GetEffectiveDragonScale();
+            float eff = _state.GetActiveScale();
             if (_canvas != null && Math.Abs(eff - _lastCanvasScale) < 0.08f) return;
             _lastCanvasScale = eff;
             int desired = Math.Max(760, Math.Min(1400, (int)Math.Round(920f * Math.Max(0.85f, eff))));
@@ -2264,7 +2388,7 @@ namespace DesktopDragon3D
 
             if (_offScreenVisibility > 0.15f && _renderer.Particles.Count < 120)
             {
-                RealmInfo realm = _state.GetCurrentRealm();
+                RealmInfo realm = _state.GetActiveLook();
                 Particle3D p = new Particle3D();
                 if (_isPerchedOnNest && !_state.NestHidden)
                 {
@@ -2291,7 +2415,7 @@ namespace DesktopDragon3D
             if (_offScreenVisibility > 0.4f && _renderer.SleepBlend < 0.25f && _comboHeat > 0.66f && _rng.NextDouble() < 0.48)
             {
                 DragonVisualLoadout gear = _state.GetActiveLoadout();
-                _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetEffectiveDragonScale(), _velX, _velY, 4);
+                _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetActiveScale(), _velX, _velY, 4);
             }
 
             CheckLevelAndRealmProgress();
@@ -2304,19 +2428,11 @@ namespace DesktopDragon3D
             DragonVisualLoadout gear = _state.GetActiveLoadout();
             if (item.Category == EquipCategory.Breath)
             {
-                _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetEffectiveDragonScale(), _velX, _velY, 15);
+                _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetActiveScale(), _velX, _velY, 15);
             }
             else
             {
-                Particle3D ring = new Particle3D();
-                ring.X = _headX;
-                ring.Y = _headY;
-                ring.MaxLife = 0.7f;
-                ring.Life = 0.7f;
-                ring.Size = 16f;
-                ring.IsShockwave = true;
-                ring.MainColor = item.AccentColor;
-                _renderer.Particles.Add(ring);
+                AddShockwave(item.AccentColor, 0.7f, 16f);
             }
         }
 
@@ -2324,6 +2440,24 @@ namespace DesktopDragon3D
         {
             int curLv = _state.GetCurrentLevel();
             RealmInfo curRealm = _state.GetCurrentRealm();
+
+            if (_state.ActiveMascot == MascotKind.Phoenix)
+            {
+                // The dragon keeps levelling quietly in the background; only the phoenix announces itself.
+                _lastLevel = curLv;
+                _lastRealmIdx = curRealm.RealmIndex;
+                int star = _state.GetPhoenixStar();
+                if (star > _lastPhoenixStar)
+                {
+                    _lastPhoenixStar = star;
+                    _phoenixRenderer.Star = star;
+                    RealmInfo look = _state.GetActiveLook();
+                    TriggerBreakthroughBanner(new string('★', star) + " TIẾN HÓA: " + look.Name.ToUpper() + "!", look.PrimaryColor, true);
+                    if (_offScreenVisibility >= 0.2f) _phoenixRenderer.PlayEvolution(_state.GetActiveScale());
+                }
+                return;
+            }
+
             if (curRealm.RealmIndex > _lastRealmIdx)
             {
                 _lastRealmIdx = curRealm.RealmIndex;
@@ -2343,20 +2477,12 @@ namespace DesktopDragon3D
             _bannerTimer = majorRealm ? 4.2f : 2.6f;
             if (_offScreenVisibility < 0.2f) return;
 
-            Particle3D wave = new Particle3D();
-            wave.X = _headX;
-            wave.Y = _headY;
-            wave.MaxLife = majorRealm ? 1.1f : 0.75f;
-            wave.Life = wave.MaxLife;
-            wave.Size = 18f;
-            wave.IsShockwave = true;
-            wave.MainColor = col;
-            _renderer.Particles.Add(wave);
+            AddShockwave(col, majorRealm ? 1.1f : 0.75f, 18f);
 
             if (_renderer.SleepBlend < 0.3f)
             {
                 DragonVisualLoadout gear = _state.GetActiveLoadout();
-                _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetEffectiveDragonScale(), _velX, _velY, majorRealm ? 14 : 7);
+                _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetActiveScale(), _velX, _velY, majorRealm ? 14 : 7);
             }
         }
 
@@ -2398,8 +2524,8 @@ namespace DesktopDragon3D
                 _mouseIdleSeconds += dt;
             }
 
-            RealmInfo realm = _state.GetCurrentRealm();
-            float scale = _state.GetEffectiveDragonScale();
+            RealmInfo realm = _state.GetActiveLook();
+            float scale = _state.GetActiveScale();
             int jointCount = realm.SpineCount;
             DragonVisualLoadout gear = _state.GetActiveLoadout();
 
@@ -2544,9 +2670,7 @@ namespace DesktopDragon3D
                 _hasOffScreenTarget = false;
                 _offScreenVisibility = Math.Min(1.0f, _offScreenVisibility + dt * 4.5f);
 
-                float distToPerch = (float)Math.Sqrt((_headX - perch.X) * (_headX - perch.X) + (_headY - perch.Y) * (_headY - perch.Y));
-                if (distToPerch < 50f) _isPerchedOnNest = true;
-
+                PointF restHead = _renderer.GetPerchHeadOffset(scale);
                 Screen nestScr = Screen.FromPoint(new Point((int)perch.X, (int)perch.Y));
                 bool onRight = perch.X > (nestScr.Bounds.Left + nestScr.Bounds.Width * 0.5f);
                 float restFace = onRight ? -1.0f : 1.0f;
@@ -2558,10 +2682,15 @@ namespace DesktopDragon3D
                     if (Math.Abs(dxHome) > 28f) _renderer.FacingSign = dxHome >= 0f ? 1.0f : -1.0f;
                 }
 
+                // Always aim for the resting side, otherwise a wide mascot keeps turning around above the nest.
+                float dxRest = perch.X + restFace * restHead.X - _headX;
+                float dyRest = perch.Y + restHead.Y - _headY;
+                if (dxRest * dxRest + dyRest * dyRest < 50f * 50f) _isPerchedOnNest = true;
+
                 float breathRate = (_renderer.SleepBlend > 0.5f) ? 1.25f : 2.1f;
                 float sleepDropY = _renderer.SleepBlend * 11f * _state.NestScale;
-                float swayX = (float)Math.Sin(_animTime * breathRate) * (7f * (1.2f - _renderer.SleepBlend * 0.6f)) * scale + _renderer.FacingSign * 16f * scale;
-                float swayY = -24f * scale + sleepDropY + (float)Math.Cos(_animTime * breathRate) * 5.5f;
+                float swayX = (float)Math.Sin(_animTime * breathRate) * (7f * (1.2f - _renderer.SleepBlend * 0.6f)) * scale + restFace * restHead.X;
+                float swayY = restHead.Y + sleepDropY + (float)Math.Cos(_animTime * breathRate) * 5.5f;
 
                 targetX = perch.X + swayX;
                 targetY = perch.Y + swayY;
@@ -2577,9 +2706,9 @@ namespace DesktopDragon3D
                 else if (dxCur < -34f) _renderer.FacingSign = -1.0f;
 
                 float followGap = 56f * scale + 18f;
-                float hoverWaveY = (float)Math.Sin(_animTime * 3.4) * 13f * scale;
-                targetX = cur.X - _renderer.FacingSign * followGap;
-                targetY = cur.Y - 15f * scale + hoverWaveY;
+                PointF sway = _renderer.GetHoverSway(_animTime, scale);
+                targetX = cur.X - _renderer.FacingSign * followGap + sway.X;
+                targetY = cur.Y - 15f * scale + sway.Y;
             }
 
             float targetPerch = (_isPerchedOnNest && !_state.NestHidden) ? 1.0f : 0.0f;
@@ -2601,7 +2730,7 @@ namespace DesktopDragon3D
             {
                 float nx = -_velY / speed;
                 float ny = _velX / speed;
-                float slither = (float)Math.Sin(_animTime * 8.4) * Math.Min(250f, speed * 0.52f);
+                float slither = (float)Math.Sin(_animTime * _renderer.SlitherRate) * Math.Min(250f, speed * 0.52f) * _renderer.SlitherGain;
                 _velX += nx * slither * dt * 3.0f;
                 _velY += ny * slither * dt * 3.0f;
             }
@@ -2749,7 +2878,8 @@ namespace DesktopDragon3D
         {
             if (disposing)
             {
-                _renderer.Dispose();
+                _dragonRenderer.Dispose();
+                _phoenixRenderer.Dispose();
                 if (_canvas != null) _canvas.Dispose();
             }
             base.Dispose(disposing);
@@ -2771,6 +2901,7 @@ namespace DesktopDragon3D
         private readonly Dictionary<string, RemoteDragonOverlayForm> _peerOverlays = new Dictionary<string, RemoteDragonOverlayForm>();
         private DragonShopForm _shopForm;
         private MultiplayerLobbyForm _lobbyForm;
+        private MascotRoomForm _mascotForm;
 
         private readonly NotifyIcon _trayIcon;
         private readonly Icon _appIcon;
@@ -2810,6 +2941,7 @@ namespace DesktopDragon3D
             _quickMenuForm.SettingsChanged += OnAnyStateChanged;
             _quickMenuForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
             _quickMenuForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
+            _quickMenuForm.OpenMascotRoomRequested += OpenMascotRoom;
             _quickMenuForm.ResetPositionsRequested += delegate
             {
                 _nestForm.ResetToDefaultCorner();
@@ -2828,6 +2960,7 @@ namespace DesktopDragon3D
                 else ToggleFloatingQuickMenu();
             };
 
+            RefreshOrbIcon();
             _nestForm.Show();
             _edgeOrbForm.Show();
             _dragonForm.Show();
@@ -2851,6 +2984,33 @@ namespace DesktopDragon3D
             if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.SyncSlidersAndToggles();
         }
 
+        private void OpenMascotRoom()
+        {
+            if (_mascotForm == null || _mascotForm.IsDisposed)
+            {
+                _mascotForm = new MascotRoomForm(_state, _assets, _appIcon);
+                _mascotForm.MascotChanged += OnMascotSwitched;
+            }
+            _mascotForm.RefreshRoom();
+            _mascotForm.Show();
+            _mascotForm.Activate();
+        }
+
+        private void OnMascotSwitched()
+        {
+            _dragonForm.OnMascotChanged();
+            RefreshOrbIcon();
+            OnAnyStateChanged();
+            if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.RefreshRoom();
+        }
+
+        private void RefreshOrbIcon()
+        {
+            _edgeOrbForm.SetIcon(_state.ActiveMascot == MascotKind.Phoenix
+                ? _assets.GetPhoenixArt(_state.GetPhoenixStar()).Head
+                : _assets.Palettes[1].HeadAwake);
+        }
+
         public void OpenShopWindow(bool compactMode)
         {
             if (_shopForm == null || _shopForm.IsDisposed)
@@ -2860,6 +3020,7 @@ namespace DesktopDragon3D
                 {
                     if (_quickMenuForm.Visible) _quickMenuForm.RefreshMenuState();
                 };
+                _shopForm.MascotChanged += OnMascotSwitched;
                 _shopForm.RealItemEquipped += delegate(ShopItemDef item)
                 {
                     _room.RecalculateLocalCombatStats(false);
@@ -2963,6 +3124,8 @@ namespace DesktopDragon3D
             {
                 _shopForm.StepShopAnimation(dt);
             }
+            bool mascotRoomOpen = _mascotForm != null && !_mascotForm.IsDisposed && _mascotForm.Visible;
+            if (mascotRoomOpen) _mascotForm.StepRoomAnimation(dt);
 
             _uiStatsRefreshAccum += dt;
             if (_uiStatsRefreshAccum >= 0.4)
@@ -2974,6 +3137,8 @@ namespace DesktopDragon3D
                     _lobbyForm.PeriodicRefreshTick();
                 if (_quickMenuForm.Visible)
                     _quickMenuForm.RefreshMenuState();
+                if (mascotRoomOpen) _mascotForm.RefreshRoom();
+                RefreshOrbIcon();
             }
 
             _autoSaveAccum += dt;
@@ -3036,6 +3201,7 @@ namespace DesktopDragon3D
             _trayIcon.Visible = false;
             if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.Close();
             if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.Close();
+            if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.Close();
             if (_quickMenuForm != null && !_quickMenuForm.IsDisposed) _quickMenuForm.Close();
             _edgeOrbForm.Close();
             _dragonForm.Close();
