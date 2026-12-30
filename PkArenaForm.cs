@@ -829,6 +829,7 @@ namespace DesktopDragon3D
 
             r.FacingSign = f.Facing;
             r.Breeze = f.Kind == MascotKind.Dragon && !f.Resting ? 42f * s : 0f;
+            r.FollowFighter(f);
             r.StepKinematics(dt, headX, headY, f.Facing >= 0f ? a.Pitch : 180f - a.Pitch, s, f.Look.SpineCount, a.Speed, f.Gear.WhiskerCode, nest, f.Look);
             if (f.Firing && f.Beam == null && f.VolleysLeft == 0 && f.StunLeft <= 0f || f.Beam != null && f.Beam.Pouring)
                 r.StreamContinuous3DBreath(dt, f.Gear.BreathCode, s, f.VX * _k, f.VY * _k, new PointF(_scene.ToX(aimX), _scene.ToY(aimY)));

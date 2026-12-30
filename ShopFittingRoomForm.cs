@@ -17,6 +17,7 @@ namespace DesktopDragon3D
         private readonly PhoenixRenderer _phoenixRenderer;
         private readonly GoatRenderer _goatRenderer;
         private readonly PikachuRenderer _pikachuRenderer;
+        private readonly WukongRenderer _wukongRenderer;
         private Dragon3DRenderer _previewRenderer;      // the one of the mascot on the stage
         private MascotKind _mascot = MascotKind.Dragon;
 
@@ -38,6 +39,7 @@ namespace DesktopDragon3D
             _phoenixRenderer = new PhoenixRenderer(assets);
             _goatRenderer = new GoatRenderer(assets);
             _pikachuRenderer = new PikachuRenderer(assets);
+            _wukongRenderer = new WukongRenderer(assets);
             _previewRenderer = _dragonRenderer;
 
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
@@ -81,7 +83,8 @@ namespace DesktopDragon3D
             bool changedKind = (kind != _mascot);
             bool changedDragonStar = (kind == MascotKind.Dragon && _dragonRenderer.DragonStar != clamped);
             _mascot = kind;
-            _previewRenderer = kind == MascotKind.Goat ? _goatRenderer : kind == MascotKind.Pikachu ? _pikachuRenderer : kind == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
+            _previewRenderer = kind == MascotKind.Goat ? _goatRenderer : kind == MascotKind.Pikachu ? _pikachuRenderer
+                : kind == MascotKind.Wukong ? _wukongRenderer : kind == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
             _previewRenderer.FormStar = clamped;
             if (changedKind || changedDragonStar)
             {
@@ -146,7 +149,31 @@ namespace DesktopDragon3D
             }
         }
 
+        // Smaller while it rests, when it is too tall to stand on the cloud.
         private float StageScale
+        {
+            get
+            {
+                float scale = AwakeScale, tall = _previewRenderer.RestingHeight * scale;
+                if (tall <= 0f) return scale;
+                return scale * (1f - _previewRenderer.PerchBlend * Math.Max(0f, 1f - (LowestCushion - CaptionRoom) / tall));
+            }
+        }
+
+        private const float CaptionRoom = 32f;
+        private float LowestCushion { get { return Height - GetCloudSize().Height * 0.46f; } }
+
+        // Where the feet are while it rests: in the middle, or as far down as its head needs.
+        private float CushionY
+        {
+            get
+            {
+                float usual = Height * 0.54f + GetCloudSize().Height * 0.10f, tall = _previewRenderer.RestingHeight * StageScale;
+                return tall <= 0f ? usual : Math.Max(usual, Math.Min(LowestCushion, CaptionRoom + tall));
+            }
+        }
+
+        private float AwakeScale
         {
             get
             {
@@ -163,6 +190,7 @@ namespace DesktopDragon3D
                 float grown = _mascot == MascotKind.Goat
                     ? 0.82f * (float)Math.Sqrt(GoatCatalog.Get(_goatRenderer.Star).Scale)
                     : _mascot == MascotKind.Pikachu ? (float)Math.Sqrt(PikachuCatalog.Get(_pikachuRenderer.FormStar).Scale)
+                    : _mascot == MascotKind.Wukong ? (float)Math.Sqrt(WukongCatalog.Get(_wukongRenderer.FormStar).Scale)
                     : 1.15f * (float)Math.Sqrt(PhoenixCatalog.Get(_phoenixRenderer.Star).Scale);
                 return Math.Min(fit, grown * tall / 254f);
             }
@@ -293,14 +321,12 @@ namespace DesktopDragon3D
         private void PlaceHead(float scale, out float headX, out float headY)
         {
             float midX = Width * 0.5f;
-            float cy = Height * 0.54f;
             if (_previewSleeping)
             {
-                SizeF cloud = GetCloudSize();
                 PointF rest = _previewRenderer.GetPerchHeadOffset(scale);
                 _previewRenderer.FacingSign = 1.0f;
                 headX = midX + rest.X;
-                headY = cy + cloud.Height * 0.10f + rest.Y;
+                headY = CushionY + rest.Y;
                 return;
             }
 
@@ -322,6 +348,7 @@ namespace DesktopDragon3D
                 _phoenixRenderer.Dispose();
                 _goatRenderer.Dispose();
                 _pikachuRenderer.Dispose();
+                _wukongRenderer.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -368,7 +395,7 @@ namespace DesktopDragon3D
             {
                 float cw = GetCloudSize().Width;
                 float ch = GetCloudSize().Height;
-                float cloudY = _previewSleeping ? (cy - ch * 0.22f) : (Height - ch * 0.78f);
+                float cloudY = _previewSleeping ? (CushionY - ch * 0.32f) : (Height - ch * 0.78f);
                 g.DrawImage(_assets.CloudNest, cx - cw * 0.5f, cloudY, cw, ch);
             }
 
@@ -1046,7 +1073,7 @@ namespace DesktopDragon3D
         {
             foreach (MascotCardControl card in _mascotCards)
             {
-                string name = card.IsTiny ? MascotCatalog.GetName(card.Kind) : GetMascotName(card.Kind);
+                string name = card.IsNarrow ? MascotCatalog.GetShortName(card.Kind) : card.IsTiny ? MascotCatalog.GetName(card.Kind) : GetMascotName(card.Kind);
                 card.UpdateCard(_assets.GetPortrait(_state, card.Kind, _state.GetFormStar(card.Kind)), name,
                     string.Format("{0} Lv.{1}", _state.GetStarText(card.Kind), _state.GetMascotLevel(card.Kind)),
                     _state.GetMascotLook(card.Kind).PrimaryColor, _state.ActiveMascot == card.Kind, _viewKind == card.Kind);
@@ -1603,8 +1630,9 @@ namespace DesktopDragon3D
             string name = GetMascotName(kind);
             string star = _state.GetStarText(kind);
             int lv = _state.GetMascotLevel(kind);
-            long exp = _state.GetMascotExp(kind);
-            string next = lv >= DragonStateData.MaxLevel
+            long exp = _state.GetOwnExp(kind);
+            string next = _state.IsStarLent(kind) ? "Đang mượn " + _state.GetMascotStar(kind) + "★ bằng mã"
+                : lv >= DragonStateData.MaxLevel
                 ? "Đã đạt cấp tối đa"
                 : string.Format("Cần {0:N0} lượt lên Lv.{1}", DragonStateData.GetRequiredExpForLevel(lv + 1) - exp, lv + 1);
 

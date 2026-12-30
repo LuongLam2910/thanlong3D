@@ -1440,10 +1440,11 @@ namespace DesktopDragon3D
         public string Nickname = "Người chơi";
         public int Level = 1;
         public float DragonScale = 0.75f;
-        public int DragonStar = 1;           // 1..5 = the star the friend's dragon (or goat, or Pikachu) fights with
+        public int DragonStar = 1;           // 1..5 = the star the friend's dragon (or goat, Pikachu, Ngộ Không) fights with
         public int PhoenixStar = 0;          // 1..5 = the friend is flying a phoenix of that star
         public int GoatStar = 0;             // 1..5 = the friend is riding out with a goat of that star
         public int PikachuStar = 0;          // 1..5 = the friend is riding out with a Pikachu of that star
+        public int WukongStar = 0;           // 1..5 = the friend is riding out with a Ngộ Không of that star
         public int PickedStar = 0;           // the lower form the friend chose to show (0 = not told)
         public readonly Dictionary<EquipCategory, string> EquippedMap = new Dictionary<EquipCategory, string>();
         public DragonVisualLoadout VisualLoadout;
@@ -1451,7 +1452,8 @@ namespace DesktopDragon3D
 
         public MascotKind Kind
         {
-            get { return PhoenixStar > 0 ? MascotKind.Phoenix : GoatStar > 0 ? MascotKind.Goat : PikachuStar > 0 ? MascotKind.Pikachu : MascotKind.Dragon; }
+            get { return PhoenixStar > 0 ? MascotKind.Phoenix : GoatStar > 0 ? MascotKind.Goat : PikachuStar > 0 ? MascotKind.Pikachu
+                : WukongStar > 0 ? MascotKind.Wukong : MascotKind.Dragon; }
         }
 
         // What the friend's mascot looks like; its strength is that of BattleStar.
@@ -1467,6 +1469,7 @@ namespace DesktopDragon3D
                 if (PhoenixStar > 0) return PhoenixStar;
                 if (GoatStar > 0) return GoatStar;
                 if (PikachuStar > 0) return PikachuStar;
+                if (WukongStar > 0) return WukongStar;
                 return DragonStar > 0 ? DragonStar : DragonCatalog.StarForLevel(Level);
             }
         }
@@ -2091,7 +2094,7 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
                 _state.GetCurrentLevel(),
@@ -2107,12 +2110,13 @@ namespace DesktopDragon3D
                 LocalKills, LocalDeaths,
                 _state.ActiveMascot == MascotKind.Phoenix ? _state.GetPhoenixStar() : 0,
                 LocalNirvanaReady ? 1 : 0,
-                _state.GetBattleDragonStar(),   // versions without the goat or Pikachu show a dragon of the same star instead
+                _state.GetBattleDragonStar(),   // versions without the goat, Pikachu or Ngộ Không show a dragon of the same star instead
                 string.Join(",", new string[] { GetEq(EquipCategory.PhoenixPlumage), GetEq(EquipCategory.PhoenixArmor), GetEq(EquipCategory.PhoenixCrown) }),
                 _state.ActiveMascot == MascotKind.Goat ? _state.GetMascotStar(MascotKind.Goat) : 0,
                 _state.GetFormStar(_state.ActiveMascot),
                 _state.ActiveMascot == MascotKind.Pikachu ? _state.GetMascotStar(MascotKind.Pikachu) : 0,
-                SkillState != null ? SkillState() : "-");
+                SkillState != null ? SkillState() : "-",
+                _state.ActiveMascot == MascotKind.Wukong ? _state.GetMascotStar(MascotKind.Wukong) : 0);
 
             SendEncryptedPacket(pkt);
         }
@@ -2200,6 +2204,9 @@ namespace DesktopDragon3D
                 int pikachuStar = 0;
                 if (p.Length >= 28) int.TryParse(p[27], out pikachuStar);
                 peer.PikachuStar = Math.Max(0, Math.Min(PikachuCatalog.MaxStar, pikachuStar));
+                int wukongStar = 0;
+                if (p.Length >= 30) int.TryParse(p[29], out wukongStar);
+                peer.WukongStar = Math.Max(0, Math.Min(WukongCatalog.MaxStar, wukongStar));
                 int dStar = 0;
                 if (p.Length >= 24) int.TryParse(p[23], out dStar);
                 peer.DragonStar = (dStar >= 1 && dStar <= DragonCatalog.MaxStar)

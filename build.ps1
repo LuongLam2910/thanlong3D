@@ -56,6 +56,10 @@ for ($s = 1; $s -le 5; $s++) {
     if (Test-Path "$dir\assets\pikachu_$s.png") {
         $resArgs += "/resource:$dir\assets\pikachu_$s.png,pikachu_$s.png"
     }
+    foreach ($file in "wukong_idle_$s.png", "wukong_run_$s.jpg", "wukong_run_${s}_alpha.png",
+        "wukong_kick_$s.jpg", "wukong_kick_${s}_alpha.png", "wukong_jump_$s.jpg", "wukong_jump_${s}_alpha.png") {
+        $resArgs += "/resource:$dir\assets\$file,$file"
+    }
 }
 $resArgs += "/resource:$dir\assets\arena_thienvandai.jpg,arena_thienvandai.jpg"
 $resArgs += "/resource:$dir\assets\arena_thienvandai_small.jpg,arena_thienvandai_small.jpg"
@@ -74,7 +78,9 @@ $resArgs += "$dir\MascotTurn.cs"
 $resArgs += "$dir\ShopIcons.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
 $resArgs += "$dir\GoatMascot.cs"
+$resArgs += "$dir\PictureMascot.cs"
 $resArgs += "$dir\PikachuMascot.cs"
+$resArgs += "$dir\WukongMascot.cs"
 $resArgs += "$dir\MascotCatalog.cs"
 $resArgs += "$dir\GiftCodes.cs"
 $resArgs += "$dir\PortalSurface.cs"

@@ -29,6 +29,7 @@ namespace DesktopDragon3D
         public float Facing = 1f;
         public float AimX, AimY;                // where it is looking for trouble
         public float CastLeft;                  // looks there for a moment after throwing something
+        public int Casts, LastCast;             // how many skills it has thrown so far, and which one was the last
         public float DashLeft, DashVX, DashVY;
         public float KickLeft, KickVX, KickVY;  // on the desktop: being thrown back
 
@@ -325,6 +326,8 @@ namespace DesktopDragon3D
             MascotSkill skill = f.Skill(slot);
             if (first)
             {
+                f.Casts++;
+                f.LastCast = slot;
                 f.Cooldown[slot] = skill.Cooldown;
                 if (skill.Volleys > 1) { f.VolleysLeft = skill.Volleys - 1; f.VolleyIn = skill.VolleyGap; f.VolleySlot = slot; }
             }

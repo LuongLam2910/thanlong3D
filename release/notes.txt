@@ -1,5 +1,4 @@
-- PK giờ là đánh bạn bè ngay trong phòng đấu. Vào phòng, bấm MENU → PK, thanh chiêu Q W E R hiện ngay trên màn hình; bấm Tắt PK hoặc Esc thì trở lại như thường.
-- Chiêu trúng ai trong phòng thì người đó mất máu, bị trói, kể cả khi họ chưa bấm PK. Khiên đỡ được cả chiêu lẫn lửa thường.
-- Bật PK thì phím và chuột không lọt vào cửa sổ phía sau. Giữ chuột trái để phun lửa.
-- Bỏ nút PK riêng và máy tập. Võ đài lớn vẫn còn: bấm Nơi đấu cạnh thanh chiêu.
-- Muốn đánh nhau bằng chiêu, mọi người trong phòng cần cập nhật lên 1.8.1.
+- Thêm linh thú thứ năm: Ngộ Không, đủ 5 sao từ Thạch Hầu đến Huyền Giáp Đại Thánh. Vào Cửa hàng, chọn thẻ Ngộ Không rồi bấm Xuất chiến.
+- Ngộ Không chạy theo chuột, tung cước khi phun lửa hoặc ra chiêu, nhảy lên khi lên sao và khi rời tổ. Bạn bè trong phòng cũng thấy.
+- Cửa hàng xếp lại cho đủ năm linh thú. Khung xem thử Ngủ / thức không còn cắt mất đầu con cao.
+- Muốn thấy Ngộ Không của nhau, mọi người trong phòng cần cập nhật lên 1.9.0. Máy chưa cập nhật sẽ thấy một con rồng cùng số sao.

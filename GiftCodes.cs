@@ -12,13 +12,15 @@ namespace DesktopDragon3D
         public readonly string Code;
         public readonly string Title;
         public readonly TimeSpan Lasts;
+        public readonly bool LendsStars;             // every mascot has its highest star while the code lasts, and with it all skills
         public readonly EquipCategory[] Unlocks;     // everything of these kinds can be worn while the code lasts
 
-        public GiftCode(string code, string title, TimeSpan lasts, params EquipCategory[] unlocks)
+        public GiftCode(string code, string title, TimeSpan lasts, bool lendsStars, params EquipCategory[] unlocks)
         {
             Code = code;
             Title = title;
             Lasts = lasts;
+            LendsStars = lendsStars;
             Unlocks = unlocks;
         }
     }
@@ -32,7 +34,8 @@ namespace DesktopDragon3D
         // To add a code, add a line here.
         private static readonly GiftCode[] All = new GiftCode[]
         {
-            new GiftCode("DATFREE2h", "Dùng thử 2 tiếng mọi skin và trang bị", TimeSpan.FromHours(2), AllGear)
+            new GiftCode("DATFREE2h", "Dùng thử 2 tiếng mọi skin và trang bị", TimeSpan.FromHours(2), false, AllGear),
+            new GiftCode("ADMIN01", "Mở khóa 1 giờ mọi cấp sao, chiêu và trang bị", TimeSpan.FromHours(1), true, AllGear)
         };
 
         // Upper and lower case do not matter, nor do spaces around the code.
