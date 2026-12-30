@@ -472,7 +472,7 @@ namespace DesktopDragon3D
         {
             int idx = 0;
             // 1. SKIN THÂN RỒNG (8 items: 0..7)
-            Items.Add(new ShopItemDef(idx++, "skin_auto",     EquipCategory.Skin, "Long Giáp Theo Cấp",    "Tự biến đổi vảy 3D theo cảnh giới tu luyện.", 0, -1, Color.FromArgb(255, 190, 95)));
+            Items.Add(new ShopItemDef(idx++, "skin_auto",     EquipCategory.Skin, "Long Giáp Theo Sao",    "Tự tiến hóa vảy & thần thái 3D từ 1★ đến 5★.", 0, -1, Color.FromArgb(255, 190, 95)));
             Items.Add(new ShopItemDef(idx++, "skin_crimson",  EquipCategory.Skin, "Xích Diễm Hỏa Long",    "Vảy hồng ngọc rực lửa phương Đông cổ điển.", 400, 1, Color.FromArgb(245, 70, 50)));
             Items.Add(new ShopItemDef(idx++, "skin_gold",     EquipCategory.Skin, "Hoàng Kim Đế Long",     "Kim giáp vàng ròng 24K lấp lánh hoàng gia.", 2500, 2, Color.FromArgb(255, 215, 70)));
             Items.Add(new ShopItemDef(idx++, "skin_jade",     EquipCategory.Skin, "Ngọc Bích Thanh Long",  "Vảy ngọc bích cẩm thạch linh khí cửu thiên.", 6500, 3, Color.FromArgb(60, 230, 180)));
@@ -638,6 +638,102 @@ namespace DesktopDragon3D
         }
     }
 
+    // =========================================================================
+    // CELESTIAL DRAGON GROWTH TABLE (1 STAR -> 5 STARS, UNIFIED WITH PHOENIX!)
+    // =========================================================================
+    internal sealed class DragonStage
+    {
+        public readonly int Star;
+        public readonly long RequiredExp;     // inputs collected while the dragon is the active mascot
+        public readonly float Scale;          // body size from small fledgling (1★) to colossal sovereign (5★)
+        public readonly int SpineCount;       // body length in spine joints (short nimble 18 -> nine-bend 49)
+        public readonly float HeadRatio;      // cute oversized baby head (1.20x at 1★) -> heroic 1.00x
+        public readonly float BodyThickRatio; // slender baby torso (0.84x at 1★) -> muscular 1.10x at 5★
+        public readonly float WhiskerRatio;   // short baby whiskers (0.50x) -> sweeping celestial whiskers (1.36x)
+        public readonly int NaturalHatCode;   // natural diadem/crown awakened at 4★..5★ (overridden by shop hat)
+        public readonly int NaturalArmorCode; // natural golden regalia awakened at 5★ (overridden by shop armor)
+        public readonly int HaloTier;         // 0 = none, 1 = sacred rune halo (4★), 2 = double sun-god halo (5★)
+        public readonly int OrbitPearls;      // orbiting dragon pearls (2 at 4★, 3 at 5★)
+        public readonly bool HasJawPearl;     // floating luminous Dragon Pearl below jaw (3★+)
+        public readonly float DamageReduction;// PvP "Long Lân Hộ Thể" passive damage reduction (6% -> 26%)
+        public readonly RealmInfo Look;
+
+        public DragonStage(
+            int star, long requiredExp, float scale, int spineCount,
+            float headRatio, float bodyThickRatio, float whiskerRatio,
+            int naturalHat, int naturalArmor, int haloTier, int orbitPearls, bool hasJawPearl,
+            float dmgRed, int paletteIdx, string name, Color primary, Color glow)
+        {
+            Star = star;
+            RequiredExp = requiredExp;
+            Scale = scale;
+            SpineCount = spineCount;
+            HeadRatio = headRatio;
+            BodyThickRatio = bodyThickRatio;
+            WhiskerRatio = whiskerRatio;
+            NaturalHatCode = naturalHat;
+            NaturalArmorCode = naturalArmor;
+            HaloTier = haloTier;
+            OrbitPearls = orbitPearls;
+            HasJawPearl = hasJawPearl;
+            DamageReduction = dmgRed;
+            Look = new RealmInfo(star - 1, star, name, paletteIdx, primary, glow, spineCount);
+        }
+    }
+
+    internal static class DragonCatalog
+    {
+        public const int MaxStar = 5;
+
+        public static readonly DragonStage[] Stages = new DragonStage[]
+        {
+            new DragonStage(1, 0,     0.50f, 18, 1.20f, 0.84f, 0.50f, 0, 0, 0, 0, false, 0.06f, 0, "Ấu Long Sơ Khai",      Color.FromArgb(255, 175, 95),  Color.FromArgb(255, 218, 140)),
+            new DragonStage(2, 1500,  0.63f, 25, 1.08f, 0.93f, 0.76f, 0, 0, 0, 0, false, 0.10f, 1, "Tiểu Hỏa Long",        Color.FromArgb(255, 110, 62),  Color.FromArgb(255, 185, 95)),
+            new DragonStage(3, 8000,  0.77f, 33, 1.00f, 1.00f, 1.00f, 0, 0, 0, 0, true,  0.15f, 5, "Xích Viễm Linh Long",  Color.FromArgb(255, 148, 52),  Color.FromArgb(255, 215, 90)),
+            new DragonStage(4, 30000, 0.91f, 41, 1.00f, 1.04f, 1.18f, 1, 0, 1, 2, true,  0.20f, 2, "Hoàng Kim Thiên Long", Color.FromArgb(255, 216, 72),  Color.FromArgb(255, 244, 145)),
+            new DragonStage(5, 90000, 1.06f, 49, 1.00f, 1.10f, 1.36f, 4, 2, 2, 3, true,  0.26f, 2, "Thái Cổ Chí Tôn Long", Color.FromArgb(255, 230, 95),  Color.FromArgb(255, 125, 55))
+        };
+
+        public static DragonStage Get(int star)
+        {
+            return Stages[Math.Max(1, Math.Min(MaxStar, star)) - 1];
+        }
+
+        public static int StarForExp(long exp)
+        {
+            int star = 1;
+            while (star < MaxStar && exp >= Stages[star].RequiredExp) star++;
+            return star;
+        }
+
+        public static int StarForLevel(int level)
+        {
+            return StarForExp(DragonStateData.GetRequiredExpForLevel(Math.Max(1, level)));
+        }
+
+        public static float Progress01(long exp)
+        {
+            int star = StarForExp(exp);
+            if (star >= MaxStar) return 1f;
+            long from = Get(star).RequiredExp;
+            long to = Get(star + 1).RequiredExp;
+            return Math.Max(0f, Math.Min(1f, (float)(exp - from) / (float)(to - from)));
+        }
+
+        // Grows smoothly with every input within the current star, then leaps to the next morphology on star-up!
+        public static float ScaleForExp(long exp)
+        {
+            int star = StarForExp(exp);
+            if (star >= MaxStar)
+            {
+                float bonus = Math.Min(0.14f, (float)Math.Sqrt(Math.Max(0L, exp - Get(MaxStar).RequiredExp) / 250000.0) * 0.14f);
+                return Get(star).Scale + bonus;
+            }
+            float a = Get(star).Scale, b = Get(star + 1).Scale;
+            return a + (b - a) * 0.55f * Progress01(exp);
+        }
+    }
+
     internal sealed class RealmInfo
     {
         public int RealmIndex;
@@ -739,6 +835,17 @@ namespace DesktopDragon3D
             get { return Math.Max(0L, TotalClicks + TotalKeys); }
         }
 
+        // Dragon EXP grows while Dragon is deployed; Phoenix EXP grows while Phoenix is deployed.
+        // 100% of historical inputs before Phoenix was used automatically count toward DragonExp!
+        public long DragonExp
+        {
+            get
+            {
+                long pExp = Math.Max(0L, Math.Min(TotalExp, PhoenixExp));
+                return Math.Max(0L, TotalExp - pExp);
+            }
+        }
+
         public long TodayTotal
         {
             get { return Math.Max(0L, TodayClicks + TodayKeys); }
@@ -774,19 +881,12 @@ namespace DesktopDragon3D
 
         public RealmInfo GetCurrentRealm()
         {
-            int lv = GetCurrentLevel();
-            for (int i = Realms.Length - 1; i >= 0; i--)
-            {
-                if (lv >= Realms[i].MinLevel) return Realms[i];
-            }
-            return Realms[0];
+            return DragonCatalog.Get(GetDragonStar()).Look;
         }
 
         public float GetNaturalLevelScale()
         {
-            int lv = GetCurrentLevel();
-            float lvFrac = Math.Min(1.0f, (lv - 1 + GetLevelProgress01()) / 95.0f);
-            return 0.52f + 0.78f * (float)Math.Pow(lvFrac, 0.65);
+            return DragonCatalog.ScaleForExp(DragonExp);
         }
 
         public float GetEffectiveDragonScale()
@@ -800,26 +900,40 @@ namespace DesktopDragon3D
             if (ActiveMascot == MascotKind.Phoenix) PhoenixExp++;
         }
 
+        public int GetDragonStar()
+        {
+            return DragonCatalog.StarForExp(DragonExp);
+        }
+
         public int GetPhoenixStar()
         {
             return PhoenixCatalog.StarForExp(PhoenixExp);
         }
 
+        public int GetMascotStar(MascotKind kind)
+        {
+            return kind == MascotKind.Phoenix ? GetPhoenixStar() : GetDragonStar();
+        }
+
         public RealmInfo GetActiveLook()
         {
-            return ActiveMascot == MascotKind.Phoenix ? PhoenixCatalog.Get(GetPhoenixStar()).Look : GetCurrentRealm();
+            return ActiveMascot == MascotKind.Phoenix
+                ? PhoenixCatalog.Get(GetPhoenixStar()).Look
+                : DragonCatalog.Get(GetDragonStar()).Look;
         }
 
         public string GetActiveTitle()
         {
             return ActiveMascot == MascotKind.Phoenix
                 ? string.Format("{0}★ {1}", GetPhoenixStar(), GetActiveLook().Name)
-                : string.Format("Lv.{0} • {1}", GetCurrentLevel(), GetActiveLook().Name);
+                : string.Format("{0}★ {1} • Lv.{2}", GetDragonStar(), GetActiveLook().Name, GetCurrentLevel());
         }
 
         public float GetActiveProgress01()
         {
-            return ActiveMascot == MascotKind.Phoenix ? PhoenixCatalog.Progress01(PhoenixExp) : GetLevelProgress01();
+            return ActiveMascot == MascotKind.Phoenix
+                ? PhoenixCatalog.Progress01(PhoenixExp)
+                : DragonCatalog.Progress01(DragonExp);
         }
 
         public float GetActiveScale()
@@ -1048,12 +1162,26 @@ namespace DesktopDragon3D
         public readonly Bitmap[] BreathSprites = new Bitmap[8];
         private readonly PhoenixStageArt[] _phoenix = new PhoenixStageArt[PhoenixCatalog.MaxStar];
         private readonly Bitmap[] _phoenixPortraits = new Bitmap[PhoenixCatalog.MaxStar];
+        private readonly Bitmap[] _dragonPortraits = new Bitmap[DragonCatalog.MaxStar];
+
+        // Small full-body picture of the dragon at a given star (1★..5★), for cards and star tiles.
+        public Bitmap GetDragonPortrait(int star)
+        {
+            int idx = Math.Max(1, Math.Min(DragonCatalog.MaxStar, star)) - 1;
+            if (_dragonPortraits[idx] == null)
+            {
+                try { _dragonPortraits[idx] = AssetLoader.LoadPng("dragon_portrait_" + (idx + 1) + ".png"); }
+                catch { _dragonPortraits[idx] = Palettes[DragonCatalog.Get(idx + 1).Look.DefaultPaletteIndex].HeadAwake; }
+            }
+            return _dragonPortraits[idx];
+        }
 
         // Small picture of the whole bird, for cards and star tiles.
         public Bitmap GetPhoenixPortrait(int star)
         {
-            if (_phoenixPortraits[star - 1] == null) _phoenixPortraits[star - 1] = AssetLoader.LoadPng("phoenix_portrait_" + star + ".png");
-            return _phoenixPortraits[star - 1];
+            int idx = Math.Max(1, Math.Min(PhoenixCatalog.MaxStar, star)) - 1;
+            if (_phoenixPortraits[idx] == null) _phoenixPortraits[idx] = AssetLoader.LoadPng("phoenix_portrait_" + (idx + 1) + ".png");
+            return _phoenixPortraits[idx];
         }
 
         // Body parts of one star. Loaded on first use, so dragon-only users pay nothing for them.
@@ -1144,6 +1272,16 @@ namespace DesktopDragon3D
             {
                 if (_phoenix[i] != null) _phoenix[i].Dispose();
                 if (_phoenixPortraits[i] != null) _phoenixPortraits[i].Dispose();
+            }
+            for (int i = 0; i < _dragonPortraits.Length; i++)
+            {
+                if (_dragonPortraits[i] != null)
+                {
+                    bool isSharedHead = false;
+                    for (int p = 0; p < Palettes.Length; p++)
+                        if (Palettes[p] != null && ReferenceEquals(_dragonPortraits[i], Palettes[p].HeadAwake)) isSharedHead = true;
+                    if (!isSharedHead) _dragonPortraits[i].Dispose();
+                }
             }
         }
     }

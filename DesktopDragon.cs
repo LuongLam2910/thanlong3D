@@ -132,6 +132,46 @@ namespace DesktopDragon3D
         protected float _roarLiftBlend = 0.0f;
         private float _sleepZAccum = 0.0f;
 
+        private int _dragonStar = 3;
+        private float _dragonEvolveGlow = 0.0f;
+        public bool UseStarRegaliaDefaults = true;
+
+        public int DragonStar
+        {
+            get { return _dragonStar; }
+            set { _dragonStar = Math.Max(1, Math.Min(DragonCatalog.MaxStar, value)); }
+        }
+
+        private float GetHeadScale(float scale)
+        {
+            return scale * (UseStarRegaliaDefaults ? DragonCatalog.Get(_dragonStar).HeadRatio : 1.0f);
+        }
+
+        public virtual void PlayEvolution(float scale)
+        {
+            _dragonEvolveGlow = 1.0f;
+            float cx = Jx[2];
+            float cy = Jy[2];
+            for (int i = 0; i < 40; i++)
+            {
+                double a = i * Math.PI * 2.0 / 40.0 + _rng.NextDouble() * 0.15;
+                float spd = (155f + (float)_rng.NextDouble() * 195f) * Math.Max(0.7f, scale);
+                Particle3D p = new Particle3D();
+                p.X = cx;
+                p.Y = cy;
+                p.VX = (float)Math.Cos(a) * spd;
+                p.VY = (float)Math.Sin(a) * spd;
+                p.IsBreath = true;
+                p.AngleRad = (float)a;
+                p.VfxSpriteIdx = (i % 3 == 0) ? 7 : (i % 2);
+                p.Stretch = 1.6f;
+                p.Size = (26f + (float)_rng.NextDouble() * 18f) * Math.Max(0.6f, scale);
+                p.MaxLife = 0.65f + (float)_rng.NextDouble() * 0.45f;
+                p.Life = p.MaxLife;
+                Particles.Add(p);
+            }
+        }
+
         public float RoarLiftBlend { get { return _roarLiftBlend; } }
 
         // Computes the visual 3D head pitch angle: compensates for the artwork's +30.5 deg downward jaw slant
@@ -252,17 +292,19 @@ namespace DesktopDragon3D
             }
 
             // Sculpt graceful S-flowing 3D whiskers from the snout!
-            float lenMult = (whiskerCode == 4) ? 1.42f : ((whiskerCode >= 1) ? 1.22f : 1.05f);
+            float hs = GetHeadScale(scale);
+            float starWhisk = UseStarRegaliaDefaults ? DragonCatalog.Get(_dragonStar).WhiskerRatio : 1.0f;
+            float lenMult = starWhisk * ((whiskerCode == 4) ? 1.42f : ((whiskerCode >= 1) ? 1.22f : 1.05f));
             float rad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
             float cos = (float)Math.Cos(rad);
             float sin = (float)Math.Sin(rad);
             float px = -sin * FacingSign;
             float py = cos * FacingSign;
-            float snoutDist = 52f * scale;
-            _w1x[0] = Jx[0] + cos * snoutDist + px * (-6f * scale);
-            _w1y[0] = Jy[0] + sin * snoutDist + py * (-6f * scale);
-            _w2x[0] = Jx[0] + cos * snoutDist + px * (10f * scale);
-            _w2y[0] = Jy[0] + sin * snoutDist + py * (10f * scale);
+            float snoutDist = 52f * hs;
+            _w1x[0] = Jx[0] + cos * snoutDist + px * (-6f * hs);
+            _w1y[0] = Jy[0] + sin * snoutDist + py * (-6f * hs);
+            _w2x[0] = Jx[0] + cos * snoutDist + px * (10f * hs);
+            _w2y[0] = Jy[0] + sin * snoutDist + py * (10f * hs);
 
             float segLen = 9.5f * scale * lenMult;
             for (int i = 1; i < WhiskerNodes; i++)
@@ -279,8 +321,8 @@ namespace DesktopDragon3D
             // Sculpt sweeping comet eye light-trail!
             float perpUpX = (float)Math.Sin(rad) * FacingSign;
             float perpUpY = -(float)Math.Cos(rad) * FacingSign;
-            float ex = Jx[0] + cos * (27f * scale) + perpUpX * (8f * scale);
-            float ey = Jy[0] + sin * (27f * scale) + perpUpY * (8f * scale);
+            float ex = Jx[0] + cos * (27f * hs) + perpUpX * (8f * hs);
+            float ey = Jy[0] + sin * (27f * hs) + perpUpY * (8f * hs);
             _eyeTrailCount = EyeTrailLen;
             for (int i = 0; i < EyeTrailLen; i++)
             {
@@ -295,6 +337,7 @@ namespace DesktopDragon3D
         protected void StepHeadTimers(float dt)
         {
             _animTime += dt;
+            if (_dragonEvolveGlow > 0f) _dragonEvolveGlow = Math.Max(0f, _dragonEvolveGlow - dt * 0.7f);
 
             if (_blinkActiveTimer > 0f) _blinkActiveTimer -= dt;
             else
@@ -459,18 +502,20 @@ namespace DesktopDragon3D
 
         private void StepWhiskers(float dt, float headX, float headY, float scale, int wCode)
         {
-            float lenMult = (wCode == 4) ? 1.45f : ((wCode >= 1) ? 1.18f : 1.0f);
+            float hs = GetHeadScale(scale);
+            float starWhisk = UseStarRegaliaDefaults ? DragonCatalog.Get(_dragonStar).WhiskerRatio : 1.0f;
+            float lenMult = starWhisk * ((wCode == 4) ? 1.45f : ((wCode >= 1) ? 1.18f : 1.0f));
             float rad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
             float cos = (float)Math.Cos(rad);
             float sin = (float)Math.Sin(rad);
             float px = -sin * FacingSign;
             float py = cos * FacingSign;
 
-            float snoutDist = 52f * scale;
-            _w1x[0] = headX + cos * snoutDist + px * (-6f * scale);
-            _w1y[0] = headY + sin * snoutDist + py * (-6f * scale);
-            _w2x[0] = headX + cos * snoutDist + px * (10f * scale);
-            _w2y[0] = headY + sin * snoutDist + py * (10f * scale);
+            float snoutDist = 52f * hs;
+            _w1x[0] = headX + cos * snoutDist + px * (-6f * hs);
+            _w1y[0] = headY + sin * snoutDist + py * (-6f * hs);
+            _w2x[0] = headX + cos * snoutDist + px * (10f * hs);
+            _w2y[0] = headY + sin * snoutDist + py * (10f * hs);
 
             float segLen = 7.2f * scale * lenMult;
             StepVerlet(_w1x, _w1y, _w1px, _w1py, segLen, dt, 0.0);
@@ -519,11 +564,12 @@ namespace DesktopDragon3D
 
         private void StepEyeTrail(float headX, float headY, float scale)
         {
+            float hs = GetHeadScale(scale);
             float headRad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
             float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            float ex = headX + (float)Math.Cos(headRad) * (27f * scale) + perpUpX * (8f * scale);
-            float ey = headY + (float)Math.Sin(headRad) * (27f * scale) + perpUpY * (8f * scale);
+            float ex = headX + (float)Math.Cos(headRad) * (27f * hs) + perpUpX * (8f * hs);
+            float ey = headY + (float)Math.Sin(headRad) * (27f * hs) + perpUpY * (8f * hs);
 
             for (int i = EyeTrailLen - 1; i > 0; i--) _eyeTrail[i] = _eyeTrail[i - 1];
             _eyeTrail[0] = new PointF(ex, ey);
@@ -627,11 +673,12 @@ namespace DesktopDragon3D
         protected virtual void GetOpenJawsMouthWorldPos(float scale, out float mx, out float my)
         {
             // Project from the lifted visual head angle so mouth cavity stays 100% centered between upper & lower roaring fangs!
+            float hs = GetHeadScale(scale);
             float headRad = GetVisualHeadAngleDeg() * (float)(Math.PI / 180.0);
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
             float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            mx = Jx[0] + (float)Math.Cos(headRad) * (64f * scale) - perpUpX * (38.5f * scale);
-            my = Jy[0] + (float)Math.Sin(headRad) * (64f * scale) - perpUpY * (38.5f * scale);
+            mx = Jx[0] + (float)Math.Cos(headRad) * (64f * hs) - perpUpX * (38.5f * hs);
+            my = Jy[0] + (float)Math.Sin(headRad) * (64f * hs) - perpUpY * (38.5f * hs);
         }
 
         private void UpdateLiveBreathAim(float scale, PointF? aimTarget)
@@ -976,8 +1023,9 @@ namespace DesktopDragon3D
                 Array.Copy(_tmpY, _upy, MeshStations);
             }
 
-            // 4. Compute ribbon edge vertices matching BodyMeta (35px cylinder thickness at scale = 1.0)
-            float screenThick = 35.0f * scale;
+            // 4. Compute ribbon edge vertices matching BodyMeta (35px cylinder thickness at scale = 1.0, scaled by Star morphology!)
+            float thickMult = UseStarRegaliaDefaults ? DragonCatalog.Get(_dragonStar).BodyThickRatio : 1.0f;
+            float screenThick = 35.0f * scale * thickMult;
             float texScale = screenThick / Math.Max(1f, BodyMeta.Thick);
             float baseTopExt = BodyMeta.CenterY * texScale;
             float baseBotExt = (BodyMeta.TexH - BodyMeta.CenterY) * texScale;
@@ -1311,42 +1359,73 @@ namespace DesktopDragon3D
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
+            DragonStage stage = DragonCatalog.Get(_dragonStar);
+            float hs = GetHeadScale(scale);
+            int effHat = (gear.HatCode > 0) ? gear.HatCode : (UseStarRegaliaDefaults ? stage.NaturalHatCode : 0);
+            int effArmor = (gear.ArmorCode > 0) ? gear.ArmorCode : (UseStarRegaliaDefaults ? stage.NaturalArmorCode : 0);
+            int effRobe = (gear.RobeCode > 0) ? gear.RobeCode : ((UseStarRegaliaDefaults && _dragonStar >= 5) ? 2 : 0);
+            int effClaw = (gear.ClawCode > 0) ? gear.ClawCode : (UseStarRegaliaDefaults ? (_dragonStar >= 5 ? 4 : (_dragonStar >= 3 ? 1 : 0)) : 0);
+            int effEye = (gear.EyeCode > 0) ? gear.EyeCode : ((UseStarRegaliaDefaults && _dragonStar >= 5) ? 1 : 0);
+            bool hasHalo = (UseStarRegaliaDefaults ? (stage.HaloTier >= 1) : (realm.RealmIndex >= 3)) || effHat == 4;
+            bool sunGodHalo = (UseStarRegaliaDefaults && stage.HaloTier >= 2) || effHat == 4;
+            int orbitPearls = UseStarRegaliaDefaults ? stage.OrbitPearls : (realm.RealmIndex >= 7 ? 3 : (realm.RealmIndex >= 5 ? 2 : 0));
+            bool showJawPearl = UseStarRegaliaDefaults ? stage.HasJawPearl : (realm.RealmIndex >= 3);
+
             int pal = Math.Max(0, Math.Min(8, gear.PaletteIdx));
             DragonPaletteSprites sprites = _assets.Palettes[pal];
             bool eyesClosed = forceEyesClosed || (SleepBlend > 0.45f) || (_blinkActiveTimer > 0f);
 
-            // 1. Sacred 3D Halo behind Head
-            if (realm.RealmIndex >= 3 || gear.HatCode == 4)
+            // 0. Star Evolution Golden Breakthrough Aura
+            if (_dragonEvolveGlow > 0.01f)
             {
-                DrawSacred3DHalo(g, Jx[0] - winX, Jy[0] - winY, realm, scale, gear.HatCode == 4);
+                float er = 145f * Math.Max(0.65f, scale) * (1.45f - 0.35f * _dragonEvolveGlow);
+                float ecx = Jx[Math.Min(jointCount - 1, 3)] - winX;
+                float ecy = Jy[Math.Min(jointCount - 1, 3)] - winY;
+                using (GraphicsPath gp = new GraphicsPath())
+                {
+                    gp.AddEllipse(ecx - er, ecy - er, er * 2f, er * 2f);
+                    using (PathGradientBrush pgb = new PathGradientBrush(gp))
+                    {
+                        pgb.CenterColor = Color.FromArgb((int)(225 * _dragonEvolveGlow), 255, 248, 205);
+                        pgb.SurroundColors = new Color[] { Color.FromArgb(0, realm.PrimaryColor) };
+                        g.FillPath(pgb, gp);
+                    }
+                }
+            }
+
+            // 1. Sacred 3D Halo behind Head
+            if (hasHalo)
+            {
+                DrawSacred3DHalo(g, Jx[0] - winX, Jy[0] - winY, realm, hs, sunGodHalo);
             }
 
             // 2. Back-pass Long Bào Ribbon
-            if (gear.RobeCode > 0)
+            if (effRobe > 0)
             {
-                DrawImperialDragonRobe(g, winX, winY, jointCount, scale, gear.RobeCode, false);
+                DrawImperialDragonRobe(g, winX, winY, jointCount, scale, effRobe, false);
             }
 
             // 3. Back Orbiting Pearls
-            if (realm.RealmIndex >= 5)
+            if (orbitPearls > 0)
             {
-                DrawOrbitingDragonPearls(g, winX, winY, realm, scale, false);
+                DrawOrbitingDragonPearls(g, winX, winY, realm, scale, orbitPearls, false);
             }
 
             // 4. Far-side 3D Legs (anatomically placed behind chest mane & at rear hips!)
-            int frontLegIdx = Math.Min(jointCount - 3, Math.Max(7, (int)(jointCount * 0.26f)));
-            int hindLegIdx = Math.Min(jointCount - 3, Math.Max(frontLegIdx + 6, (int)(jointCount * 0.66f)));
+            int frontLegIdx = Math.Min(jointCount - 3, Math.Max(4, (int)(jointCount * 0.26f)));
+            int hindLegIdx = Math.Min(jointCount - 3, Math.Max(frontLegIdx + 4, (int)(jointCount * 0.66f)));
+            float legStarMult = UseStarRegaliaDefaults ? (0.88f + 0.03f * _dragonStar) : 1.0f;
             float tuckAngle = Math.Min(28f, speed * 0.045f) * (1.0f - PerchBlend) + SleepBlend * 18f;
             float legPaddle = (float)Math.Sin(_animTime * 6.5) * (5f + Math.Min(10f, speed * 0.02f)) * (1.0f - SleepBlend * 0.85f);
 
-            DrawDragonLegWithGear(g, sprites.LegFar, winX, winY, frontLegIdx, scale * 0.86f, tuckAngle - legPaddle, true, gear.ArmorCode, gear.ClawCode);
-            DrawDragonLegWithGear(g, sprites.LegFar, winX, winY, hindLegIdx, scale * 0.78f, tuckAngle + legPaddle + 6f, true, gear.ArmorCode, gear.ClawCode);
+            DrawDragonLegWithGear(g, sprites.LegFar, winX, winY, frontLegIdx, scale * 0.86f * legStarMult, tuckAngle - legPaddle, true, effArmor, effClaw);
+            DrawDragonLegWithGear(g, sprites.LegFar, winX, winY, hindLegIdx, scale * 0.78f * legStarMult, tuckAngle + legPaddle + 6f, true, effArmor, effClaw);
 
             // 5. WATERTIGHT SEAMLESS 3D BODY + FLAME TAIL PLUME MESH!
             RenderSeamlessBodyAndTailMesh(g, winX, winY, clipW, clipH, pal, sprites.BodyStrip, scale, jointCount);
 
-            // 6. Dorsal Spine Armor Plates (when Armor is equipped)
-            if (gear.ArmorCode >= 1 && gear.ArmorCode <= 4 && _assets.Armors[gear.ArmorCode] != null)
+            // 6. Dorsal Spine Armor Plates (when Armor is equipped or awakened at 5★)
+            if (effArmor >= 1 && effArmor <= 4 && _assets.Armors[effArmor] != null)
             {
                 for (int i = 3; i < jointCount - 6; i += 5)
                 {
@@ -1356,7 +1435,7 @@ namespace DesktopDragon3D
                     float upX = (float)Math.Sin(sRad) * FacingSign;
                     float upY = -(float)Math.Cos(sRad) * FacingSign;
                     DrawCenteredSpriteHq(
-                        g, _assets.Armors[gear.ArmorCode],
+                        g, _assets.Armors[effArmor],
                         (Jx[i] - winX) + upX * (15f * scale),
                         (Jy[i] - winY) + upY * (15f * scale),
                         Jang[i], plateDim, plateDim * FacingSign);
@@ -1364,14 +1443,14 @@ namespace DesktopDragon3D
             }
 
             // 7. Front-pass Long Bào Ribbon
-            if (gear.RobeCode > 0)
+            if (effRobe > 0)
             {
-                DrawImperialDragonRobe(g, winX, winY, jointCount, scale, gear.RobeCode, true);
+                DrawImperialDragonRobe(g, winX, winY, jointCount, scale, effRobe, true);
             }
 
             // 8. Near-side 3D Legs + Pauldrons + Claws
-            DrawDragonLegWithGear(g, sprites.Leg, winX, winY, frontLegIdx + 1, scale * 0.94f, tuckAngle + legPaddle, false, gear.ArmorCode, gear.ClawCode);
-            DrawDragonLegWithGear(g, sprites.Leg, winX, winY, hindLegIdx + 1, scale * 0.86f, tuckAngle - legPaddle + 5f, false, gear.ArmorCode, gear.ClawCode);
+            DrawDragonLegWithGear(g, sprites.Leg, winX, winY, Math.Min(jointCount - 2, frontLegIdx + 1), scale * 0.94f * legStarMult, tuckAngle + legPaddle, false, effArmor, effClaw);
+            DrawDragonLegWithGear(g, sprites.Leg, winX, winY, Math.Min(jointCount - 2, hindLegIdx + 1), scale * 0.86f * legStarMult, tuckAngle - legPaddle + 5f, false, effArmor, effClaw);
 
             // 9. Back Whisker
             DrawEquippedWhisker(g, _w1x, _w1y, winX, winY, realm, scale, gear.WhiskerCode, 0.72f);
@@ -1385,24 +1464,24 @@ namespace DesktopDragon3D
             float roarTremor = isRoaringFire ? ((float)Math.Sin(_animTime * 48.0) * 1.4f * FacingSign) : 0.0f;
             float drawHeadDeg = GetVisualHeadAngleDeg() + roarTremor;
             float headRad = drawHeadDeg * (float)(Math.PI / 180.0);
-            float headW = headBmp.Width * 0.415f * scale;
-            float headH = headBmp.Height * 0.415f * scale;
+            float headW = headBmp.Width * 0.415f * hs;
+            float headH = headBmp.Height * 0.415f * hs;
             float perpUpX = (float)Math.Sin(headRad) * FacingSign;
             float perpUpY = -(float)Math.Cos(headRad) * FacingSign;
-            // Invariant neck-socket projection: pins neck socket pixel (162, 232) to (Jx[0], Jy[0]) at EVERY head lift angle!
-            float headCx = (Jx[0] - winX) + (float)Math.Cos(headRad) * (20f * scale) + perpUpX * (8.5f * scale);
-            float headCy = (Jy[0] - winY) + (float)Math.Sin(headRad) * (20f * scale) + perpUpY * (8.5f * scale);
+            // Invariant neck-socket projection: pins neck socket pixel (162, 232) to (Jx[0], Jy[0]) at EVERY head lift angle & Star ratio!
+            float headCx = (Jx[0] - winX) + (float)Math.Cos(headRad) * (20f * hs) + perpUpX * (8.5f * hs);
+            float headCy = (Jy[0] - winY) + (float)Math.Sin(headRad) * (20f * hs) + perpUpY * (8.5f * hs);
 
             DrawCenteredSpriteHq(g, headBmp, headCx, headCy, drawHeadDeg, headW, headH * FacingSign);
 
             // 11. 3D Crown / Helmet (tilts seamlessly upward with the roaring head!)
-            if (gear.HatCode >= 1 && gear.HatCode <= 4 && _assets.Hats[gear.HatCode] != null)
+            if (effHat >= 1 && effHat <= 4 && _assets.Hats[effHat] != null)
             {
-                Bitmap hatBmp = _assets.Hats[gear.HatCode];
-                int hPx = Math.Max(8, (int)Math.Round(54f * scale));
+                Bitmap hatBmp = _assets.Hats[effHat];
+                int hPx = Math.Max(8, (int)Math.Round(54f * hs));
                 Bitmap hatPre = _scaleCache.Get(hatBmp, hPx, hPx);
-                float hatX = headCx + (float)Math.Cos(headRad) * (6f * scale) + perpUpX * (33f * scale);
-                float hatY = headCy + (float)Math.Sin(headRad) * (6f * scale) + perpUpY * (33f * scale);
+                float hatX = headCx + (float)Math.Cos(headRad) * (6f * hs) + perpUpX * (33f * hs);
+                float hatY = headCy + (float)Math.Sin(headRad) * (6f * hs) + perpUpY * (33f * hs);
                 float hatRot = (FacingSign >= 0f) ? drawHeadDeg : (drawHeadDeg - 180f);
                 GraphicsState hst = g.Save();
                 g.TranslateTransform(hatX, hatY);
@@ -1411,27 +1490,27 @@ namespace DesktopDragon3D
                 g.Restore(hst);
             }
 
-            // 12. Glowing Eyes & Eye Light Trail (automatically off when sleeping/blinking!)
-            if (!eyesClosed && (gear.EyeCode > 0 || comboHeat > 0.2f))
+            // 12. Glowing Eyes & Eye Light Trail
+            if (!eyesClosed && (effEye > 0 || comboHeat > 0.2f))
             {
-                DrawEquippedEyeGlow(g, winX, winY, headRad, perpUpX, perpUpY, scale, gear.EyeCode, realm, speed, comboHeat);
+                DrawEquippedEyeGlow(g, winX, winY, headRad, perpUpX, perpUpY, hs, effEye, realm, speed, comboHeat);
             }
 
             // 13. Front Whisker
             DrawEquippedWhisker(g, _w2x, _w2y, winX, winY, realm, scale, gear.WhiskerCode, 1.0f);
 
-            // 14. Floating Dragon Pearl below the lower jaw (never blocking the snout!) & Front Orbiting Pearls
-            if (realm.RealmIndex >= 3 && SleepBlend < 0.6f)
+            // 14. Floating Dragon Pearl below the lower jaw (3★+) & Front Orbiting Pearls (4★..5★)
+            if (showJawPearl && SleepBlend < 0.6f)
             {
-                float pearlDrop = (44f + _roarLiftBlend * 14f) * scale;
-                float px = (Jx[0] - winX) + (float)Math.Cos(headRad) * (66f * scale) - perpUpX * pearlDrop;
-                float py = (Jy[0] - winY) + (float)Math.Sin(headRad) * (66f * scale) - perpUpY * pearlDrop
+                float pearlDrop = (44f + _roarLiftBlend * 14f) * hs;
+                float px = (Jx[0] - winX) + (float)Math.Cos(headRad) * (66f * hs) - perpUpX * pearlDrop;
+                float py = (Jy[0] - winY) + (float)Math.Sin(headRad) * (66f * hs) - perpUpY * pearlDrop
                          + (float)Math.Sin(_animTime * 4.2) * 4f * scale;
-                DrawGlowing3DPearl(g, px, py, 8.5f * scale, realm.GlowColor, realm.PrimaryColor);
+                DrawGlowing3DPearl(g, px, py, 8.8f * scale, realm.GlowColor, realm.PrimaryColor);
             }
-            if (realm.RealmIndex >= 5)
+            if (orbitPearls > 0)
             {
-                DrawOrbitingDragonPearls(g, winX, winY, realm, scale, true);
+                DrawOrbitingDragonPearls(g, winX, winY, realm, scale, orbitPearls, true);
             }
 
             // 15. HDR 3D Volumetric Breath Weapons, Muzzle Glow, Fractal Lightning & Sleep Zzz!
@@ -1678,9 +1757,9 @@ namespace DesktopDragon3D
             g.Restore(st);
         }
 
-        private void DrawOrbitingDragonPearls(Graphics g, int winX, int winY, RealmInfo realm, float scale, bool frontPass)
+        private void DrawOrbitingDragonPearls(Graphics g, int winX, int winY, RealmInfo realm, float scale, int orbCount, bool frontPass)
         {
-            int orbCount = (realm.RealmIndex >= 7) ? 3 : 2;
+            if (orbCount <= 0) return;
             float cx = Jx[3] - winX;
             float cy = Jy[3] - winY;
             for (int k = 0; k < orbCount; k++)
@@ -2115,10 +2194,10 @@ namespace DesktopDragon3D
             Rectangle scr = Screen.PrimaryScreen.Bounds;
             float sx = scr.Left + (initialPeer != null ? initialPeer.SmoothNormX : 0.5f) * scr.Width;
             float sy = scr.Top + (initialPeer != null ? initialPeer.SmoothNormY : 0.5f) * scr.Height;
-            SelectRenderer(initialPeer != null ? initialPeer.PhoenixStar : 0, sx, sy);
+            SelectRenderer(initialPeer != null ? initialPeer.PhoenixStar : 0, initialPeer != null ? initialPeer.DragonStar : 1, sx, sy);
         }
 
-        private void SelectRenderer(int phoenixStar, float x, float y)
+        private void SelectRenderer(int phoenixStar, int dragonStar, float x, float y)
         {
             PhoenixRenderer phoenix = _renderer as PhoenixRenderer;
             if (_renderer == null || (phoenix != null) != (phoenixStar > 0))
@@ -2127,9 +2206,11 @@ namespace DesktopDragon3D
                 phoenix = phoenixStar > 0 ? new PhoenixRenderer(_assets) : null;
                 _renderer = phoenix != null ? phoenix : new Dragon3DRenderer(_assets);
                 if (phoenix != null) phoenix.Star = phoenixStar;
+                else _renderer.DragonStar = Math.Max(1, dragonStar);
                 _renderer.ResetPose(x, y);
             }
             if (phoenix != null) phoenix.Star = phoenixStar;
+            else _renderer.DragonStar = Math.Max(1, dragonStar);
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -2175,8 +2256,9 @@ namespace DesktopDragon3D
             float vy = peer.VelNormY * scr.Height;
             float speed = (float)Math.Sqrt(vx * vx + vy * vy);
 
-            SelectRenderer(peer.PhoenixStar, hx, hy);
-            RealmInfo realm = peer.PhoenixStar > 0 ? PhoenixCatalog.Get(peer.PhoenixStar).Look : CombatStatsCalculator.GetRealmForLevel(peer.Level);
+            int peerDStar = peer.DragonStar > 0 ? peer.DragonStar : DragonCatalog.StarForLevel(peer.Level);
+            SelectRenderer(peer.PhoenixStar, peerDStar, hx, hy);
+            RealmInfo realm = peer.PhoenixStar > 0 ? PhoenixCatalog.Get(peer.PhoenixStar).Look : CombatStatsCalculator.GetRealmForLevel(peer.Level, peerDStar);
             int jointCount = realm.SpineCount;
 
             _renderer.FacingSign = (peer.FacingSign >= 0f) ? 1f : -1f;
@@ -2231,7 +2313,8 @@ namespace DesktopDragon3D
                     false, pvpEnabled,
                     peer.CurrentHp, peer.MaxHp, peer.RespawnTimer, peer.HitFlashTimer, peer.InvulnTimer,
                     peer.SpeechBubbleText, peer.SpeechBubbleTimer,
-                    peer.PhoenixStar, peer.NirvanaReady, 0f);
+                    peer.PhoenixStar, peer.NirvanaReady, 0f,
+                    peerDStar);
             }
 
             byte alpha = (peer.RespawnTimer > 0.05f || peer.CurrentHp <= 0) ? (byte)95 : (byte)250;
@@ -2283,7 +2366,7 @@ namespace DesktopDragon3D
         private bool _manualFlameDragging = false;
 
         private int _lastLevel = 1;
-        private int _lastRealmIdx = 0;
+        private int _lastDragonStar = 1;
         private int _lastPhoenixStar = 1;
         private float _comboHeat = 0.0f;
         private float _bannerTimer = 0.0f;
@@ -2336,8 +2419,9 @@ namespace DesktopDragon3D
         private void SelectActiveRenderer()
         {
             _lastLevel = _state.GetCurrentLevel();
-            _lastRealmIdx = _state.GetCurrentRealm().RealmIndex;
+            _lastDragonStar = _state.GetDragonStar();
             _lastPhoenixStar = _state.GetPhoenixStar();
+            _dragonRenderer.DragonStar = _lastDragonStar;
             _phoenixRenderer.Star = _lastPhoenixStar;
             _renderer = _state.ActiveMascot == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
         }
@@ -2461,13 +2545,13 @@ namespace DesktopDragon3D
         private void CheckLevelAndRealmProgress()
         {
             int curLv = _state.GetCurrentLevel();
-            RealmInfo curRealm = _state.GetCurrentRealm();
+            int curDragonStar = _state.GetDragonStar();
 
             if (_state.ActiveMascot == MascotKind.Phoenix)
             {
-                // The dragon keeps levelling quietly in the background; only the phoenix announces itself.
                 _lastLevel = curLv;
-                _lastRealmIdx = curRealm.RealmIndex;
+                _lastDragonStar = curDragonStar;
+                _dragonRenderer.DragonStar = curDragonStar;
                 int star = _state.GetPhoenixStar();
                 if (star > _lastPhoenixStar)
                 {
@@ -2481,16 +2565,22 @@ namespace DesktopDragon3D
                 return;
             }
 
-            if (curRealm.RealmIndex > _lastRealmIdx)
+            if (curDragonStar > _lastDragonStar)
             {
-                _lastRealmIdx = curRealm.RealmIndex;
+                _lastDragonStar = curDragonStar;
                 _lastLevel = curLv;
-                TriggerBreakthroughBanner("★ ĐỘT PHÁ CẢNH GIỚI: " + curRealm.Name.ToUpper() + " (Lv." + curLv + ")! ★", curRealm.PrimaryColor, true);
+                _dragonRenderer.DragonStar = curDragonStar;
+                if (_room != null) _room.RecalculateLocalCombatStats(false);
+                RealmInfo dLook = DragonCatalog.Get(curDragonStar).Look;
+                TriggerBreakthroughBanner(new string('★', curDragonStar) + " TIẾN HÓA: " + dLook.Name.ToUpper() + "!", dLook.PrimaryColor, true);
+                if (_offScreenVisibility >= 0.2f) _dragonRenderer.PlayEvolution(_state.GetActiveScale());
             }
             else if (curLv > _lastLevel)
             {
                 _lastLevel = curLv;
-                TriggerBreakthroughBanner("★ THĂNG CẤP Lv." + curLv + " — " + curRealm.Name + "!", curRealm.PrimaryColor, false);
+                if (_room != null) _room.RecalculateLocalCombatStats(false);
+                RealmInfo dLook = _state.GetCurrentRealm();
+                TriggerBreakthroughBanner("★ THĂNG CẤP Lv." + curLv + " — " + dLook.Name + "!", dLook.PrimaryColor, false);
             }
         }
 
@@ -2551,6 +2641,8 @@ namespace DesktopDragon3D
             float scale = _state.GetActiveScale();
             int jointCount = realm.SpineCount;
             DragonVisualLoadout gear = _state.GetActiveLoadout();
+            if (_state.ActiveMascot == MascotKind.Dragon)
+                _dragonRenderer.DragonStar = _state.GetDragonStar();
 
             // Check Middle-Mouse-Button (Scroll Wheel Button) Hold & Drag for Manual 3D Flamethrower!
             bool midDown = _state.MiddleDragFireEnabled && ((NativeMethods.GetAsyncKeyState(0x04) & 0x8000) != 0);
@@ -2858,7 +2950,8 @@ namespace DesktopDragon3D
                         true, _room.InRoom && _room.PvpEnabled,
                         _room.LocalHp, _room.LocalMaxHp, _room.LocalRespawnTimer, _room.LocalHitFlashTimer, _room.LocalInvulnTimer,
                         _room.LocalSpeechBubble, _room.LocalSpeechTimer,
-                        localPStar, _room.LocalNirvanaReady, _room.LocalNirvanaCooldown);
+                        localPStar, _room.LocalNirvanaReady, _room.LocalNirvanaCooldown,
+                        _state.GetDragonStar());
 
                     DragonOverheadHudRenderer.DrawFloatingDamageNumbers(g, _room.FloatingTexts, winX, winY, _canvasSize);
                 }
@@ -3042,7 +3135,7 @@ namespace DesktopDragon3D
         {
             _edgeOrbForm.SetIcon(_state.ActiveMascot == MascotKind.Phoenix
                 ? _assets.GetPhoenixArt(_state.GetPhoenixStar()).Head
-                : _assets.Palettes[1].HeadAwake);
+                : _assets.Palettes[_state.GetActiveLoadout().PaletteIdx].HeadAwake);
         }
 
         public void OpenShopWindow(bool compactMode)
@@ -3398,6 +3491,7 @@ namespace DesktopDragon3D
         {
             using (Dragon3DRenderer r = new Dragon3DRenderer(assets))
             {
+                r.UseStarRegaliaDefaults = false;
                 DragonVisualLoadout gear = new DragonVisualLoadout();
                 gear.PaletteIdx = 1;
                 RealmInfo realm = DragonStateData.Realms[1];
@@ -3746,6 +3840,212 @@ namespace DesktopDragon3D
         }
     }
 
+    // =========================================================================
+    // 4X SUPERSAMPLED FULL-BODY TRANSPARENT DRAGON STAR PORTRAIT GENERATOR (1★ -> 5★)
+    // =========================================================================
+    internal static class DragonStarPortraitGenerator
+    {
+        private const int HiW = 1040;
+        private const int HiH = 860;
+        private const int OutW = 320;
+        private const int OutH = 264;
+
+        public static void GenerateAll(DragonAssetBundle assets, string assetsDir)
+        {
+            if (!Directory.Exists(assetsDir)) Directory.CreateDirectory(assetsDir);
+            for (int star = 1; star <= DragonCatalog.MaxStar; star++)
+            {
+                using (Bitmap bmp = RenderStarPortrait(assets, star))
+                {
+                    string outFile = Path.Combine(assetsDir, "dragon_portrait_" + star + ".png");
+                    bmp.Save(outFile, ImageFormat.Png);
+                }
+            }
+        }
+
+        private static Bitmap RenderStarPortrait(DragonAssetBundle assets, int star)
+        {
+            DragonStage stg = DragonCatalog.Get(star);
+            using (Bitmap hi = new Bitmap(HiW, HiH, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(hi))
+                using (Dragon3DRenderer r = new Dragon3DRenderer(assets))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.HighQuality;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+                    r.DragonStar = star;
+                    r.UseStarRegaliaDefaults = true;
+
+                    DragonVisualLoadout gear = new DragonVisualLoadout
+                    {
+                        PaletteIdx = stg.Look.DefaultPaletteIndex,
+                        BreathCode = (star >= 5) ? 1 : 0,
+                        ArmorCode = stg.NaturalArmorCode,
+                        RobeCode = (star >= 5) ? 2 : 0,
+                        HatCode = stg.NaturalHatCode,
+                        EyeCode = (star >= 5) ? 1 : 0,
+                        WhiskerCode = (star >= 4) ? 1 : 0,
+                        ClawCode = (star >= 5) ? 4 : ((star >= 3) ? 1 : 0)
+                    };
+
+                    PointF[] curve;
+                    float poseScale;
+                    float headAng;
+                    switch (star)
+                    {
+                        case 1: // 1★ Ấu Long Sơ Khai — cute compact baby hatchling hop, short playful tail!
+                            poseScale = 1.92f;
+                            headAng = -6f;
+                            curve = new PointF[]
+                            {
+                                new PointF(610f, 385f),
+                                new PointF(515f, 440f),
+                                new PointF(410f, 425f),
+                                new PointF(355f, 350f)
+                            };
+                            break;
+                        case 2: // 2★ Tiểu Hỏa Long — agile rising young crimson serpent!
+                            poseScale = 1.96f;
+                            headAng = -5f;
+                            curve = new PointF[]
+                            {
+                                new PointF(640f, 345f),
+                                new PointF(510f, 408f),
+                                new PointF(375f, 488f),
+                                new PointF(440f, 565f),
+                                new PointF(565f, 520f)
+                            };
+                            break;
+                        case 3: // 3★ Xích Viễm Linh Long — heroic coiled spirit dragon with luminous Dragon Pearl!
+                            poseScale = 1.98f;
+                            headAng = -4f;
+                            curve = new PointF[]
+                            {
+                                new PointF(645f, 315f),
+                                new PointF(492f, 382f),
+                                new PointF(315f, 480f),
+                                new PointF(455f, 595f),
+                                new PointF(645f, 565f),
+                                new PointF(735f, 445f)
+                            };
+                            break;
+                        case 4: // 4★ Hoàng Kim Thiên Long — gleaming 24K Gold double-S sky coil + Circlet & Sacred Halo!
+                            poseScale = 1.96f;
+                            headAng = -5f;
+                            curve = new PointF[]
+                            {
+                                new PointF(655f, 292f),
+                                new PointF(490f, 355f),
+                                new PointF(285f, 448f),
+                                new PointF(380f, 588f),
+                                new PointF(595f, 602f),
+                                new PointF(750f, 512f),
+                                new PointF(785f, 378f)
+                            };
+                            break;
+                        default: // 5★ Thái Cổ Chí Tôn Long — colossal nine-bend Sovereign Dragon + 5-Peak Crown, Golden Armor, Silk Sash, Double Halo & 3 Tam Long Châu!
+                            poseScale = 1.94f;
+                            headAng = -7f;
+                            curve = new PointF[]
+                            {
+                                new PointF(668f, 282f),
+                                new PointF(492f, 342f),
+                                new PointF(272f, 422f),
+                                new PointF(298f, 568f),
+                                new PointF(495f, 628f),
+                                new PointF(708f, 578f),
+                                new PointF(805f, 455f),
+                                new PointF(755f, 322f)
+                            };
+                            break;
+                    }
+
+                    // Soft warm divine aura behind higher stars (3★..5★)
+                    if (star >= 3)
+                    {
+                        float auraR = (star == 3) ? 220f : ((star == 4) ? 275f : 330f);
+                        int auraA = (star == 3) ? 55 : ((star == 4) ? 75 : 95);
+                        using (GraphicsPath gp = new GraphicsPath())
+                        {
+                            gp.AddEllipse(520f - auraR, 440f - auraR * 0.85f, auraR * 2f, auraR * 1.7f);
+                            using (PathGradientBrush pgb = new PathGradientBrush(gp))
+                            {
+                                pgb.CenterColor = Color.FromArgb(auraA, stg.Look.GlowColor);
+                                pgb.SurroundColors = new Color[] { Color.FromArgb(0, stg.Look.PrimaryColor) };
+                                g.FillPath(pgb, gp);
+                            }
+                        }
+                    }
+
+                    r.SetSculptedPortraitPose(curve, stg.SpineCount, headAng, 1.0f, poseScale, gear.WhiskerCode);
+                    r.RenderDragon(g, 0, 0, HiW, HiH, stg.Look, gear, poseScale, stg.SpineCount, 180f, false, star >= 4 ? 0.45f : 0.15f);
+                }
+
+                // Auto-crop non-transparent bounds cleanly and supersample-sharpen into OutW x OutH (320 x 264)
+                Rectangle bounds = FindAlphaBounds(hi, 6);
+                Bitmap framedHi = new Bitmap(OutW * 2, OutH * 2, PixelFormat.Format32bppArgb);
+                using (Graphics gf = Graphics.FromImage(framedHi))
+                {
+                    gf.Clear(Color.Transparent);
+                    gf.SmoothingMode = SmoothingMode.HighQuality;
+                    gf.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    gf.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+                    float pad = 16f;
+                    float availW = framedHi.Width - pad * 2f;
+                    float availH = framedHi.Height - pad * 2f;
+                    float sc = Math.Min(availW / Math.Max(1f, bounds.Width), availH / Math.Max(1f, bounds.Height));
+                    float dw = bounds.Width * sc;
+                    float dh = bounds.Height * sc;
+                    float dx = (framedHi.Width - dw) * 0.5f;
+                    float dy = (framedHi.Height - dh) * 0.5f;
+                    gf.DrawImage(hi, new RectangleF(dx, dy, dw, dh), bounds, GraphicsUnit.Pixel);
+                }
+
+                using (framedHi)
+                {
+                    return ScaledSpriteCache.ResizeAndSharpenArgb(framedHi, OutW, OutH, 0.28f);
+                }
+            }
+        }
+
+        private static Rectangle FindAlphaBounds(Bitmap bmp, int alphaThreshold)
+        {
+            int w = bmp.Width, h = bmp.Height;
+            BitmapData bd = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            int minX = w, minY = h, maxX = 0, maxY = 0;
+            try
+            {
+                int[] px = new int[w * h];
+                Marshal.Copy(bd.Scan0, px, 0, px.Length);
+                for (int y = 0; y < h; y++)
+                {
+                    int row = y * w;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int a = (px[row + x] >> 24) & 0xFF;
+                        if (a >= alphaThreshold)
+                        {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                bmp.UnlockBits(bd);
+            }
+            if (minX >= maxX || minY >= maxY) return new Rectangle(0, 0, w, h);
+            return Rectangle.FromLTRB(Math.Max(0, minX - 4), Math.Max(0, minY - 4), Math.Min(w, maxX + 5), Math.Min(h, maxY + 5));
+        }
+    }
+
     internal static class Program
     {
         // Self-test renderer snapshot mode (--qa-snapshot <path>) to verify exact runtime output pixel-for-pixel!
@@ -3937,6 +4237,7 @@ namespace DesktopDragon3D
                     using (Dragon3DRenderer rHero = new Dragon3DRenderer(assets))
                     using (PhoenixRenderer rPhoenix = new PhoenixRenderer(assets))
                     {
+                        rHero.DragonStar = st.GetDragonStar();
                         rHero.ResetPose(118f, 345f);
                         for (int s = 0; s < 22; s++)
                         {
@@ -3944,7 +4245,7 @@ namespace DesktopDragon3D
                             if (s >= 4) rHero.StreamContinuous3DBreath(0.022f, 4, 0.72f, 0f, 0f, new PointF(475f, 300f));
                         }
                         rHero.RenderDragon(g, 0, 0, 700, 640, st.GetCurrentRealm(), new DragonVisualLoadout { PaletteIdx = 2, BreathCode = 4, ArmorCode = 2, HatCode = 3, ClawCode = 4 }, 0.72f, 34, 210f, false, 1.0f);
-                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 148f, 335f, 0.72f, st.PlayerNickname, st.GetCurrentLevel(), room.LocalStats.CombatPower, true, true, room.LocalHp, room.LocalMaxHp, 0f, 0f, 0f, "Đỡ Tử Lôi Thần Điện nè!", 3.5f, 0, false, 0f);
+                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 148f, 335f, 0.72f, st.PlayerNickname, st.GetCurrentLevel(), room.LocalStats.CombatPower, true, true, room.LocalHp, room.LocalMaxHp, 0f, 0f, 0f, "Đỡ Tử Lôi Thần Điện nè!", 3.5f, 0, false, 0f, st.GetDragonStar());
 
                         rPhoenix.Star = 5;
                         rPhoenix.FacingSign = -1.0f;
@@ -4072,6 +4373,16 @@ namespace DesktopDragon3D
                     {
                         assets.LoadAll();
                         ShopAtlasGenerator.GenerateHdShopAtlas(assets, args[1]);
+                    }
+                    return;
+                }
+                if (args[0] == "--render-dragon-portraits")
+                {
+                    NativeMethods.SetProcessDPIAware();
+                    using (DragonAssetBundle assets = new DragonAssetBundle())
+                    {
+                        assets.LoadAll();
+                        DragonStarPortraitGenerator.GenerateAll(assets, args[1]);
                     }
                     return;
                 }

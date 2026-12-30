@@ -1144,7 +1144,7 @@ namespace DesktopDragon3D
 
             _btnMascot.Text = phoenix
                 ? string.Format("Linh Thú: Phượng Hoàng {0}★ (Click để Đổi)", _state.GetPhoenixStar())
-                : "Linh Thú: Thần Long (Click để Đổi)";
+                : string.Format("Linh Thú: Thần Long {0}★ (Click để Đổi)", _state.GetDragonStar());
 
             _btnMode.Text = _state.FollowMouseMode
                 ? "✓ Chế độ: Đang Bay Theo Chuột"
