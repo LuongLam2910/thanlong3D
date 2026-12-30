@@ -1,4 +1,5 @@
-- Bảo mật hơn: mỗi tin nhắn có khóa riêng dùng một lần (AES-256-GCM, Double Ratchet) và được che độ dài. Cả hai người cùng dùng bản 1.7.0 thì tự bật.
-- Mới: Kiểm tra bảo mật. Mở cuộc trò chuyện, bấm Tùy chọn, rồi so các số với bạn mình để chắc chắn không có ai đứng giữa đọc lén.
-- Phòng đấu qua Internet dùng mã 10 ký tự, khó dò hơn nhiều so với mã 6 số. Bạn bè cần cập nhật lên 1.7.0 để vào phòng mới tạo.
-- Tin nhắn và bạn bè cũ được giữ nguyên.
+- Mới: PK bằng 4 chiêu Q W E R. Bấm nút PK cạnh nút MENU, linh thú chạy theo chuột; bấm PK lần nữa hoặc Esc thì mọi thứ trở lại như thường.
+- Hai nơi đấu: ngay trên màn hình, hoặc Võ đài Thiên Vân Đài rộng bằng 4 màn hình, có bản đồ nhỏ. Không có bạn thì đấu với máy tập.
+- Phượng Hoàng có bộ chiêu riêng: cầu lửa, lưới lửa trói chân, khiên và luồng lửa cực đại. Thần Long, Xích Dương và Pikachu đang dùng chiêu tạm.
+- Linh thú mới: Pikachu, 5 cấp sao, đứng yên khi dừng và chạy bốn chân khi di chuyển. Vào Cửa hàng, chọn thẻ Pikachu rồi bấm Xuất chiến.
+- Muốn PK với nhau, cả hai cần cập nhật lên 1.8.0, vào cùng phòng và chọn cùng nơi đấu.
