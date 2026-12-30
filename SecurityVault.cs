@@ -350,16 +350,38 @@ namespace DesktopDragon3D
                 }
             }
 
-            // Ensure every equipped item is actually owned!
-            Array cats = Enum.GetValues(typeof(EquipCategory));
-            foreach (EquipCategory cat in cats)
+            // Ensure every equipped item is actually owned, or lent by a gift code that is still running!
+            st.TakeOffForbiddenGear();
+        }
+
+        // Without any code used this takes 25 bytes.
+        private static void WriteGiftTrial(BinaryWriter bw, DragonStateData st)
+        {
+            bw.Write(st.TrialCode);
+            bw.Write(st.TrialEndUtc);
+            bw.Write(st.TrialClockUtc);
+            bw.Write(st.UsedCodes.Count);
+            foreach (string code in st.UsedCodes) bw.Write(code);
+            bw.Write(st.WornBeforeTrial.Count);
+            foreach (KeyValuePair<EquipCategory, string> kv in st.WornBeforeTrial)
             {
-                string eqId;
-                if (!st.Equipped.TryGetValue(cat, out eqId) || !st.OwnedItems.Contains(eqId))
-                {
-                    List<ShopItemDef> catItems = ShopCatalog.GetByCategory(cat);
-                    if (catItems.Count > 0) st.Equipped[cat] = catItems[0].Id;
-                }
+                bw.Write((int)kv.Key);
+                bw.Write(kv.Value);
+            }
+        }
+
+        private static void ReadGiftTrial(BinaryReader br, DragonStateData st)
+        {
+            st.TrialCode = br.ReadString();
+            st.TrialEndUtc = br.ReadInt64();
+            st.TrialClockUtc = br.ReadInt64();
+            st.UsedCodes.Clear();
+            for (int n = br.ReadInt32(); n > 0; n--) st.UsedCodes.Add(br.ReadString());
+            st.WornBeforeTrial.Clear();
+            for (int n = br.ReadInt32(); n > 0; n--)
+            {
+                int cat = br.ReadInt32();
+                st.WornBeforeTrial[(EquipCategory)cat] = br.ReadString();
             }
         }
 
@@ -431,6 +453,7 @@ namespace DesktopDragon3D
                 bw.Write(st.TargetFpsMode);
                 bw.Write(st.GoatExp);
                 bw.Write(PackStarPicks(st));
+                WriteGiftTrial(bw, st);
 
                 bw.Flush();
                 return ms.ToArray();
@@ -501,6 +524,8 @@ namespace DesktopDragon3D
                     }
                     if (ms.Length - ms.Position >= 8) st.GoatExp = br.ReadInt64();
                     if (ms.Length - ms.Position >= 4) UnpackStarPicks(br.ReadInt32(), st);
+                    if (ms.Position < ms.Length) ReadGiftTrial(br, st);
+                    st.FollowTrialClock(DateTime.UtcNow);       // the time the app was closed counts too
 
                     st.EnsureTodayDate();
                     EnforceAntiCheatInvariants(st);
@@ -825,20 +850,31 @@ namespace DesktopDragon3D
                 || loaded.PickStarOn[(int)MascotKind.Dragon] || loaded.PickedStar[(int)MascotKind.Dragon] != 2 || loaded.PickStarOn[(int)MascotKind.Phoenix])
                 return "FAIL: Picked star forms were not kept!";
 
-            // A vault from before star forms could be picked ends 4 bytes earlier, one from before the goat 12 bytes.
-            byte[] unpicked = new byte[raw.Length - 4];
+            // A vault from before gift codes ends 25 bytes earlier, one from before star forms could be picked 4 more,
+            // and one from before the goat another 8.
+            byte[] codeless = new byte[raw.Length - 25];
+            Array.Copy(raw, codeless, codeless.Length);
+            DragonStateData giftless = new DragonStateData();
+            giftless.EphemeralQaMode = true;
+            if (!TryDeserializeStateBinary(codeless, giftless) || giftless.GetFormStar(MascotKind.Goat) != 1 || giftless.TrialCode != "" || giftless.UsedCodes.Count != 0)
+                return "FAIL: Vault without gift codes was not read correctly!";
+
+            byte[] unpicked = new byte[raw.Length - 29];
             Array.Copy(raw, unpicked, unpicked.Length);
             DragonStateData automatic = new DragonStateData();
             automatic.EphemeralQaMode = true;
             if (!TryDeserializeStateBinary(unpicked, automatic) || automatic.GoatExp != 3400 || automatic.GetFormStar(MascotKind.Goat) != 2)
                 return "FAIL: Vault without picked star forms was not read correctly!";
 
-            byte[] older = new byte[raw.Length - 12];
+            byte[] older = new byte[raw.Length - 37];
             Array.Copy(raw, older, older.Length);
             DragonStateData upgraded = new DragonStateData();
             upgraded.EphemeralQaMode = true;
             if (!TryDeserializeStateBinary(older, upgraded) || upgraded.GoatExp != 0 || upgraded.PhoenixExp != 1200 || upgraded.DragonExp != 8800)
                 return "FAIL: Vault without goat EXP was not read correctly!";
+
+            string giftFault = TestGiftTrial(raw);
+            if (giftFault != null) return "FAIL: " + giftFault;
 
             // 2. Verify 1-bit tamper detection across body & MAC tag
             byte[] tamperedBody = (byte[])enc.Clone();
@@ -853,6 +889,54 @@ namespace DesktopDragon3D
                 return "FAIL: 1-bit HMAC tamper was NOT rejected!";
 
             return "PASS: Vault AES-256+DPAPI+HMAC & Anti-Cheat Invariants 100% verified (" + enc.Length + " bytes sealed)";
+        }
+
+        // Saves the state and reads it back, as closing and opening the app does.
+        private static DragonStateData Reopen(DragonStateData st)
+        {
+            DragonStateData copy = new DragonStateData();
+            copy.EphemeralQaMode = true;
+            return TryDeserializeStateBinary(SerializeStateBinary(st), copy) ? copy : new DragonStateData();
+        }
+
+        // The state in raw owns skin_gold but not skin_rainbow. Returns what went wrong, or null.
+        private static string TestGiftTrial(byte[] raw)
+        {
+            ShopItemDef gold = ShopCatalog.Find("skin_gold"), rainbow = ShopCatalog.Find("skin_rainbow"), ice = ShopCatalog.Find("plume_ice");
+            DateTime now = DateTime.UtcNow;
+            DragonStateData st = new DragonStateData();
+            st.EphemeralQaMode = true;
+            if (!TryDeserializeStateBinary(raw, st)) return "Vault was not read for the gift test!";
+            st.Wear(gold);
+
+            if (st.CanWear(rainbow) || st.Redeem("DATFREE3h", now) != GiftResult.Unknown || st.CanWear(rainbow)) return "A wrong gift code unlocked something!";
+            if (st.Redeem("  datfree2H ", now) != GiftResult.Accepted || st.TrialLeft != TimeSpan.FromHours(2)) return "The gift code was not accepted for two hours!";
+            foreach (ShopItemDef item in ShopCatalog.Items)
+                if (st.CanWear(item) != (st.Owns(item) || item.Category == EquipCategory.Skin || item.Category == EquipCategory.PhoenixPlumage))
+                    return "The trial lends the wrong gear: " + item.Id;
+            st.Wear(rainbow);
+            st.Wear(ice);
+
+            st = Reopen(st);
+            if (st.GetEquippedItem(EquipCategory.Skin) != rainbow || st.GetEquippedItem(EquipCategory.PhoenixPlumage) != ice) return "Trial gear was lost when the app was reopened!";
+            if (st.Owns(rainbow) || st.SpentPoints != 2900) return "Trial gear was kept as bought!";
+            if (st.TrialLeft > TimeSpan.FromHours(2) || st.TrialLeft < TimeSpan.FromMinutes(119)) return "The trial time was not kept!";
+            if (st.Redeem("DATFREE2h", now) != GiftResult.AlreadyUsed) return "A gift code worked twice!";
+
+            TimeSpan left = st.TrialLeft;
+            st.FollowTrialClock(now.AddHours(-5));
+            if (st.TrialLeft > left) return "Turning the clock back made the trial longer!";
+            st.FollowTrialClock(now.AddHours(-5) + left - TimeSpan.FromSeconds(1));
+            if (!st.IsTrialActive) return "The trial ended too early!";
+            st.FollowTrialClock(now.AddHours(-5) + left);
+            if (st.IsTrialActive) return "The trial did not end!";
+
+            st = Reopen(st);
+            if (st.GetEquippedItem(EquipCategory.Skin) != gold || st.GetEquippedItem(EquipCategory.PhoenixPlumage).Cost != 0) return "Own gear was not put back after the trial!";
+            st.EndTrial();
+            st = Reopen(st);
+            if (st.TrialCode != "" || st.CanWear(rainbow) || st.Redeem("DATFREE2h", now) != GiftResult.AlreadyUsed) return "The code could be used again after the trial!";
+            return null;
         }
     }
 }

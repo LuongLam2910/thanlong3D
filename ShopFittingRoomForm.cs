@@ -435,6 +435,7 @@ namespace DesktopDragon3D
         public ShopItemDef Item { get { return _item; } }
 
         public string Title, Description;       // as the chosen mascot calls the item
+        public bool Lent;                        // not bought: a gift code lets the user wear it for a while
 
         public void UpdateCardState(bool owned, bool equipped, bool previewing, bool canAfford)
         {
@@ -608,14 +609,15 @@ namespace DesktopDragon3D
             DrawButtonPill(g, _rcTryBtn, _isPreviewing ? "✓ Đang Thử" : "Xem Thử", tryBg, tryBd, Color.FromArgb(240, 235, 255), false, 0);
 
             _rcBuyBtn = new RectangleF(btnLeft, 45f, btnW, 42f);
+            string lentMark = Lent ? "\n(dùng thử)" : "";
             if (_isEquipped)
             {
-                DrawButtonPill(g, _rcBuyBtn, "✓ Đang Mặc", Color.FromArgb(30, 112, 76), Color.FromArgb(95, 245, 175), Color.FromArgb(220, 255, 235), false, 0);
+                DrawButtonPill(g, _rcBuyBtn, "✓ Đang Mặc" + lentMark, Color.FromArgb(30, 112, 76), Color.FromArgb(95, 245, 175), Color.FromArgb(220, 255, 235), false, 0);
             }
             else if (_isOwned)
             {
                 Color eqBg = _buyHovered ? Color.FromArgb(118, 90, 28) : Color.FromArgb(92, 70, 22);
-                DrawButtonPill(g, _rcBuyBtn, "Mặc Ngay", eqBg, Color.FromArgb(255, 215, 95), Color.FromArgb(255, 245, 195), false, 0);
+                DrawButtonPill(g, _rcBuyBtn, "Mặc Ngay" + lentMark, eqBg, Color.FromArgb(255, 215, 95), Color.FromArgb(255, 245, 195), false, 0);
             }
             else
             {
@@ -798,6 +800,7 @@ namespace DesktopDragon3D
         // Custom Header & Top Stats
         private Panel _headerPanel;
         private Label _lblTitle;
+        private Button _btnGiftCode;
         private Button _btnOpenArena;
         private Button _btnSwitchCompact;
         private Button _btnClose;
@@ -838,6 +841,7 @@ namespace DesktopDragon3D
 
         public event Action SettingsOrEquipChanged;
         public event Action<ShopItemDef> RealItemEquipped;
+        public event Action GiftCodeRequested;
         public event Action OpenMultiplayerRequested;
         public event Action MascotChanged;
 
@@ -1042,6 +1046,10 @@ namespace DesktopDragon3D
             _lblTitle.MouseMove += OnHeaderMouseMove;
             _lblTitle.MouseUp += OnHeaderMouseUp;
             _headerPanel.Controls.Add(_lblTitle);
+
+            _btnGiftCode = MakeFlatBtn("", new Point(0, 5), new Size(150, 28), Color.FromArgb(28, 104, 78));
+            _btnGiftCode.Click += delegate { if (GiftCodeRequested != null) GiftCodeRequested(); };
+            _headerPanel.Controls.Add(_btnGiftCode);
 
             _btnOpenArena = MakeFlatBtn("⚔ Đấu Trường & Chat", new Point(0, 5), new Size(156, 28), Color.FromArgb(176, 38, 46));
             _btnOpenArena.FlatAppearance.BorderColor = Color.FromArgb(255, 225, 105);
@@ -1271,6 +1279,7 @@ namespace DesktopDragon3D
                 _btnOpenArena.Text = "⚔ Đấu Trường & Chat";
                 _btnOpenArena.Size = new Size(152, 28);
                 _btnOpenArena.Location = new Point(W - 306, 5);
+                _btnGiftCode.Visible = false;       // no room; the menu has the same button
 
                 _statsBar.Bounds = new Rectangle(2, 40, W - 4, 46);
                 _lblLevelRealm.Location = new Point(12, 4);
@@ -1320,6 +1329,8 @@ namespace DesktopDragon3D
                 _btnOpenArena.Text = "⚔ Đấu Trường & Chat";
                 _btnOpenArena.Size = new Size(154, 28);
                 _btnOpenArena.Location = new Point(W - 352, 5);
+                _btnGiftCode.Location = new Point(W - 508, 5);
+                _btnGiftCode.Visible = true;
 
                 _statsBar.Bounds = new Rectangle(2, 40, W - 4, 52);
                 _lblLevelRealm.Location = new Point(16, 6);
@@ -1505,6 +1516,7 @@ namespace DesktopDragon3D
                 _lblPoints.Text = string.Format("{0:N0} Điểm Đổi Quà", _state.AvailablePoints);
             }
 
+            _btnGiftCode.Text = _state.IsTrialActive ? "Dùng thử: " + GiftCodes.FormatLeft(_state.TrialLeft) : "★ Nhập Mã Quà";
             _expFill.Width = Math.Max(6, (int)Math.Round(_expTrack.Width * _state.GetMascotLevelProgress01(kind)));
             _expFill.BackColor = look.PrimaryColor;
             _statsBar.Invalidate();
@@ -1572,12 +1584,25 @@ namespace DesktopDragon3D
             foreach (VisualShopCardControl card in _activeCards)
             {
                 ShopItemDef it = card.Item;
-                bool owned = _state.OwnedItems.Contains(it.Id) || it.Cost == 0;
+                card.Lent = !_state.Owns(it) && _state.CanWear(it);
+                bool owned = _state.CanWear(it);
                 bool equipped = (realEq != null && realEq.Id == it.Id);
                 bool previewing = (prevId == it.Id && (!equipped || _lastTriedItemId == it.Id));
                 bool afford = _state.AvailablePoints >= it.Cost;
                 card.UpdateCardState(owned, equipped, previewing, afford);
             }
+        }
+
+        // A gift code was used, or its time is over.
+        public void OnTrialChanged()
+        {
+            CopyEquippedToPreview();
+            if (_growthTab) ShowStar(_viewStar);
+            else PutGearOnStage();
+            RefreshHeaderStats();
+            RefreshCardStates();
+            _wornGear.Invalidate();
+            Invalidate();
         }
 
         private void OnCardTryClicked(ShopItemDef item)
@@ -1594,15 +1619,14 @@ namespace DesktopDragon3D
 
         private void OnCardBuyOrEquipClicked(ShopItemDef item)
         {
-            bool owned = _state.OwnedItems.Contains(item.Id) || item.Cost == 0;
-            if (!owned)
+            if (!_state.CanWear(item))
             {
                 if (_state.AvailablePoints < item.Cost) return;
                 _state.SpentPoints += item.Cost;
                 _state.OwnedItems.Add(item.Id);
             }
 
-            _state.Equipped[item.Category] = item.Id;
+            _state.Wear(item);
             _previewMap[item.Category] = item.Id;
             _lastTriedItemId = item.Id;
             _state.Save();

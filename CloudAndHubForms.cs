@@ -915,6 +915,7 @@ namespace DesktopDragon3D
         private Button _btnMultiplayer;
         private Button _btnShopCompact;
         private Button _btnShopFull;
+        private Button _btnGiftCode;
         private Button _btnStartup;
         private Button _btnUpdate;
         private Button _btnFps;
@@ -925,6 +926,7 @@ namespace DesktopDragon3D
         public event Action<bool> OpenShopRequested;
         public event Action OpenMultiplayerRequested;
         public event Action OpenMascotRoomRequested;
+        public event Action GiftCodeRequested;
         public event Action ResetPositionsRequested;
         public event Action UpdateRequested;
         public event Action ExitRequested;
@@ -936,7 +938,7 @@ namespace DesktopDragon3D
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
-            Size = new Size(304, 610);
+            Size = new Size(304, 646);
             BackColor = Color.FromArgb(20, 16, 28);
             ForeColor = Color.FromArgb(242, 238, 248);
             Font = new Font("Segoe UI", 8.8f, FontStyle.Regular);
@@ -1127,8 +1129,16 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnShopFull);
 
+            _btnGiftCode = MakeMenuBtn("", new Point(14, 440), new Size(276, 32), Color.FromArgb(28, 104, 78));
+            _btnGiftCode.Click += delegate
+            {
+                Hide();
+                if (GiftCodeRequested != null) GiftCodeRequested();
+            };
+            Controls.Add(_btnGiftCode);
+
             // Bottom Utility Row
-            _btnFps = MakeMenuBtn("", new Point(14, 444), new Size(276, 32), Color.FromArgb(24, 70, 96));
+            _btnFps = MakeMenuBtn("", new Point(14, 480), new Size(276, 32), Color.FromArgb(24, 70, 96));
             _btnFps.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
             _btnFps.Click += delegate
             {
@@ -1139,7 +1149,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnFps);
 
-            _btnStartup = MakeMenuBtn("", new Point(14, 484), new Size(276, 30), Color.FromArgb(34, 30, 48));
+            _btnStartup = MakeMenuBtn("", new Point(14, 520), new Size(276, 30), Color.FromArgb(34, 30, 48));
             _btnStartup.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             _btnStartup.Click += delegate
             {
@@ -1148,12 +1158,12 @@ namespace DesktopDragon3D
             };
             Controls.Add(_btnStartup);
 
-            _btnUpdate = MakeMenuBtn("", new Point(14, 520), new Size(276, 30), Color.FromArgb(34, 30, 48));
+            _btnUpdate = MakeMenuBtn("", new Point(14, 556), new Size(276, 30), Color.FromArgb(34, 30, 48));
             _btnUpdate.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             _btnUpdate.Click += delegate { if (UpdateRequested != null) UpdateRequested(); };
             Controls.Add(_btnUpdate);
 
-            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 558), new Size(156, 32), Color.FromArgb(40, 36, 56));
+            Button btnReset = MakeMenuBtn("Đặt Lại Vị Trí Góc", new Point(14, 594), new Size(156, 32), Color.FromArgb(40, 36, 56));
             btnReset.Font = new Font("Segoe UI", 8.0f, FontStyle.Regular);
             btnReset.Click += delegate
             {
@@ -1161,7 +1171,7 @@ namespace DesktopDragon3D
             };
             Controls.Add(btnReset);
 
-            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 558), new Size(114, 32), Color.FromArgb(92, 28, 36));
+            Button btnExit = MakeMenuBtn("Thoát Rồng", new Point(176, 594), new Size(114, 32), Color.FromArgb(92, 28, 36));
             btnExit.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
             btnExit.Click += delegate
             {
@@ -1230,6 +1240,10 @@ namespace DesktopDragon3D
             _lblNestPct.Text = nPct + "%";
 
             _btnMascot.Text = string.Format("Linh Thú: {0} {1} (Click để Đổi)", MascotCatalog.GetName(mascot), _state.GetStarText(mascot));
+
+            _btnGiftCode.Text = _state.IsTrialActive
+                ? "Đang Dùng Thử Skin: còn " + GiftCodes.FormatLeft(_state.TrialLeft)
+                : "★ Nhập Mã Quà Tặng";
 
             _btnMode.Text = _state.FollowMouseMode
                 ? "✓ Chế độ: Đang Bay Theo Chuột"

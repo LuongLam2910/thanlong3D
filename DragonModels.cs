@@ -1125,6 +1125,13 @@ namespace DesktopDragon3D
         public readonly HashSet<string> OwnedItems = new HashSet<string>();
         public readonly Dictionary<EquipCategory, string> Equipped = new Dictionary<EquipCategory, string>();
 
+        // A gift code that lets the user wear things it does not own for a while.
+        public string TrialCode = "";                                               // "" = no trial
+        public long TrialEndUtc = 0;                                                // both in UTC ticks
+        public long TrialClockUtc = 0;                                              // the time when the trial was last looked at
+        public readonly HashSet<string> UsedCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<EquipCategory, string> WornBeforeTrial = new Dictionary<EquipCategory, string>();
+
         public static readonly RealmInfo[] Realms = new RealmInfo[]
         {
             new RealmInfo(0, 1,  "Ấu Long Sơ Khai",         0, Color.FromArgb(255, 115, 85),  Color.FromArgb(255, 175, 95),  24),
@@ -1349,6 +1356,75 @@ namespace DesktopDragon3D
             }
             List<ShopItemDef> list = ShopCatalog.GetByCategory(cat);
             return list.Count > 0 ? list[0] : null;
+        }
+
+        // ---- Gear that is owned, and gear a gift code lends ----
+        public bool Owns(ShopItemDef item)
+        {
+            return item.Cost == 0 || OwnedItems.Contains(item.Id);
+        }
+
+        public bool CanWear(ShopItemDef item)
+        {
+            return Owns(item) || (IsTrialActive && Array.IndexOf(GiftCodes.Find(TrialCode).Unlocks, item.Category) >= 0);
+        }
+
+        public void Wear(ShopItemDef item)
+        {
+            ShopItemDef worn = GetEquippedItem(item.Category);
+            if (!Owns(item) && Owns(worn)) WornBeforeTrial[item.Category] = worn.Id;
+            Equipped[item.Category] = item.Id;
+        }
+
+        // Takes off everything the user may not wear and puts back what it wore before, or else the free item.
+        public void TakeOffForbiddenGear()
+        {
+            foreach (EquipCategory cat in Enum.GetValues(typeof(EquipCategory)))
+            {
+                string id;
+                ShopItemDef worn = Equipped.TryGetValue(cat, out id) ? ShopCatalog.Find(id) : null;
+                if (worn != null && CanWear(worn)) continue;
+                ShopItemDef before = WornBeforeTrial.TryGetValue(cat, out id) ? ShopCatalog.Find(id) : null;
+                Equipped[cat] = before != null && before.Category == cat && Owns(before) ? id : ShopCatalog.GetByCategory(cat)[0].Id;
+            }
+        }
+
+        public bool IsTrialActive
+        {
+            get { return TrialEndUtc > TrialClockUtc && GiftCodes.Find(TrialCode) != null; }
+        }
+
+        public TimeSpan TrialLeft
+        {
+            get { return TimeSpan.FromTicks(Math.Max(0L, TrialEndUtc - TrialClockUtc)); }
+        }
+
+        // Turning the computer's clock back does not make a trial longer: its end moves back just as far.
+        public void FollowTrialClock(DateTime utcNow)
+        {
+            if (utcNow.Ticks < TrialClockUtc) TrialEndUtc -= TrialClockUtc - utcNow.Ticks;
+            TrialClockUtc = utcNow.Ticks;
+        }
+
+        public GiftResult Redeem(string typed, DateTime utcNow)
+        {
+            GiftCode gift = GiftCodes.Find(typed);
+            if (gift == null) return GiftResult.Unknown;
+            if (UsedCodes.Contains(gift.Code)) return GiftResult.AlreadyUsed;
+            if (TrialCode != "") return GiftResult.TrialRunning;
+            UsedCodes.Add(gift.Code);
+            TrialCode = gift.Code;
+            TrialClockUtc = utcNow.Ticks;
+            TrialEndUtc = (utcNow + gift.Lasts).Ticks;
+            return GiftResult.Accepted;
+        }
+
+        public void EndTrial()
+        {
+            TrialCode = "";
+            TrialEndUtc = 0;
+            TakeOffForbiddenGear();
+            WornBeforeTrial.Clear();
         }
 
         public DragonVisualLoadout GetActiveLoadout()

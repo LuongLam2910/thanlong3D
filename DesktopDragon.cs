@@ -2674,6 +2674,7 @@ namespace DesktopDragon3D
         private DragonShopForm _shopForm;
         private MultiplayerLobbyForm _lobbyForm;
         private MascotRoomForm _mascotForm;
+        private GiftCodeForm _giftForm;
         private readonly UpdateService _updates;
 
         private readonly NotifyIcon _trayIcon;
@@ -2724,6 +2725,7 @@ namespace DesktopDragon3D
             _quickMenuForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
             _quickMenuForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
             _quickMenuForm.OpenMascotRoomRequested += OpenMascotRoom;
+            _quickMenuForm.GiftCodeRequested += OpenGiftCodeWindow;
             _quickMenuForm.ResetPositionsRequested += delegate
             {
                 _nestForm.ResetToDefaultCorner();
@@ -2799,6 +2801,42 @@ namespace DesktopDragon3D
             if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.RefreshAllRoomUi();
         }
 
+        private void OpenGiftCodeWindow()
+        {
+            if (_giftForm == null || _giftForm.IsDisposed)
+            {
+                _giftForm = new GiftCodeForm(_state, _appIcon);
+                _giftForm.Redeemed += OnTrialChanged;
+                _giftForm.Show();
+            }
+            _giftForm.Activate();
+        }
+
+        // Gear lent by a gift code became wearable, or has been taken off again.
+        private void OnTrialChanged()
+        {
+            _room.RecalculateLocalCombatStats(false);
+            RefreshOrbIcon();
+            if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.OnTrialChanged();
+            if (_quickMenuForm.Visible) _quickMenuForm.RefreshMenuState();
+            if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.RefreshRoom();
+            if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.RefreshAllRoomUi();
+        }
+
+        private void FollowTrial()
+        {
+            if (_state.TrialCode == "") return;
+            _state.FollowTrialClock(DateTime.UtcNow);
+            if (!_state.IsTrialActive)
+            {
+                _state.EndTrial();
+                _state.SaveInBackground();
+                OnTrialChanged();
+                _trayIcon.ShowBalloonTip(5000, "Thần Long 3D", "Đã hết giờ dùng thử skin. Linh thú đã mặc lại đồ của bạn.", ToolTipIcon.Info);
+            }
+            if (_giftForm != null && !_giftForm.IsDisposed) _giftForm.RefreshTimeLeft();
+        }
+
         private void RefreshOrbIcon()
         {
             DragonVisualLoadout gear = _state.GetActiveLoadout();
@@ -2825,6 +2863,7 @@ namespace DesktopDragon3D
                     _dragonForm.ShowcaseNewlyEquipped(item);
                 };
                 _shopForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
+                _shopForm.GiftCodeRequested += OpenGiftCodeWindow;
                 _shopForm.Show();
             }
             else
@@ -2939,6 +2978,7 @@ namespace DesktopDragon3D
             if (_uiStatsRefreshAccum >= 0.4)
             {
                 _uiStatsRefreshAccum = 0.0;
+                FollowTrial();
                 if (_shopForm != null && !_shopForm.IsDisposed && _shopForm.Visible)
                     _shopForm.RefreshHeaderStats();
                 if (_lobbyForm != null && !_lobbyForm.IsDisposed && _lobbyForm.Visible)
