@@ -25,7 +25,7 @@ namespace DesktopDragon3D
         public float Cooldown = 5f;             // hồi chiêu
         public float Mana = 0.03f;              // tốn bao nhiêu phần của bình mana đầy: 0.03 = 3%
 
-        public float Power;                     // tổng sát thương khi trúng trọn chiêu: 0.15 = 15% máu, tính theo máu ở cấp sao của người tung
+        public float Power;                     // tổng sát thương khi trúng trọn chiêu: 0.15 = 15% máu, tính theo máu đầy của người tung
         public float Range = 600f;              // tầm xa
         public float Radius = 30f;              // độ to của viên đạn, vùng nổ, cú húc, hoặc nửa bề ngang luồng lửa
         public float Speed = 900f;              // tốc độ viên đạn, tấm lưới hoặc cú lướt

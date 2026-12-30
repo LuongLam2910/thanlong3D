@@ -6,12 +6,14 @@ using System.Globalization;
 namespace DesktopDragon3D
 {
     // =========================================================================
-    // ONE MASCOT IN THE PK ARENA: the player's own, the training partner or a friend's
+    // ONE MASCOT WITH SKILLS: the player's own or a friend's
     // =========================================================================
     internal sealed class PkFighter
     {
         public string Uid = "", Name = "";
-        public bool IsMe, IsBot;
+        public bool IsMe;
+        public bool IsRemote;                   // only its own computer decides what happens to it; here it is just shown
+        public bool Outdated;                   // the friend's version does not know the skills yet
         public MascotKind Kind;
         public int Form = 1, Star = 1, Level = 1;   // Form: the star it shows itself in; Star: the one it has reached, opens the skills
         public DragonCombatStats Stats;
@@ -19,14 +21,16 @@ namespace DesktopDragon3D
         public RealmInfo Look;
 
         public float X, Y, VX, VY;              // middle of the body, in arena units
+        public float Size = 1f;                 // how big it is, compared to a mascot of the big arena
         public float GoalX, GoalY;              // where it is heading; for a friend: where it was last reported
         public float NestX, NestY;
-        public float HomeX = float.NaN, HomeY;  // where its nest stands on its own computer's desktop, if it can be seen there
+        public bool AtNest;                     // on the desktop: it sits on its nest
         public float MouthX = float.NaN, MouthY;    // where fire leaves it; kept up to date by the pictures
         public float Facing = 1f;
         public float AimX, AimY;                // where it is looking for trouble
         public float CastLeft;                  // looks there for a moment after throwing something
         public float DashLeft, DashVX, DashVY;
+        public float KickLeft, KickVX, KickVY;  // on the desktop: being thrown back
 
         public int Hp = 1, MaxHp = 1;
         public float Mana, MaxMana = 1f;
@@ -49,10 +53,10 @@ namespace DesktopDragon3D
 
         public readonly float[] Cooldown = new float[SkillBook.Slots];
         public int Kills, Deaths;
+        public int HeardStates;                 // how many reports of the friend's computer about shield, bonds... were read
 
-        // Only its own computer decides what happens to a friend's mascot; here it is just shown.
-        public bool IsRemote { get { return !IsMe && !IsBot; } }
-        public bool AtHome { get { return Math.Abs(NestX - HomeX) < 1f && Math.Abs(NestY - HomeY) < 1f; } }   // the nest from the desktop
+        public float Body { get { return PkArena.BodyRadius * Size; } }     // so near to its middle it can be hit
+        public bool Held { get { return RootLeft > 0f || StunLeft > 0f || Beam != null; } }     // cannot leave the spot
         public bool Alive { get { return RespawnLeft <= 0f && Hp > 0; } }
         public bool Resting { get { return RestLeft > 0f; } }
         public MascotSkill Skill(int slot) { return SkillBook.Get(Kind, slot, Star); }
@@ -89,7 +93,9 @@ namespace DesktopDragon3D
     internal enum CastResult { Done, Dead, Busy, Locked, Cooling, NoMana }
 
     // =========================================================================
-    // PK ARENA RULES: moving, casting, hitting, falling and telling friends about it.
+    // RULES OF THE SKILLS: casting, hitting and telling friends about it.
+    // On the desktop they are part of the room battle: the mascots fly in their own windows, the room keeps health, falling and
+    // the score, and everybody in the room can be hit. The big arena is a place of its own and does all of that itself.
     // Every player's computer works out the damage to its own mascot from the attacker's known strength,
     // so nobody has to believe a number sent by somebody else.
     // =========================================================================
@@ -97,24 +103,24 @@ namespace DesktopDragon3D
     {
         public const float ViewWidth = 1600f, ViewHeight = 900f, BodyRadius = 52f;      // the view: what one screen shows
         public const float RestSeconds = 5f, NestCooldown = 15f, BreathReach = 280f;
-        private const float Margin = 60f, WalkSpeed = 430f, RespawnSeconds = 4f, SafeSeconds = 2f;
+        public const float WalkSpeed = 430f;
+        private const float Margin = 60f, RespawnSeconds = 4f, SafeSeconds = 2f;
         private const float HaltNear = 115f, HaltFoe = 300f;    // how far from the cursor the mascot stops
         private const float RootBreak = 3f, Tick = SkillBook.FireTick;
 
         private readonly DragonStateData _state;
         private readonly DragonRoomManager _room;
         private readonly Random _rng = new Random();
-        private float _tellAccum, _regenAccum, _botMoveIn, _botCastIn, _botFireFor;
-        private MascotKind _botKind;
+        private float _tellAccum, _regenAccum;
         private float _lookX = 1f, _lookY;      // from the player's mascot to the cursor
+        private float _stayX = float.NaN, _stayY;
 
         public readonly PkPlace Place;
         public readonly float Width, Height;
         public readonly PkFighter Me = new PkFighter();
-        public readonly PkFighter Bot = new PkFighter();
         public readonly List<PkFighter> Fighters = new List<PkFighter>();
         public readonly List<PkShot> Shots = new List<PkShot>();
-        public bool BotFights = true, BotOn = true;
+        public bool Steered;                    // PK is on: the cursor leads the player's mascot
         public bool IsOpen { get; private set; }
 
         // For the pictures: a skill was thrown, went off somewhere, or something is worth telling above a mascot.
@@ -133,118 +139,97 @@ namespace DesktopDragon3D
             _room.ArenaPacketReceived += OnPacket;
             Me.IsMe = true;
             Me.Uid = state.PlayerUid;
-            Bot.IsBot = true;
-            Bot.Name = "Máy Tập Luyện";
-            _botKind = state.ActiveMascot == MascotKind.Dragon ? MascotKind.Phoenix : MascotKind.Dragon;
         }
 
-        public MascotKind BotKind
-        {
-            get { return _botKind; }
-            set
-            {
-                _botKind = value;
-                BotOn = true;
-                if (!IsOpen) return;
-                FollowBot();
-                if (Fighters.Contains(Bot)) Revive(Bot);
-            }
-        }
+        public bool OnDesktop { get { return Place == PkPlace.Desktop; } }
 
-        public int FriendCount { get { return Fighters.Count - (Fighters.Contains(Bot) ? 2 : 1); } }
+        public int FriendCount { get { return Fighters.Count - 1; } }
 
-        // A friend who has PK on as well, but fights at the other place.
+        // A friend who is in the big arena while the player is not.
         public RemoteDragonPeer Elsewhere
         {
             get
             {
-                foreach (RemoteDragonPeer p in _room.Peers.Values)
-                    if (p.InArena && !Fighters.Exists(delegate(PkFighter f) { return f.Uid == p.Uid; })) return p;
+                if (OnDesktop) foreach (RemoteDragonPeer p in _room.Peers.Values) if (p.InArena) return p;
                 return null;
             }
         }
 
-        // start: where the mascot is flying just now. home: where its nest stands, if that can be seen.
-        public void Open(PointF? start = null, PointF? home = null)
+        public void Open()
         {
             if (IsOpen) return;
             IsOpen = true;
-            _room.InArena = true;
             Fighters.Clear();
             Shots.Clear();
             Fighters.Add(Me);
-            foreach (PkFighter f in new PkFighter[] { Me, Bot })
+            Me.NirvanaLeft = Me.NestWait = 0f;
+            Array.Clear(Me.Cooldown, 0, Me.Cooldown.Length);
+            Me.Facing = 1f;
+            if (OnDesktop)
             {
-                f.Kills = f.Deaths = 0;
-                f.NirvanaLeft = f.NestWait = 0f;
-                Array.Clear(f.Cooldown, 0, f.Cooldown.Length);
+                _room.SkillState = TellState;
+                _room.SkillShield = OnShield;
+                LookAtMe();
+                Me.Mana = Me.MaxMana;
+                return;
             }
-            Me.HomeX = home.HasValue ? (float)Math.Round(home.Value.X) : float.NaN;
-            Me.HomeY = home.HasValue ? (float)Math.Round(home.Value.Y) : 0f;
+            _room.InArena = true;
+            Me.Kills = Me.Deaths = 0;
             LookAtMe();
             GiveNests();
-            Me.Facing = 1f;
             Revive(Me);
-            if (start.HasValue)
-            {
-                PointF at = Keep(start.Value.X, start.Value.Y);
-                Me.X = Me.GoalX = at.X;
-                Me.Y = Me.GoalY = at.Y;
-            }
-            FollowBot();
         }
 
         public void Close()
         {
             if (!IsOpen) return;
             IsOpen = false;
+            if (OnDesktop)
+            {
+                _room.SkillState = null;
+                _room.SkillShield = null;
+                return;
+            }
             _room.InArena = false;
             _room.SendArenaPacket("PKB|" + _state.PlayerUid);
         }
 
         public void Forget() { _room.ArenaPacketReceived -= OnPacket; }
 
-        // For whoever has no nest on the desktop, or one where somebody else's already is.
-        private static readonly PointF[] Nests = new PointF[]
-        {
-            new PointF(190f, 470f), new PointF(1410f, 470f), new PointF(190f, 180f), new PointF(1410f, 180f), new PointF(190f, 740f),
-            new PointF(1410f, 740f), new PointF(620f, 160f), new PointF(980f, 160f), new PointF(800f, 700f), new PointF(500f, 700f)
-        };
-
-        // Everybody keeps the nest from their desktop as long as it is not in the way of another one.
-        // Going by the order of the ids gives the same places on all computers.
+        // Everybody in the big arena gets a nest far from the others. Going by the order of the ids gives the same places on all computers.
         private void GiveNests()
         {
             List<PkFighter> order = new List<PkFighter>(Fighters);
-            order.Sort(delegate(PkFighter a, PkFighter b)
-            {
-                if (a.IsBot != b.IsBot) return a.IsBot ? 1 : -1;
-                return string.CompareOrdinal(a.Uid, b.Uid);
-            });
+            order.Sort(delegate(PkFighter a, PkFighter b) { return string.CompareOrdinal(a.Uid, b.Uid); });
             List<PointF> taken = new List<PointF>();
-            PointF[] nests = Place == PkPlace.Stage ? PkStage.Nests : Nests;
             foreach (PkFighter f in order)
             {
-                PointF at = new PointF(f.HomeX, f.HomeY);
-                if (Room(at, taken) < 300f) at.X = Width - at.X;
-                if (Room(at, taken) < 300f)
-                {
-                    at = nests[0];
-                    foreach (PointF n in nests) if (Room(n, taken) > Room(at, taken)) at = n;
-                }
+                PointF at = PkStage.Nests[0];
+                foreach (PointF n in PkStage.Nests) if (Room(n, taken) > Room(at, taken)) at = n;
                 f.NestX = at.X;
                 f.NestY = at.Y;
                 taken.Add(at);
             }
         }
 
-        // How far it is from there to the nearest nest; nothing for a place that is not known.
+        // How far it is from there to the nearest nest.
         private static float Room(PointF at, List<PointF> taken)
         {
-            if (float.IsNaN(at.X)) return 0f;
             float least = 5000f;
             foreach (PointF t in taken) least = Math.Min(least, (float)Math.Sqrt((t.X - at.X) * (t.X - at.X) + (t.Y - at.Y) * (t.Y - at.Y)));
             return least;
+        }
+
+        // On the desktop: where a mascot is, told by the window it flies in.
+        public void Put(PkFighter f, float x, float y, PointF mouth, float facing, float size, bool atNest)
+        {
+            f.X = x;
+            f.Y = y;
+            f.MouthX = mouth.X;
+            f.MouthY = mouth.Y;
+            f.Size = size;
+            f.AtNest = atNest;
+            if (f.IsRemote || !Steered || f.GoingHome || f.Resting) f.Facing = facing;
         }
 
         // ------------------------------------------------------------ orders
@@ -258,12 +243,18 @@ namespace DesktopDragon3D
             // With the cursor close by, the mouth may already be past it: then only the direction counts.
             Me.AimX = far > 300f ? x : Me.X + _lookX * 300f;
             Me.AimY = far > 300f ? y : Me.Y + _lookY * 300f;
+            if (Me.DashLeft > 0f || Me.KickLeft > 0f || Me.Held || Me.GoingHome) _stayX = float.NaN;
             if (Me.GoingHome || Me.Resting || !Me.Alive) return;
 
             float halt = HaltNear;
             foreach (PkFighter o in Fighters)
                 if (o != Me && o.Alive && (o.X - x) * (o.X - x) + (o.Y - y) * (o.Y - y) < 170f * 170f) halt = HaltFoe;
+            // Hovers where it has stopped. Still on its way there while the cursor has come back to it: stops right here instead.
+            float gone = (Me.X - _stayX) * (Me.X - _stayX) + (Me.Y - _stayY) * (Me.Y - _stayY);
+            if (OnDesktop && far <= halt && gone < 60f * 60f) { Me.GoalX = _stayX; Me.GoalY = _stayY; return; }
             PointF goal = far <= halt ? new PointF(Me.X, Me.Y) : Keep(x - dx / far * halt, y - dy / far * halt);
+            _stayX = goal.X;
+            _stayY = goal.Y;
             Me.GoalX = goal.X;
             Me.GoalY = goal.Y;
         }
@@ -281,6 +272,15 @@ namespace DesktopDragon3D
             if (!f.Alive || f.NestWait > 0f || f.Resting || f.Beam != null) return false;
             f.GoingHome = true;
             return true;
+        }
+
+        // PK is switched off: whatever the player had begun is over. What friends have done to the mascot goes on.
+        public void Stop()
+        {
+            Steered = Me.Firing = false;
+            Me.VolleysLeft = 0;
+            EndBeam(Me);
+            LeaveHome();
         }
 
         public void LeaveHome()
@@ -310,7 +310,7 @@ namespace DesktopDragon3D
             f.Mana -= f.Cost(slot);
             PointF from = f.Mouth;
             Launch(f, slot, from, aim, true);
-            if (f.IsMe) TellSkill("PKC", slot, from, aim);
+            if (f.IsMe) TellSkill(OnDesktop ? "SKC" : "PKC", slot, from, aim);
             return CastResult.Done;
         }
 
@@ -339,6 +339,7 @@ namespace DesktopDragon3D
                 if (skill.Heal > 0f) Heal(f, (int)Math.Round(f.MaxHp * skill.Heal), true);
                 if (skill.Shield > 0f) { f.Shield = f.ShieldMax = f.MaxHp * skill.Shield; f.ShieldLeft = skill.ShieldFor; }
                 if (skill.Haste > 0f) { f.HasteBy = skill.Haste; f.HasteLeft = skill.HasteFor; }
+                _stayX = float.NaN;
             }
 
             bool aroundSelf = skill.Shape == SkillShape.Dash || (skill.Shape == SkillShape.Blast && skill.Range <= 0f);
@@ -406,8 +407,7 @@ namespace DesktopDragon3D
         {
             if (!IsOpen) return;
             LookAtMe();
-            FollowFriends();
-            FollowBot();
+            if (OnDesktop) FollowRoom(); else FollowFriends();
 
             _regenAccum += dt;
             bool regen = _regenAccum >= 1f;
@@ -416,19 +416,25 @@ namespace DesktopDragon3D
             {
                 PkFighter f = Fighters[i];
                 RunTimers(f, dt);
-                if (f.IsRemote) { Glide(f, dt); continue; }
-                if (regen && f.Alive) Heal(f, (int)Math.Round(f.MaxHp * SkillBook.Regen), false);
-                if (f.IsBot) Think(dt);
+                if (f.IsRemote) { if (!OnDesktop) Glide(f, dt); continue; }
+                if (regen && f.Alive && !OnDesktop) Heal(f, (int)Math.Round(f.MaxHp * SkillBook.Regen), false);
                 RunVolleys(f, dt);
-                Move(f, dt);
+                if (!OnDesktop) Move(f, dt);
+                else
+                {
+                    f.DashLeft = Less(f.DashLeft, dt);
+                    f.KickLeft = Less(f.KickLeft, dt);
+                    if (Steered) LookAhead(f);
+                }
                 RunNest(f, dt);
                 RunBurn(f, dt);
             }
-            for (int i = 0; i < Fighters.Count; i++) Breathe(Fighters[i], dt);
+            if (!OnDesktop) for (int i = 0; i < Fighters.Count; i++) Breathe(Fighters[i], dt);
 
             for (int i = 0; i < Shots.Count; i++) StepShot(Shots[i], dt);
             Shots.RemoveAll(delegate(PkShot s) { return s.Done; });
 
+            if (OnDesktop) return;      // the room tells the rest together with the state of the mascot
             _tellAccum += dt;
             if (_tellAccum >= 0.055f)
             {
@@ -442,9 +448,93 @@ namespace DesktopDragon3D
             MascotKind kind = _state.ActiveMascot;
             Refresh(Me, _state.PlayerNickname, kind, _state.GetFormStar(kind), _state.GetMascotStar(kind), _state.GetCurrentLevel(),
                 _room.LocalStats, _state.GetActiveLoadout(), _state.GetActiveLook());
+            if (!OnDesktop) return;
+            bool was = Me.Alive;
+            Me.MaxHp = Math.Max(1, _room.LocalMaxHp);
+            Me.Hp = _room.LocalHp;
+            Me.RespawnLeft = _room.LocalRespawnTimer;
+            Me.SafeLeft = _room.LocalInvulnTimer;
+            Me.NirvanaLeft = _room.LocalNirvanaCooldown;
+            Me.Kills = _room.LocalKills;
+            Me.Deaths = _room.LocalDeaths;
+            if (was == Me.Alive) return;
+            Drop(Me);
+            if (Me.Alive) Me.Mana = Me.MaxMana;
         }
 
-        private static void Refresh(PkFighter f, string name, MascotKind kind, int form, int star, int level, DragonCombatStats stats, DragonVisualLoadout gear, RealmInfo look)
+        // The room battle goes on: everybody who is in it can use skills and be hit by them.
+        private void FollowRoom()
+        {
+            for (int i = Fighters.Count - 1; i >= 0; i--)
+            {
+                PkFighter f = Fighters[i];
+                RemoteDragonPeer peer;
+                if (!f.IsRemote || _room.Peers.TryGetValue(f.Uid, out peer) && !peer.InArena && !_room.InArena) continue;
+                Fighters.RemoveAt(i);
+                Shots.RemoveAll(delegate(PkShot s) { return s.Owner == f; });
+            }
+            if (_room.InArena) return;
+            foreach (RemoteDragonPeer peer in _room.Peers.Values)
+            {
+                if (peer.InArena || !peer.PoseInitialized) continue;
+                PkFighter f = Fighters.Find(delegate(PkFighter o) { return o.Uid == peer.Uid; });
+                if (f == null)      // where exactly it is, its window will tell from now on
+                    Fighters.Add(f = new PkFighter { Uid = peer.Uid, IsRemote = true, X = peer.SmoothNormX * Width, Y = peer.SmoothNormY * Height });
+                Refresh(f, peer);
+                f.MaxHp = Math.Max(1, peer.MaxHp);
+                f.Hp = peer.CurrentHp;
+                f.RespawnLeft = peer.RespawnTimer;
+                f.SafeLeft = peer.InvulnTimer;
+                f.Kills = peer.Kills;
+                f.Deaths = peer.Deaths;
+                f.Outdated = peer.SkillState == null;
+                if (!f.Alive) Drop(f);
+                if (peer.SkillState == null || peer.StateCount == f.HeardStates) continue;
+                f.HeardStates = peer.StateCount;
+                ReadState(f, peer.SkillState.Split(','));
+            }
+        }
+
+        // Shield, tied, burning, stunned, pouring fire and in which direction, resting, protected.
+        private string TellState()
+        {
+            return string.Format(CultureInfo.InvariantCulture, "{0:F0},{1:F1},{2:F1},{3:F1},{4},{5:F3},{6},{7:F1}",
+                Me.Shield, Me.RootLeft, Me.BurnLeft, Me.StunLeft, Me.Beam != null ? 1 : 0, Me.Beam != null ? Me.Beam.Angle : 0f, Me.Resting ? 1 : 0, Me.SafeLeft);
+        }
+
+        private void ReadState(PkFighter f, string[] p)
+        {
+            float[] v;
+            if (!Numbers(p, 0, 8, out v)) return;
+            ShowShield(f, v[0]);
+            f.RootLeft = Math.Max(0f, Math.Min(6f, v[1]));
+            f.BurnLeft = Math.Max(0f, Math.Min(6f, v[2]));
+            f.StunLeft = Math.Max(0f, Math.Min(6f, v[3]));
+            if (f.Beam != null)
+            {
+                if (v[4] < 0.5f) { if (f.Beam.Age > 0.5f) EndBeam(f); }
+                else
+                {
+                    PointF m = f.Mouth;
+                    f.AimX = m.X + (float)Math.Cos(v[5]) * 600f;
+                    f.AimY = m.Y + (float)Math.Sin(v[5]) * 600f;
+                }
+            }
+            f.RestLeft = v[6] > 0.5f ? 1f : 0f;
+            RemoteDragonPeer peer;
+            if (_room.Peers.TryGetValue(f.Uid, out peer)) peer.InvulnTimer = Math.Max(peer.InvulnTimer, Math.Min(3f, v[7]));
+        }
+
+        private void ShowShield(PkFighter f, float shield)
+        {
+            shield = Math.Max(0f, Math.Min(f.MaxHp, shield));
+            if (shield > f.Shield + 1f) f.ShieldMax = shield;
+            else if (shield > 0f && !OnDesktop) Wound(f, (int)(f.Shield - shield), false, true);
+            f.Shield = shield;
+            f.ShieldLeft = shield > 0f ? 1f : 0f;
+        }
+
+        private void Refresh(PkFighter f, string name, MascotKind kind, int form, int star, int level, DragonCombatStats stats, DragonVisualLoadout gear, RealmInfo look)
         {
             f.Name = name;
             f.Kind = kind;
@@ -454,16 +544,18 @@ namespace DesktopDragon3D
             f.Stats = stats;
             f.Gear = gear;
             f.Look = look;
-            int maxHp = SkillBook.HpOf(star), maxMana = SkillBook.ManaOf(star);
-            if (f.MaxHp == maxHp) { f.MaxMana = maxMana; return; }
-            // Another star: as wounded and as tired as before, not healed.
-            if (!f.IsRemote && f.Hp > 0) f.Hp = Math.Max(1, (int)Math.Round((double)f.Hp * maxHp / f.MaxHp));
-            f.Mana *= maxMana / f.MaxMana;
-            f.MaxHp = maxHp;
+            float maxMana = SkillBook.ManaOf(star);
+            // Another star: as tired as before.
+            if (f.MaxMana != maxMana) f.Mana *= maxMana / f.MaxMana;
             f.MaxMana = maxMana;
+            if (OnDesktop) return;      // there the room keeps the health
+            int maxHp = SkillBook.HpOf(star);
+            if (f.MaxHp == maxHp) return;
+            if (!f.IsRemote && f.Hp > 0) f.Hp = Math.Max(1, (int)Math.Round((double)f.Hp * maxHp / f.MaxHp));
+            f.MaxHp = maxHp;
         }
 
-        private static void Refresh(PkFighter f, RemoteDragonPeer peer)
+        private void Refresh(PkFighter f, RemoteDragonPeer peer)
         {
             Refresh(f, peer.Nickname, peer.Kind, peer.FormStar, peer.BattleStar, peer.Level, peer.Stats, peer.VisualLoadout, peer.Look);
         }
@@ -480,31 +572,6 @@ namespace DesktopDragon3D
                 Shots.RemoveAll(delegate(PkShot s) { return s.Owner == f; });
                 GiveNests();
             }
-        }
-
-        // The training partner steps in when no friend is there.
-        private void FollowBot()
-        {
-            bool wanted = BotOn;
-            for (int i = 0; i < Fighters.Count; i++) if (Fighters[i].IsRemote) wanted = false;
-            if (!wanted)
-            {
-                if (Fighters.Remove(Bot)) Shots.RemoveAll(delegate(PkShot s) { return s.Owner == Bot; });
-                return;
-            }
-
-            // As strong as the player's own mascot, so that training is a fair fight.
-            int star = _state.GetMascotStar(_state.ActiveMascot);
-            RealmInfo look = MascotCatalog.GetLook(_botKind, star);
-            DragonCombatStats stats = _botKind == MascotKind.Phoenix
-                ? CombatStatsCalculator.Compute(Me.Level, _state.Equipped, star, _state.GetBattleDragonStar())
-                : CombatStatsCalculator.Compute(Me.Level, _state.Equipped, 0, star);
-            Refresh(Bot, Bot.Name, _botKind, star, star, Me.Level, stats, DragonVisualLoadout.FromDictionary(null, look, _botKind), look);
-            if (Fighters.Contains(Bot)) return;
-            Fighters.Add(Bot);
-            GiveNests();
-            Bot.Facing = -1f;
-            Revive(Bot);
         }
 
         private static float Less(float v, float dt) { return Math.Max(0f, v - dt); }
@@ -524,14 +591,14 @@ namespace DesktopDragon3D
             f.SafeLeft = Less(f.SafeLeft, dt);
             f.NestWait = Less(f.NestWait, dt);
             f.ShieldLeft = Less(f.ShieldLeft, dt);
-            if (f.ShieldLeft <= 0f && !f.IsRemote) f.Shield = 0f;
+            if (f.ShieldLeft <= 0f && (OnDesktop || !f.IsRemote)) f.Shield = 0f;
             if (f.IsRemote && f.VolleysLeft > 0)
             {
                 f.VolleyIn -= dt;
                 if (f.VolleyIn < -1.5f) f.VolleysLeft = 0;      // the message about the next one got lost
             }
             if (!f.IsRemote && f.Alive) f.Mana = Math.Min(f.MaxMana, f.Mana + f.MaxMana * SkillBook.ManaRegen * dt);
-            if (f.RespawnLeft <= 0f) return;
+            if (f.RespawnLeft <= 0f || OnDesktop) return;
             f.RespawnLeft = Less(f.RespawnLeft, dt);
             if (f.RespawnLeft > 0f || f.IsRemote) return;
             Revive(f);
@@ -545,12 +612,8 @@ namespace DesktopDragon3D
             f.MaxMana = SkillBook.ManaOf(f.Star);
             f.Hp = f.MaxHp;
             f.Mana = f.MaxMana;
-            f.Owed = 0f;
-            f.RespawnLeft = f.StunLeft = f.SlowLeft = f.HasteLeft = f.DashLeft = f.Shield = f.ShieldLeft = f.VX = f.VY = 0f;
-            f.RootLeft = f.RootSafe = f.BurnLeft = f.RestLeft = 0f;
-            f.VolleysLeft = 0;
-            f.GoingHome = false;
-            EndBeam(f);
+            f.RespawnLeft = f.VX = f.VY = 0f;
+            Drop(f);
             f.SafeLeft = SafeSeconds;
             PointF at = Keep(f.NestX, f.NestY);
             f.X = f.GoalX = at.X;
@@ -558,6 +621,15 @@ namespace DesktopDragon3D
             f.AimX = Width * 0.5f;
             f.AimY = f.Y;
             f.MouthX = float.NaN;
+        }
+
+        // Whatever it was doing and whatever had been done to it is over.
+        private static void Drop(PkFighter f)
+        {
+            f.Owed = f.StunLeft = f.SlowLeft = f.HasteLeft = f.DashLeft = f.KickLeft = f.Shield = f.ShieldLeft = f.RootLeft = f.RootSafe = f.BurnLeft = f.RestLeft = 0f;
+            f.VolleysLeft = 0;
+            f.GoingHome = f.Firing = false;
+            EndBeam(f);
         }
 
         private static void EndBeam(PkFighter f)
@@ -577,7 +649,15 @@ namespace DesktopDragon3D
             f.VolleyIn += f.Skill(f.VolleySlot).VolleyGap;
             PointF from = f.Mouth, aim = new PointF(f.AimX, f.AimY);
             Launch(f, f.VolleySlot, from, aim, false);
-            if (f.IsMe) TellSkill("PKV", f.VolleySlot, from, aim);
+            if (f.IsMe) TellSkill(OnDesktop ? "SKV" : "PKV", f.VolleySlot, from, aim);
+        }
+
+        // Steered by the cursor it looks at it; while it pours out fire it looks along the fire.
+        private static void LookAhead(PkFighter f)
+        {
+            if (!f.Alive || f.GoingHome || f.Resting) return;
+            if (f.Beam != null) f.Facing = Math.Cos(f.Beam.Angle) >= 0.0 ? 1f : -1f;
+            else if (Math.Abs(f.AimX - f.X) > (f.Firing ? 12f : 60f)) f.Facing = f.AimX > f.X ? 1f : -1f;
         }
 
         private void Move(PkFighter f, float dt)
@@ -640,11 +720,16 @@ namespace DesktopDragon3D
         {
             if (f.GoingHome && f.Alive)
             {
-                PointF at = Keep(f.NestX, f.NestY);     // it may stand in the very corner of the screen
-                f.GoalX = at.X;
-                f.GoalY = at.Y;
-                float dx = f.X - f.GoalX, dy = f.Y - f.GoalY;
-                if (dx * dx + dy * dy < 30f * 30f)
+                bool there = f.AtNest || _state.NestHidden;     // without a nest on the desktop it rests where it is
+                if (!OnDesktop)
+                {
+                    PointF at = Keep(f.NestX, f.NestY);
+                    f.GoalX = at.X;
+                    f.GoalY = at.Y;
+                    float dx = f.X - f.GoalX, dy = f.Y - f.GoalY;
+                    there = dx * dx + dy * dy < 30f * 30f;
+                }
+                if (there)
                 {
                     f.GoingHome = false;
                     f.RestLeft = RestSeconds;
@@ -654,6 +739,7 @@ namespace DesktopDragon3D
             if (!f.Resting) return;
             f.RestLeft = Less(f.RestLeft, dt);
             f.SafeLeft = Math.Max(f.SafeLeft, 0.1f);
+            if (OnDesktop) _room.LocalInvulnTimer = Math.Max(_room.LocalInvulnTimer, 0.1f);
             f.BurnLeft = 0f;
             f.Mana = Math.Min(f.MaxMana, f.Mana + f.MaxMana * SkillBook.NestMana * dt);
             if (f.Mana >= f.MaxMana || !f.Alive) f.RestLeft = 0f;
@@ -661,59 +747,11 @@ namespace DesktopDragon3D
         }
 
         // Whoever attacks is no longer protected, neither by the nest nor by having just come back.
-        private static void BreakRest(PkFighter f)
+        private void BreakRest(PkFighter f)
         {
             if (f.Resting) { f.RestLeft = 0f; f.NestWait = NestCooldown; }
             f.SafeLeft = Math.Min(f.SafeLeft, 0f);
-        }
-
-        // ------------------------------------------------------------ training partner
-
-        private void Think(float dt)
-        {
-            Bot.Firing = false;
-            if (!BotFights)
-            {
-                // In the big arena its nest would be out of sight.
-                Bot.GoalX = Place == PkPlace.Stage ? Width * 0.5f : Bot.NestX;
-                Bot.GoalY = Bot.NestY;
-                Bot.AimX = Me.X;
-                Bot.AimY = Me.Y;
-                return;
-            }
-            if (!Bot.Alive) return;
-
-            // Its aim lags behind, so that dodging pays.
-            float ease = 1f - (float)Math.Exp(-4f * dt);
-            Bot.AimX += (Me.X - Bot.AimX) * ease;
-            Bot.AimY += (Me.Y - Bot.AimY) * ease;
-            if (Bot.Resting || Bot.GoingHome) return;
-            if (Bot.Mana < Bot.Cost(0) && Bot.NestWait <= 0f && GoHome(Bot)) return;
-
-            _botMoveIn -= dt;
-            if (_botMoveIn <= 0f)
-            {
-                _botMoveIn = 0.7f + (float)_rng.NextDouble() * 0.9f;
-                double a = _rng.NextDouble() * Math.PI * 2.0;
-                float far = 240f + (float)_rng.NextDouble() * 260f;
-                PointF goal = Keep(Me.X + (float)Math.Cos(a) * far, Me.Y + (float)Math.Sin(a) * far * 0.7f);
-                Bot.GoalX = goal.X;
-                Bot.GoalY = goal.Y;
-            }
-            if (!Me.Alive || Me.SafeLeft > 0f) return;
-
-            float dx = Me.X - Bot.X, dy = Me.Y - Bot.Y, gap = (float)Math.Sqrt(dx * dx + dy * dy);
-            _botFireFor -= dt;
-            if (_botFireFor < -1.2f && gap < BreathReach) _botFireFor = 0.8f + (float)_rng.NextDouble();
-            Bot.Firing = _botFireFor > 0f && gap < BreathReach * 1.3f;
-
-            _botCastIn -= dt;
-            if (_botCastIn > 0f) return;
-            _botCastIn = 0.8f + (float)_rng.NextDouble() * 1.1f;
-            int slot = _rng.Next(SkillBook.Slots);
-            MascotSkill skill = Bot.Skill(slot);
-            if (skill.Shape == SkillShape.Aura ? Bot.Hp > Bot.MaxHp * 0.85f : gap > Math.Max(skill.Range, skill.Radius) + 60f) return;
-            Cast(Bot, slot, new PointF(Bot.AimX + Me.VX * 0.2f + _rng.Next(-45, 46), Bot.AimY + Me.VY * 0.2f + _rng.Next(-45, 46)));
+            if (OnDesktop) _room.LocalInvulnTimer = 0f;
         }
 
         // ------------------------------------------------------------ hits
@@ -738,7 +776,7 @@ namespace DesktopDragon3D
                 PkFighter o = Fighters[i];
                 if (o == f || !o.Alive) continue;
                 float ox = o.X - m.X, oy = o.Y - m.Y, along = ox * dx + oy * dy;
-                if (along < -20f || along > reach + BodyRadius || Math.Abs(oy * dx - ox * dy) > 20f + Math.Max(0f, along) * 0.24f + BodyRadius) continue;
+                if (along < -20f || along > reach + o.Body || Math.Abs(oy * dx - ox * dy) > 20f + Math.Max(0f, along) * 0.24f + o.Body) continue;
                 if (f.Stats.HasSplash) Hurt(f, o, SkillBook.FirePower, 1f);
                 else if (along < best) { best = along; nearest = o; }
                 if (!o.IsRemote && o.SafeLeft <= 0f && f.Stats.SlowOnHit > 0.01f && o.SlowLeft < 1f) { o.SlowBy = 0.28f; o.SlowLeft = 1.4f; }
@@ -749,8 +787,10 @@ namespace DesktopDragon3D
         private void StepShot(PkShot s, float dt)
         {
             float x0 = s.X, y0 = s.Y;
-            s.Age += dt;
             SkillShape shape = s.Skill.Shape;
+            // Breast to breast the mouth is already past the other one: the first bit of the way starts inside the thrower.
+            if (s.Age <= 0f && (shape == SkillShape.Bolt || shape == SkillShape.Net)) { x0 = s.Owner.X; y0 = s.Owner.Y; }
+            s.Age += dt;
             if (shape == SkillShape.Beam) { StepBeam(s, dt); return; }
             if (shape == SkillShape.Blast)
             {
@@ -811,7 +851,10 @@ namespace DesktopDragon3D
                 PkFighter o = Fighters[i];
                 if (o == f || !o.Alive) continue;
                 float ox = o.X - s.X, oy = o.Y - s.Y, along = ox * dx + oy * dy;
-                if (along < -20f || along > s.Skill.Range + BodyRadius * 0.5f || Math.Abs(oy * dx - ox * dy) > s.Skill.Radius + BodyRadius * 0.8f) continue;
+                bool within = along > -20f && along < s.Skill.Range + o.Body * 0.5f && Math.Abs(oy * dx - ox * dy) < s.Skill.Radius + o.Body * 0.8f;
+                // Breast to breast the mouth is already past the other one: the fire takes hold all the same.
+                bool touching = (o.X - f.X) * (o.X - f.X) + (o.Y - f.Y) * (o.Y - f.Y) < (o.Body + 20f) * (o.Body + 20f);
+                if (!within && !touching) continue;
                 Hurt(f, o, s.Skill.PowerPerHit, s.Skill.AgainstShield);
                 if (SkillLanded != null) SkillLanded(f, s.Skill, o.X, o.Y);
             }
@@ -829,7 +872,7 @@ namespace DesktopDragon3D
         private bool Touches(PkShot s, float x0, float y0)
         {
             foreach (PkFighter f in Fighters)
-                if (f != s.Owner && f.Alive && Near(s, f, x0, y0, BodyRadius)) return true;
+                if (f != s.Owner && f.Alive && Near(s, f, x0, y0, f.Body)) return true;
             return false;
         }
 
@@ -841,7 +884,7 @@ namespace DesktopDragon3D
             for (int i = 0; i < Fighters.Count; i++)
             {
                 PkFighter f = Fighters[i];
-                if (f == s.Owner || !f.Alive || s.Struck.Contains(f) || !Near(s, f, x0, y0, radius + BodyRadius)) continue;
+                if (f == s.Owner || !f.Alive || s.Struck.Contains(f) || !Near(s, f, x0, y0, radius + f.Body)) continue;
                 s.Struck.Add(f);
                 Strike(s, f);
                 if (wide) continue;
@@ -884,6 +927,10 @@ namespace DesktopDragon3D
                 float dx = f.X - by.X, dy = f.Y - by.Y, far = Math.Max(1f, (float)Math.Sqrt(dx * dx + dy * dy));
                 f.VX += dx / far * skill.Push * 10f;
                 f.VY += dy / far * skill.Push * 10f;
+                f.KickLeft = 0.15f;
+                if (f.IsMe) _stayX = float.NaN;
+                f.KickVX = dx / far * skill.Push / 0.15f;
+                f.KickVY = dy / far * skill.Push / 0.15f;
             }
         }
 
@@ -896,38 +943,60 @@ namespace DesktopDragon3D
             Hurt(f.BurnBy, f, f.BurnTick, 1f);
         }
 
-        // share: of the health a mascot of the attacker's star has. Gear and armour do not change it, so a skill
-        // always takes what its description says.
+        // share: of the attacker's own full health. Armour does not change it, so between equals a skill always takes what
+        // its description says.
         private void Hurt(PkFighter by, PkFighter f, float share, float againstShield)
         {
-            if (f.SafeLeft > 0f || !f.Alive || share <= 0f) return;
-            f.Owed += SkillBook.HpOf(by.Star) * share;
+            if (f.SafeLeft > 0f || !f.Alive || share <= 0f || OnDesktop && !_room.PvpEnabled) return;
+            if (f.Outdated)
+            {
+                if (by.IsMe) Say(f, "Bạn này chưa cập nhật app", Color.FromArgb(214, 214, 226), false);
+                return;
+            }
+            f.Owed += by.MaxHp * share;
             int damage = (int)(f.Owed + 0.01f);
             f.Owed -= damage;
             if (!by.IsRemote && by.Alive && by.Stats.LifeSteal > 0.01f) Heal(by, (int)Math.Round(damage * by.Stats.LifeSteal), false);
-            if (f.IsRemote) return;     // its own computer does the rest and reports the health that is left
+            if (f.IsRemote)
+            {
+                // Its own computer does the rest and reports the health that is left. In the room the attacker sees at once what it did.
+                if (!OnDesktop) return;
+                RemoteDragonPeer peer;
+                if (_room.Peers.TryGetValue(f.Uid, out peer)) peer.HitFlashTimer = 0.16f;
+                if (by.IsMe) Wound(f, damage, false, f.Shield > 0f);
+                return;
+            }
 
             f.FlashLeft = 0.18f;
-            if (f.Shield > 0f)
-            {
-                float onShield = damage * againstShield;
-                if (onShield < f.Shield) { f.Shield -= onShield; Wound(f, (int)onShield, false, true); return; }
-                Wound(f, (int)f.Shield, false, true);
-                damage = (int)((onShield - f.Shield) / againstShield);
-                f.Shield = 0f;
-                f.ShieldLeft = 0f;
-                Say(f, "VỠ KHIÊN!", Color.FromArgb(150, 225, 255), true);
-                if (damage <= 0) return;
-            }
+            damage = OnShield(f, damage, againstShield);
+            if (damage <= 0) return;
             Wound(f, damage, false, false);
+            if (OnDesktop) { _room.TakeSkillHit(by.Uid, damage); f.Hp = _room.LocalHp; return; }
             f.Hp = Math.Max(0, f.Hp - damage);
             if (f.Hp == 0) Fall(f, by);
+        }
+
+        // Ordinary fire of the room battle is caught by the shield as well.
+        private int OnShield(int damage) { return OnShield(Me, damage, 1f); }
+
+        // How much of the damage gets through.
+        private int OnShield(PkFighter f, int damage, float againstShield)
+        {
+            if (f.Shield <= 0f) return damage;
+            float onShield = damage * againstShield;
+            if (onShield < f.Shield) { f.Shield -= onShield; Wound(f, (int)onShield, false, true); return 0; }
+            Wound(f, (int)f.Shield, false, true);
+            damage = (int)((onShield - f.Shield) / againstShield);
+            f.Shield = f.ShieldLeft = 0f;
+            Say(f, "VỠ KHIÊN!", Color.FromArgb(150, 225, 255), true);
+            return damage;
         }
 
         private void Heal(PkFighter f, int amount, bool tell)
         {
             if (!f.Alive || amount <= 0) return;
             f.Hp = Math.Min(f.MaxHp, f.Hp + amount);
+            if (OnDesktop) _room.LocalHp = Math.Max(_room.LocalHp, f.Hp);
             if (tell) Say(f, "+" + amount.ToString("N0"), Color.FromArgb(120, 255, 160), false);
         }
 
@@ -945,10 +1014,7 @@ namespace DesktopDragon3D
             }
             f.Deaths++;
             f.RespawnLeft = RespawnSeconds;
-            f.DashLeft = f.Shield = f.BurnLeft = f.RootLeft = 0f;
-            f.VolleysLeft = 0;
-            f.GoingHome = f.Firing = false;
-            EndBeam(f);
+            Drop(f);
             Say(f, "GỤC NGÃ!", Color.FromArgb(255, 120, 90), true);
             if (!by.IsRemote) by.Kills++;
             else if (f.IsMe) _room.SendArenaPacket("PKK|" + _state.PlayerUid + "|" + Guid.NewGuid().ToString("N").Substring(0, 8) + "|" + by.Uid);
@@ -972,8 +1038,8 @@ namespace DesktopDragon3D
         }
 
         // ------------------------------------------------------------ friends
-        // PKS state (18 a second), PKC a skill was cast, PKV its next volley, PKK "you beat me", PKB left the arena.
-        // Older versions of the app do not know these and skip them.
+        // In the room battle: SKC a skill was cast, SKV its next volley. In the big arena: PKS state (18 a second), PKC and PKV
+        // the same as those two, PKK "you beat me", PKB left the arena. Older versions of the app do not know these and skip them.
 
         private const int FlagFiring = 1, FlagResting = 2, FlagBeam = 4;
         private const float NoHome = -9999f;
@@ -991,13 +1057,18 @@ namespace DesktopDragon3D
             _room.SendArenaPacket(string.Format(CultureInfo.InvariantCulture,
                 "PKS|{0}|{1:F0}|{2:F0}|{3:F0}|{4:F0}|{5:F0}|{6}|{7:F0}|{8:F1}|{9:F1}|{10:F1}|{11:F0}|{12}|{13}|{14:F0}|{15:F0}|{16:F0}|{17}|{18:F1}|{19:F1}|{20:F0}|{21:F0}|{22}",
                 _state.PlayerUid, Me.X, Me.Y, Me.VX, Me.VY, Me.Facing, Me.Hp, Me.Shield, Me.RespawnLeft, Me.SafeLeft, Me.StunLeft, Me.NirvanaLeft, Me.Kills, Me.Deaths,
-                Me.Mana, aimX, aimY, flags, Me.RootLeft, Me.BurnLeft, float.IsNaN(Me.HomeX) ? NoHome : Me.HomeX, Me.HomeY, (int)Place));
+                Me.Mana, aimX, aimY, flags, Me.RootLeft, Me.BurnLeft, NoHome, 0f, (int)Place));
         }
 
         private void OnPacket(RemoteDragonPeer peer, string[] p)
         {
             if (!IsOpen) return;
             PkFighter f = Fighters.Find(delegate(PkFighter o) { return o.Uid == peer.Uid; });
+            if (OnDesktop)
+            {
+                if (f != null && _room.PvpEnabled && !_room.InArena && (p[0] == "SKC" || p[0] == "SKV")) ReadSkill(f, p);
+                return;
+            }
             if (p[0] == "PKS") ReadState(peer, f, p);
             else if ((p[0] == "PKC" || p[0] == "PKV") && f != null) ReadSkill(f, p);
             else if (p[0] == "PKK" && p.Length >= 4 && p[3] == _state.PlayerUid)
@@ -1020,31 +1091,12 @@ namespace DesktopDragon3D
                 return;
             }
             PointF goal = Keep(v[0], v[1]);
-            bool hasHome = v[19] > -200f && v[19] < Width + 200f && v[20] > -200f && v[20] < Height + 200f;
-            float homeX = hasHome ? v[19] : float.NaN, homeY = hasHome ? v[20] : 0f;
-            if (f != null && (!f.HomeX.Equals(homeX) || f.HomeY != homeY))
-            {
-                f.HomeX = homeX;
-                f.HomeY = homeY;
-                GiveNests();
-            }
             if (f == null)
             {
-                f = new PkFighter { Uid = peer.Uid, X = goal.X, Y = goal.Y, Hp = 0, HomeX = homeX, HomeY = homeY };
+                f = new PkFighter { Uid = peer.Uid, IsRemote = true, X = goal.X, Y = goal.Y, Hp = 0 };
                 Refresh(f, peer);
                 Fighters.Add(f);
-                // The real fight starts: whoever trained until now is fit again.
-                if (FriendCount == 1)
-                {
-                    Fighters.Remove(Bot);
-                    Shots.Clear();
-                    Me.Kills = Me.Deaths = 0;
-                    Me.NestWait = 0f;
-                    Array.Clear(Me.Cooldown, 0, Me.Cooldown.Length);
-                    GiveNests();
-                    Revive(Me);
-                }
-                else GiveNests();
+                GiveNests();
             }
             bool wasAlive = f.Alive;
             int hp = (int)Math.Max(0f, Math.Min(f.MaxHp, v[5]));
@@ -1053,11 +1105,7 @@ namespace DesktopDragon3D
             f.VX = Math.Max(-2500f, Math.Min(2500f, v[2]));
             f.VY = Math.Max(-2500f, Math.Min(2500f, v[3]));
             if (f.CastLeft <= 0f) f.Facing = v[4] >= 0f ? 1f : -1f;
-            float shield = Math.Max(0f, Math.Min(f.MaxHp, v[6]));
-            if (shield > f.Shield + 1f) f.ShieldMax = shield;
-            else if (shield > 0f) Wound(f, (int)(f.Shield - shield), false, true);
-            f.Shield = shield;
-            f.ShieldLeft = shield > 0f ? 1f : 0f;
+            ShowShield(f, v[6]);
             f.RespawnLeft = Math.Max(0f, v[7]);
             f.SafeLeft = Math.Max(0f, Math.Min(5f, v[8]));
             f.StunLeft = Math.Max(0f, v[9]);
@@ -1089,7 +1137,7 @@ namespace DesktopDragon3D
             if (!Numbers(p, 3, 5, out v)) return;
             int slot = (int)v[0];
             if (slot < 0 || slot >= SkillBook.Slots || !f.Alive || !f.Unlocked(slot)) return;
-            bool first = p[0] == "PKC";
+            bool first = p[0] == "PKC" || p[0] == "SKC";
             if (first)
             {
                 // Messages may arrive a little closer together than they were sent, but not much.

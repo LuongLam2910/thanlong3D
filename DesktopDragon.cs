@@ -754,7 +754,7 @@ namespace DesktopDragon3D
 
         public float LastBreathAimRad { get { return _lastBreathAimRad; } }
 
-        // In the PK arena fire goes wherever the player aims, on the desktop only where the jaws point naturally.
+        // While PK is on fire goes wherever the player aims, otherwise only where the jaws point naturally.
         public bool FreeAim;
 
         public PointF GetMouthWorldPos(float scale)
@@ -1805,6 +1805,7 @@ namespace DesktopDragon3D
         private bool _portalPending = true;     // a friend who just appeared arrives through a vortex
         private float _portalWait;
         private PointF _portalHead;
+        private float _bodySide = 1f;           // which side of the head the body is on: glides over when it turns
 
         public RemoteDragonOverlayForm(DragonAssetBundle assets, RemoteDragonPeer initialPeer)
         {
@@ -1812,7 +1813,7 @@ namespace DesktopDragon3D
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            TopMost = true;
+            // On top through its style: with the TopMost property every friend who comes would take the keys away from PK.
 
             Rectangle scr = DisplayMonitorHelper.BattleBounds;
             float sx = scr.Left + (initialPeer != null ? initialPeer.SmoothNormX : 0.5f) * scr.Width;
@@ -1828,6 +1829,7 @@ namespace DesktopDragon3D
             {
                 if (_renderer != null) _renderer.Dispose();
                 _renderer = MascotCatalog.CreateRenderer(kind, _assets);
+                _renderer.FreeAim = true;       // the friend's own computer has already decided how far down it may aim
             }
             _renderer.FormStar = Math.Max(1, star);
             if (isNew) _renderer.ResetPose(x, y);
@@ -1868,7 +1870,8 @@ namespace DesktopDragon3D
             }
         }
 
-        public void StepAndRenderPeer(float dt, RemoteDragonPeer peer, bool pvpEnabled)
+        // fight: the skills of the room battle, if they are there already.
+        public void StepAndRenderPeer(float dt, RemoteDragonPeer peer, bool pvpEnabled, PkRoomFight fight)
         {
             if (peer == null) return;
             float scale = Math.Max(0.30f, Math.Min(2.0f, peer.DragonScale));
@@ -1936,6 +1939,15 @@ namespace DesktopDragon3D
                 _renderer.StreamContinuous3DBreath(dt, peer.VisualLoadout.BreathCode, scale, vx, vy, aimScreen);
             }
 
+            PkFighter fighter = fight != null ? fight.Find(peer.Uid) : null;
+            _bodySide += (_renderer.FacingSign - _bodySide) * Ease(9f, dt);
+            if (fighter != null)
+            {
+                if (fighter.Beam != null && fighter.Beam.Pouring)
+                    _renderer.StreamContinuous3DBreath(dt, peer.VisualLoadout.BreathCode, scale, vx, vy, fight.ToScreen(fighter.AimX, fighter.AimY));
+                fight.Locate(fighter, _renderer, hx, hy, _bodySide, scale, peer.IsSleeping);
+            }
+
             float minX = _renderer.Jx[0], maxX = _renderer.Jx[0], minY = _renderer.Jy[0], maxY = _renderer.Jy[0];
             for (int i = 1; i < jointCount; i++)
             {
@@ -1963,8 +1975,10 @@ namespace DesktopDragon3D
 
             using (Graphics g = _canvas.BeginFrame())
             {
+                if (fighter != null) fight.DrawAura(fighter, g, _canvas, winX, winY, true);
                 _renderer.Target = _canvas;
                 _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, peer.VisualLoadout, scale, jointCount, speed, peer.IsSleeping, peer.IsBreathingFire ? 1.0f : 0.2f);
+                if (fighter != null) fight.DrawAura(fighter, g, _canvas, winX, winY, false);
                 if (_portal != null) _portal.Compose(_canvas, g, winX, winY);
 
                 if (_portal == null || _portal.ShowHud) DragonOverheadHudRenderer.DrawDragonOverheadHud(
@@ -1975,7 +1989,7 @@ namespace DesktopDragon3D
                     peer.CurrentHp, peer.MaxHp, peer.RespawnTimer, peer.HitFlashTimer, peer.InvulnTimer,
                     peer.SpeechBubbleText, peer.SpeechBubbleTimer,
                     peer.PhoenixStar, peer.NirvanaReady, 0f,
-                    peerDStar, _renderer.HeadRoom);
+                    peerDStar, _renderer.HeadRoom, fighter != null ? fighter.Shield : 0f);
             }
 
             byte alpha = (peer.RespawnTimer > 0.05f || peer.CurrentHp <= 0) ? (byte)95 : (byte)250;
@@ -2039,6 +2053,9 @@ namespace DesktopDragon3D
 
         private PortalEntrance _portal;         // arriving in a PK room through a vortex
         private int _seenRoomEntry;
+        private float _bodySide = 1f;           // which side of the head the body is on: glides over when it turns
+
+        public PkRoomFight Fight;               // the skills of the room battle; null when there is nobody to use them with
 
         public bool IsSleepingAtNest
         {
@@ -2395,8 +2412,19 @@ namespace DesktopDragon3D
                 else _manualFlameDragging = false;
             }
 
+            // PK on: the mascot flies where the cursor leads it and does nothing on its own.
+            PkFighter fighter = Fight != null && _portal == null ? Fight.Arena.Me : null;
+            bool steered = fighter != null && Fight.Arena.Steered;
+            bool goesHome = steered && (fighter.GoingHome || fighter.Resting) && !_state.NestHidden;
+            _renderer.FreeAim = steered;
+            if (steered)
+            {
+                _manualFlameDragging = false;
+                _mouseIdleSeconds = 0.0;
+            }
+
             RemoteDragonPeer autoPkTarget = null;
-            bool autoPkActive = (_portal == null && !_manualFlameDragging && _room != null && _room.InRoom && _room.PvpEnabled
+            bool autoPkActive = (_portal == null && !steered && !_manualFlameDragging && _room != null && _room.InRoom && _room.PvpEnabled
                 && _room.AutoPkEnabled && _room.LocalRespawnTimer <= 0f && _room.LocalHp > 0);
             if (autoPkActive)
             {
@@ -2405,14 +2433,25 @@ namespace DesktopDragon3D
                 else autoPkActive = false;
             }
 
-            bool isIdleOrRest = _portal == null && !_manualFlameDragging && !autoPkActive && (!_state.FollowMouseMode
+            bool isIdleOrRest = steered ? goesHome : _portal == null && !_manualFlameDragging && !autoPkActive && (!_state.FollowMouseMode
                 || (_state.IdleReturnSeconds > 0.1f && _mouseIdleSeconds >= _state.IdleReturnSeconds));
 
             PointF perch = _nestForm.GetPerchScreenPoint();
             float targetX, targetY;
             PointF? activeBreathTarget = null;
 
-            if (_manualFlameDragging && (_room == null || _room.LocalRespawnTimer <= 0f))
+            if (steered && !goesHome)
+            {
+                _hasOffScreenTarget = false;
+                _isPerchedOnNest = false;
+                _offScreenVisibility = Math.Min(1.0f, _offScreenVisibility + dt * 5.0f);
+                _renderer.FacingSign = fighter.Facing;
+
+                PointF goal = Fight.ToScreen(fighter.GoalX, fighter.GoalY), off = PkScene.HeadFrom(_renderer, _bodySide, scale), sway = _renderer.GetHoverSway(_animTime, scale);
+                targetX = goal.X + off.X + sway.X * 0.4f;
+                targetY = goal.Y + off.Y + sway.Y;
+            }
+            else if (_manualFlameDragging && (_room == null || _room.LocalRespawnTimer <= 0f))
             {
                 // MANUAL 3D FLAMETHROWER MODE: Hover proudly to the side & slightly BELOW cursor so dragon ALWAYS lifts its head UPWARD to roar!
                 _hasOffScreenTarget = false;
@@ -2546,6 +2585,24 @@ namespace DesktopDragon3D
                 targetY = cur.Y - 15f * scale + sway.Y;
             }
 
+            // What the skills make of it: whoever breathes a torrent or is stunned has no ordinary fire, a dash or a blow carries
+            // it along, bonds hold it fast. That goes for a mascot whose owner has not turned PK on as well.
+            PointF? look = null;
+            bool thrown = false, held = false;
+            float skillSpeed = 1f;
+            if (fighter != null)
+            {
+                if (steered && fighter.Firing) activeBreathTarget = Fight.ToScreen(fighter.AimX, fighter.AimY);
+                if (fighter.StunLeft > 0f || fighter.Beam != null) activeBreathTarget = null;
+                if (fighter.Beam != null)
+                    look = Fight.ToScreen(fighter.Beam.X + (float)Math.Cos(fighter.Beam.Angle) * 500f, fighter.Beam.Y + (float)Math.Sin(fighter.Beam.Angle) * 500f);
+                else if (steered && fighter.CastLeft > 0f) look = Fight.ToScreen(fighter.AimX, fighter.AimY);
+                thrown = fighter.DashLeft > 0f || fighter.KickLeft > 0f;
+                held = fighter.Held;
+                skillSpeed = (fighter.SlowLeft > 0f ? 1f - fighter.SlowBy : 1f) * (fighter.HasteLeft > 0f ? 1f + fighter.HasteBy : 1f);
+            }
+            if (activeBreathTarget.HasValue) look = activeBreathTarget;
+
             float targetPerch = (_isPerchedOnNest && !_state.NestHidden) ? 1.0f : 0.0f;
             _renderer.PerchBlend += (targetPerch - _renderer.PerchBlend) * Ease(3.6f, dt);
 
@@ -2553,10 +2610,10 @@ namespace DesktopDragon3D
             _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Ease(targetSleep > 0.5f ? 1.8f : 7.5f, dt);
 
             float slowMult = (_room != null && _room.LocalSlowTimer > 0.01f) ? 0.72f : 1.0f;
-            float speedMult = _state.SpeedMultiplier * slowMult;
+            float speedMult = (steered ? 1.0f : _state.SpeedMultiplier) * slowMult * skillSpeed;     // with PK on everybody is equally fast
             float stiffness = (isIdleOrRest && !_isPerchedOnNest) ? (19f * speedMult) : (26f * speedMult);
             float damping = 8.8f * (float)Math.Sqrt(speedMult);
-            float maxSpd = _manualFlameDragging ? (1150f * speedMult) : (2600f * speedMult);
+            float maxSpd = steered ? PkArena.WalkSpeed * Fight.Scene.K * speedMult : _manualFlameDragging ? (1150f * speedMult) : (2600f * speedMult);
 
             // Fixed 240 Hz sub-steps: the flight path is identical at 60, 144 or 240 FPS and never wobbles on uneven frames.
             int subSteps = Math.Max(1, Math.Min(24, (int)Math.Ceiling(dt * 240f)));
@@ -2564,11 +2621,25 @@ namespace DesktopDragon3D
             float speed = 0f;
             for (int s = 0; s < subSteps; s++)
             {
-                _velX += ((targetX - _headX) * stiffness - _velX * damping) * h;
-                _velY += ((targetY - _headY) * stiffness - _velY * damping) * h;
+                if (thrown)
+                {
+                    bool dash = fighter.DashLeft > 0f;
+                    _velX = (dash ? fighter.DashVX : fighter.KickVX) * Fight.Scene.Kx;
+                    _velY = (dash ? fighter.DashVY : fighter.KickVY) * Fight.Scene.Ky;
+                }
+                else if (held)
+                {
+                    _velX -= _velX * 18f * h;
+                    _velY -= _velY * 18f * h;
+                }
+                else
+                {
+                    _velX += ((targetX - _headX) * stiffness - _velX * damping) * h;
+                    _velY += ((targetY - _headY) * stiffness - _velY * damping) * h;
+                }
 
                 speed = (float)Math.Sqrt(_velX * _velX + _velY * _velY);
-                if (speed > 45f && _renderer.PerchBlend < 0.35f)
+                if (!thrown && !held && speed > 45f && _renderer.PerchBlend < 0.35f)
                 {
                     float nx = -_velY / speed;
                     float ny = _velX / speed;
@@ -2577,7 +2648,7 @@ namespace DesktopDragon3D
                     _velY += ny * slither * h * 3.0f;
                 }
 
-                if (speed > maxSpd)
+                if (!thrown && speed > maxSpd)
                 {
                     _velX *= maxSpd / speed;
                     _velY *= maxSpd / speed;
@@ -2586,6 +2657,12 @@ namespace DesktopDragon3D
 
                 _headX += _velX * h;
                 _headY += _velY * h;
+            }
+            if (steered || thrown)
+            {
+                // Nobody leaves the screen the battle is on.
+                _headX = Math.Max(priScr.Left + 30f, Math.Min(priScr.Right - 30f, _headX));
+                _headY = Math.Max(priScr.Top + 30f, Math.Min(priScr.Bottom - 30f, _headY));
             }
             speed = (float)Math.Sqrt(_velX * _velX + _velY * _velY);
 
@@ -2596,14 +2673,15 @@ namespace DesktopDragon3D
                 _headFacing = _renderer.FacingSign;
                 _headAng = 180f - _headAng;
             }
-            if (activeBreathTarget.HasValue)
+            if (look.HasValue)
             {
                 // Aim 3D Dragon Head proudly toward cursor or Auto-PK enemy while preventing any downward head-droop!
-                float fwdDx = Math.Max(28f, (activeBreathTarget.Value.X - _headX) * _renderer.FacingSign);
-                float rawDy = activeBreathTarget.Value.Y - _headY;
+                float fwdDx = Math.Max(28f, (look.Value.X - _headX) * _renderer.FacingSign);
+                float rawDy = look.Value.Y - _headY;
                 float localPitchDeg = (float)(Math.Atan2(rawDy, fwdDx) * 180.0 / Math.PI);
+                float lowest = steered ? 62f : 5f;      // with PK on it may also aim at somebody below
                 if (localPitchDeg < -62f) localPitchDeg = -62f;
-                if (localPitchDeg > 5f) localPitchDeg = 5f;
+                if (localPitchDeg > lowest) localPitchDeg = lowest;
                 float heroAimAng = (_renderer.FacingSign >= 0f) ? localPitchDeg : (180f - localPitchDeg);
                 _headAng = LerpAngleDeg(_headAng, heroAimAng, Ease(18f, dt));
             }
@@ -2649,11 +2727,14 @@ namespace DesktopDragon3D
             _renderer.StepKinematics(dt, _headX, _headY, _headAng, scale, jointCount, speed, gear.WhiskerCode, perch, realm);
 
             bool isActivelyFiring = activeBreathTarget.HasValue && (_room == null || _room.LocalRespawnTimer <= 0f);
-            if (isActivelyFiring)
+            bool pours = fighter != null && fighter.Beam != null && fighter.Beam.Pouring && look.HasValue;
+            if (isActivelyFiring || pours)
             {
                 _comboHeat = 1.0f;
-                _renderer.StreamContinuous3DBreath(dt, gear.BreathCode, scale, _velX, _velY, activeBreathTarget.Value);
+                _renderer.StreamContinuous3DBreath(dt, gear.BreathCode, scale, _velX, _velY, look.Value);
             }
+            _bodySide += (_renderer.FacingSign - _bodySide) * Ease(9f, dt);
+            if (Fight != null) Fight.Locate(Fight.Arena.Me, _renderer, _headX, _headY, _bodySide, scale, _isPerchedOnNest);
 
             if (_room != null)
             {
@@ -2694,8 +2775,10 @@ namespace DesktopDragon3D
 
             using (Graphics g = _canvas.BeginFrame())
             {
+                if (Fight != null) Fight.DrawAura(Fight.Arena.Me, g, _canvas, winX, winY, true);
                 _renderer.Target = _canvas;
                 _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, gear, scale, jointCount, speed, false, _comboHeat);
+                if (Fight != null) Fight.DrawAura(Fight.Arena.Me, g, _canvas, winX, winY, false);
                 if (_portal != null) _portal.Compose(_canvas, g, winX, winY);
 
                 if (_room != null && (_portal == null || _portal.ShowHud) && (_room.InRoom || _room.LocalSpeechTimer > 0.05f))
@@ -2709,7 +2792,7 @@ namespace DesktopDragon3D
                         _room.LocalHp, _room.LocalMaxHp, _room.LocalRespawnTimer, _room.LocalHitFlashTimer, _room.LocalInvulnTimer,
                         _room.LocalSpeechBubble, _room.LocalSpeechTimer,
                         localPStar, _room.LocalNirvanaReady, _room.LocalNirvanaCooldown,
-                        _state.GetBattleDragonStar(), _renderer.HeadRoom);
+                        _state.GetBattleDragonStar(), _renderer.HeadRoom, Fight != null ? Fight.Arena.Me.Shield : 0f);
 
                     DragonOverheadHudRenderer.DrawFloatingDamageNumbers(g, _room.FloatingTexts, winX, winY, _canvasSize);
                 }
@@ -2742,7 +2825,7 @@ namespace DesktopDragon3D
             _canvas.Push(Handle, winX, winY, finalAlpha);
         }
 
-        // After PK: goes on from where the fight ended, or from its nest when it had fallen.
+        // After the big arena: goes on from where the fight ended, or from its nest when it had fallen.
         public void ComeBack(PointF? head, float facing)
         {
             EndPortal();
@@ -2759,7 +2842,7 @@ namespace DesktopDragon3D
             _renderer.ResetPose(_headX, _headY);
         }
 
-        // While PK is on the fight draws the mascot itself, but the room still has to be served.
+        // The big arena draws the mascot itself, but the room still has to be served.
         public void StepRoomOnly(float dt)
         {
             PointF nest = _nestForm.GetPerchScreenPoint();
@@ -2809,9 +2892,8 @@ namespace DesktopDragon3D
         private MultiplayerLobbyForm _lobbyForm;
         private MascotRoomForm _mascotForm;
         private GiftCodeForm _giftForm;
-        private readonly PkButtonForm _pkButton;
-        private PkArenaForm _pkForm;        // only there while PK is on
-        private PkChoiceForm _pkChoice;
+        private PkRoomFight _fight;          // the skills of the room battle: there for everybody in a room with friends, PK or not
+        private PkArenaForm _pkForm;         // only there while PK is on
         private IntPtr _frontBeforePk;       // the program that had the keys: gets them back afterwards
         private readonly FriendHub _friends;
         private FriendsForm _friendsForm;
@@ -2871,13 +2953,12 @@ namespace DesktopDragon3D
             };
 
             _edgeOrbForm.OrbClicked += ToggleFloatingQuickMenu;
-            _pkButton = new PkButtonForm();
-            _pkButton.Clicked += TogglePk;
 
             _quickMenuForm.SettingsChanged += OnAnyStateChanged;
             _quickMenuForm.OpenShopRequested += delegate { OpenShopWindow(_state.ShopCompactMode); };
             _quickMenuForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
             _quickMenuForm.OpenFriendsRequested += delegate { OpenFriendsWindow(true); };
+            _quickMenuForm.PkRequested += TogglePk;
             _quickMenuForm.OpenMascotRoomRequested += OpenMascotRoom;
             _quickMenuForm.GiftCodeRequested += OpenGiftCodeWindow;
             _quickMenuForm.ResetPositionsRequested += delegate
@@ -2909,7 +2990,6 @@ namespace DesktopDragon3D
             OnFriendsChanged();
             _nestForm.Show();
             _edgeOrbForm.Show();
-            _pkButton.Show();
             _dragonForm.Show();
 
             UpdateInstaller.CleanUpOldFiles();
@@ -2926,8 +3006,10 @@ namespace DesktopDragon3D
 
         private void ToggleFloatingQuickMenu()
         {
-            if (_quickMenuForm.Visible) _quickMenuForm.Hide();
-            else _quickMenuForm.ShowNearOrb(_edgeOrbForm.Bounds);
+            if (_quickMenuForm.Visible) { _quickMenuForm.Hide(); return; }
+            if (_pkForm == null) _frontBeforePk = PkArenaForm.GetForegroundWindow();
+            _quickMenuForm.Owner = _pkForm;     // above the veil, and when it closes the fight gets the keys back
+            _quickMenuForm.ShowNearOrb(_edgeOrbForm.Bounds);
         }
 
         private void OnAnyStateChanged()
@@ -3122,83 +3204,130 @@ namespace DesktopDragon3D
             }
         }
 
-        // PK on: the mouse steers nothing but the mascot, Q W E R are its skills, right on the screen with the cursor or in the
-        // big arena. PK off: everything is as before. The skills and all that belongs to them exist only in between.
+        // ---------------------------------------------------------------------
+        // PK. On: the skill bar comes up right in the room battle, the mouse and Q W E R belong to the mascot and nothing gets
+        // through to the programs behind. Off: everything is as before. A button beside the skill bar leads to the big arena.
+        // ---------------------------------------------------------------------
         private void TogglePk()
         {
-            if (_pkForm != null) { EndPk(); return; }
-            if (_pkChoice != null) { _pkChoice.Close(); return; }
-            _quickMenuForm.Hide();
-            _frontBeforePk = PkArenaForm.GetForegroundWindow();
-            _pkChoice = new PkChoiceForm(_assets.GetPortrait(_state, _state.ActiveMascot, _state.GetFormStar(_state.ActiveMascot)), _pkButton.Bounds);
-            _pkChoice.Chosen += StartPk;
-            _pkChoice.FormClosed += delegate { _pkChoice = null; };
-            _pkChoice.Show();
-            _pkChoice.Activate();
+            if (_pkForm != null) EndPk();
+            else StartPk(PkPlace.Desktop);
         }
 
         // Also moves a fight that is going on to the other place.
         private void StartPk(PkPlace place)
         {
             PkArenaForm old = _pkForm;
+            _quickMenuForm.Owner = null;
             if (old != null)
             {
-                _dragonForm.ComeBack(old.Head, old.Facing);
+                if (old.Place == PkPlace.Stage) _dragonForm.ComeBack(old.Head, old.Facing);
                 old.EndFight();
             }
             NativeMethods.POINT at;
             NativeMethods.GetCursorPos(out at);
-            Rectangle screen = Screen.FromPoint(new Point(at.X, at.Y)).Bounds;
-            PointF nest = _nestForm.GetPerchScreenPoint();
-            bool nestHere = !_state.NestHidden && screen.Contains((int)nest.X, (int)nest.Y);
-            PkArenaForm pk = new PkArenaForm(_state, _assets, _room, place, screen, _dragonForm.MascotPosition, nestHere ? _nestForm.GetPerchScreenPoint : (Func<PointF>)null);
+            Rectangle screen = place == PkPlace.Desktop ? DisplayMonitorHelper.BattleBounds : Screen.FromPoint(new Point(at.X, at.Y)).Bounds;
+            if (place == PkPlace.Desktop) BeginFight(); else DropFight();
+            PkArenaForm pk = new PkArenaForm(_state, _assets, _room, _fight, screen) { MenuWindow = _quickMenuForm };
             pk.OffRequested += delegate { if (_pkForm == pk) EndPk(); };
             pk.FormClosed += delegate { if (_pkForm == pk) EndPk(); };
             pk.PlaceRequested += delegate(PkPlace other) { if (_pkForm == pk) StartPk(other); };
+            pk.Activated += delegate { if (_pkForm == pk) RaisePk(); };
             _pkForm = pk;
+            _quickMenuForm.PkOn = true;
             _updates.KeepQuiet(true);
-            // The nest would take the keys away from the fight if it came back later than the fight's own window.
-            if (old != null && pk.UsesDesktopNest) ShowDesktop(false, true);
-            // The new window takes over before the old ones go, so that no other program comes to the front in between.
+            // The mascots would take the keys away from the fight if they came back later than the fight's own window.
+            if (place == PkPlace.Desktop) ShowDesktop(true);
+            // The new window takes over before the old one goes, so that no other program comes to the front in between.
             pk.Show();
             pk.Activate();
             RaisePk();
-            if (old != null)
-            {
-                old.Close();
-                old.Dispose();
-            }
-            if (_pkChoice != null) _pkChoice.Close();
+            if (old == null) return;
+            old.Close();
+            old.Dispose();
         }
 
         private void EndPk()
         {
-            if (_pkChoice != null) _pkChoice.Close();
             if (_pkForm == null) return;
             PkArenaForm pk = _pkForm;
             _pkForm = null;
-            _dragonForm.ComeBack(pk.Head, pk.Facing);
-            bool ours = PkArenaForm.OursInFront();
+            _quickMenuForm.PkOn = false;
+            _quickMenuForm.Owner = null;        // or it would be closed together with the fight
+            bool ours = PkArenaForm.OursInFront(), menuOpen = _quickMenuForm.Visible;
+            if (pk.Place == PkPlace.Stage) _dragonForm.ComeBack(pk.Head, pk.Facing);
             pk.Close();
             pk.Dispose();
-            ShowDesktop(true, true);
-            if (ours && _frontBeforePk != IntPtr.Zero) PkArenaForm.SetForegroundWindow(_frontBeforePk);
+            ShowDesktop(true);
+            if (ours && !menuOpen && _frontBeforePk != IntPtr.Zero) PkArenaForm.SetForegroundWindow(_frontBeforePk);
             _updates.KeepQuiet(false);
         }
 
-        private void ShowDesktop(bool mascots, bool nest)
+        private void BeginFight()
         {
-            if (_dragonForm.Visible != mascots) _dragonForm.Visible = mascots;
-            if (_nestForm.Visible != nest) _nestForm.Visible = nest;
-            if (!mascots) foreach (RemoteDragonOverlayForm f in _peerOverlays.Values) if (f.Visible) f.Visible = false;
+            if (_fight != null) return;
+            _fight = new PkRoomFight(_state, _assets, _room, DisplayMonitorHelper.BattleBounds);
+            _fight.GlassShown += RaiseFight;
+            _dragonForm.Fight = _fight;
         }
 
-        // The veil over everything else, and only the button that ends it above the veil.
+        private void DropFight()
+        {
+            if (_fight == null) return;
+            _dragonForm.Fight = null;
+            _fight.Dispose();
+            _fight = null;
+        }
+
+        // Whoever is in a room with friends sees their skills and can be hit by them, whether PK is on or not.
+        private void KeepFight()
+        {
+            if (_fight != null && _fight.Area != DisplayMonitorHelper.BattleBounds)
+            {
+                EndPk();        // the nest, and with it the battle, has moved to another screen
+                DropFight();
+            }
+            if (_pkForm != null || _room.InRoom && _room.Peers.Count > 0) BeginFight();
+            else DropFight();
+        }
+
+        private void ShowDesktop(bool on)
+        {
+            if (_dragonForm.Visible != on) _dragonForm.Visible = on;
+            if (_nestForm.Visible != on) _nestForm.Visible = on;
+            if (!on) foreach (RemoteDragonOverlayForm f in _peerOverlays.Values) if (f.Visible) f.Visible = false;
+        }
+
+        // Only this window: without the last flag the skill bar would pull the veil, its owner, up over the mascots.
+        private static void Lift(Form f)
+        {
+            const uint noOwnerZOrder = 0x0200;
+            NativeMethods.SetWindowPos(f.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | noOwnerZOrder);
+        }
+
+        // The veil over everything else; above it the mascots, the fire, the skill bar and the medallion, which leads to the menu.
+        // The nest stays under the veil: a click on it would move it.
         private void RaisePk()
         {
-            foreach (Form f in new Form[] { _pkForm, _pkButton })
-                NativeMethods.SetWindowPos(f.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+            if (_pkForm == null) return;
+            Lift(_pkForm);
+            if (_pkForm.Place == PkPlace.Desktop)
+            {
+                foreach (RemoteDragonOverlayForm f in _peerOverlays.Values) Lift(f);
+                Lift(_dragonForm);
+                if (_fight != null && _fight.Glass != null) Lift(_fight.Glass);
+            }
+            foreach (Form f in _pkForm.Panels) Lift(f);
+            Lift(_edgeOrbForm);
+            if (_quickMenuForm.Visible) Lift(_quickMenuForm);
+        }
+
+        // Fire above the mascots.
+        private void RaiseFight()
+        {
+            if (_pkForm != null) RaisePk();
+            else if (_fight != null && _fight.Glass != null) Lift(_fight.Glass);
         }
 
         private void SyncAndStepRemotePeerWindows(float dt)
@@ -3243,10 +3372,11 @@ namespace DesktopDragon3D
                     pf = new RemoteDragonOverlayForm(_assets, kv.Value);
                     pf.Show();
                     _peerOverlays[kv.Key] = pf;
+                    RaiseFight();
                 }
-                // A friend in the PK arena is not on the desktop either.
+                // A friend in the big arena is not on the desktop.
                 if (pf.Visible == kv.Value.InArena) pf.Visible = !kv.Value.InArena;
-                if (pf.Visible) pf.StepAndRenderPeer(dt, kv.Value, _room.PvpEnabled);
+                if (pf.Visible) pf.StepAndRenderPeer(dt, kv.Value, _room.PvpEnabled, _fight);
             }
         }
 
@@ -3264,21 +3394,22 @@ namespace DesktopDragon3D
             }
 
             _nestForm.PollFallbackMouseButtons();
-            if (_pkForm != null)
+            if (_pkForm != null && _pkForm.Place == PkPlace.Stage)
             {
                 _dragonForm.StepRoomOnly(dt);
-                _nestForm.UpdateAndRender(dt, false);
                 _pkForm.StepArena(dt);
-                if (_pkForm != null) ShowDesktop(false, _pkForm.UsesDesktopNest);
+                if (_pkForm != null && _pkForm.Place == PkPlace.Stage) ShowDesktop(false);
             }
             else
             {
+                KeepFight();
                 _dragonForm.StepSimulationAndRender(dt);
                 SyncAndStepRemotePeerWindows(dt);
                 _nestForm.UpdateAndRender(dt, _dragonForm.IsSleepingAtNest);
+                if (_pkForm != null) _pkForm.StepArena(dt);
+                else if (_fight != null) _fight.Step(dt);
             }
             _edgeOrbForm.UpdateAndRender(_quickMenuForm.Visible);
-            _pkButton.UpdateAndRender(_edgeOrbForm.Bounds, _pkForm != null);
 
             if (_shopForm != null && !_shopForm.IsDisposed && _shopForm.Visible)
             {
@@ -3326,14 +3457,10 @@ namespace DesktopDragon3D
             {
                 _topmostAccum = 0.0;
                 if (_pkForm != null) { RaisePk(); return; }
-                NativeMethods.SetWindowPos(_pkButton.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
-                NativeMethods.SetWindowPos(_nestForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
-                NativeMethods.SetWindowPos(_edgeOrbForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
-                NativeMethods.SetWindowPos(_dragonForm.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                Lift(_nestForm);
+                Lift(_edgeOrbForm);
+                Lift(_dragonForm);
+                RaiseFight();
             }
         }
 
@@ -3382,7 +3509,7 @@ namespace DesktopDragon3D
             if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.Close();
             if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.Close();
             EndPk();
-            _pkButton.Close();
+            DropFight();
             if (_quickMenuForm != null && !_quickMenuForm.IsDisposed) _quickMenuForm.Close();
             _edgeOrbForm.Close();
             _dragonForm.Close();

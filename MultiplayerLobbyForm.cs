@@ -20,7 +20,7 @@ namespace DesktopDragon3D
             int curHp, int maxHp, float respawnTimer, float hitFlashTimer, float invulnTimer,
             string speechText, float speechTimer,
             int phoenixStar = 0, bool nirvanaReady = false, float nirvanaCooldown = 0f,
-            int dragonStar = 0, float headRoom = 0f)
+            int dragonStar = 0, float headRoom = 0f, float shield = 0f)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
@@ -71,7 +71,9 @@ namespace DesktopDragon3D
                     }
                     else
                     {
-                        float hpFrac = Math.Max(0f, Math.Min(1f, (float)curHp / Math.Max(1f, (float)maxHp)));
+                        // The shield lies on top of the health; together they never leave the bar.
+                        float whole = Math.Max(1f, Math.Max((float)maxHp, curHp + shield));
+                        float hpFrac = Math.Max(0f, Math.Min(1f, curHp / whole));
                         float fillW = Math.Max(4f, barW * hpFrac);
 
                         Color c1, c2;
@@ -102,6 +104,9 @@ namespace DesktopDragon3D
                         {
                             g.FillPath(fillBr, fillPath);
                         }
+                        if (shield >= 1f)
+                            using (SolidBrush white = new SolidBrush(Color.FromArgb(225, 214, 230, 250)))
+                                g.FillRectangle(white, bx + barW * hpFrac, by + 1f, Math.Min(barW * (1f - hpFrac), barW * shield / whole), barH - 2f);
 
                         using (Pen notchPen = new Pen(Color.FromArgb(75, 0, 0, 0), 1f))
                         {
@@ -112,7 +117,7 @@ namespace DesktopDragon3D
                             }
                         }
 
-                        string hpStr = string.Format("{0:N0} / {1:N0}", curHp, maxHp);
+                        string hpStr = shield >= 1f ? string.Format("{0:N0} (+{1:N0})", curHp, shield) : string.Format("{0:N0} / {1:N0}", curHp, maxHp);
                         using (Font fHp = new Font("Segoe UI", 6.5f, FontStyle.Bold))
                         using (SolidBrush bShadow = new SolidBrush(Color.FromArgb(220, 10, 8, 16)))
                         using (SolidBrush bHp = new SolidBrush(Color.White))
@@ -657,7 +662,7 @@ namespace DesktopDragon3D
             Controls.Add(_people);
             _chatTitle = Add(this, UiKit.Label("Trò chuyện trong phòng", 13f, true, UiKit.White));
             _chat = new RoomChatView();
-            _chat.WhenEmpty = "Tạo phòng mới rồi gửi mã phòng cho bạn bè, hoặc nhập mã phòng của họ.\n\nKhi đã vào phòng, linh thú của mọi người sẽ bay trên màn hình của nhau. Giữ con lăn chuột và kéo để phun lửa.\n\nMuốn nhắn tin mà không cần vào phòng, hãy bấm Bạn bè ở phía trên.";
+            _chat.WhenEmpty = "Tạo phòng mới rồi gửi mã phòng cho bạn bè, hoặc nhập mã phòng của họ.\n\nKhi đã vào phòng, linh thú của mọi người sẽ bay trên màn hình của nhau. Giữ con lăn chuột và kéo để phun lửa, hoặc bấm MENU → PK để đánh bằng chiêu Q W E R.\n\nMuốn nhắn tin mà không cần vào phòng, hãy bấm Bạn bè ở phía trên.";
             Controls.Add(_chat);
             _input = UiKit.Box("", 140);
             OnEnter(_input, SendChat);

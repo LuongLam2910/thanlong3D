@@ -1518,9 +1518,13 @@ namespace DesktopDragon3D
         public DateTime LastPacketUtc = DateTime.UtcNow;
         public bool PoseInitialized = false;
 
-        // Fighting in the PK arena just now, so not on the desktop
+        // Fighting in the big arena just now, so not on the desktop
         public bool InArena = false;
         public DateTime LastArenaUtc = DateTime.MinValue;
+
+        // Shield, bonds and the like, as told with the last state. Null: a version of the app without skills.
+        public string SkillState = null;
+        public int StateCount = 0;
     }
 
     internal sealed class RoomChatMessage
@@ -1604,9 +1608,15 @@ namespace DesktopDragon3D
         public event Action LocalNirvanaTriggered;
         public event Action<string> FriendRequestArrived;
 
-        // The PK arena has a window and rules of its own; the room only carries its messages.
+        // The big arena has a window and rules of its own; the room only carries its messages.
         public bool InArena = false;
         public event Action<RemoteDragonPeer, string[]> ArenaPacketReceived;
+
+        // The skills in the room battle: what friends have to know about the player's mascot besides its place and health,
+        // and how much of a hit gets through its shield.
+        public Func<string> SkillState;
+        public Func<int, int> SkillShield;
+        private Rectangle _battleScreen;
 
         public void SendArenaPacket(string plain)
         {
@@ -1842,7 +1852,7 @@ namespace DesktopDragon3D
                 SendEncryptedPacket("MODE|" + eid + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname) + "|" + (enabled ? "1" : "0"));
             }
             AddSystemChat(enabled
-                ? "Bạn đã bật đánh nhau. Giữ con lăn chuột và kéo để phun lửa, hoặc bật Tự động đánh."
+                ? "Bạn đã bật đánh nhau. MENU → PK để đánh bằng chiêu, giữ con lăn chuột và kéo để phun lửa, hoặc bật Tự động đánh."
                 : "Bạn đã tắt đánh nhau. Mọi người chỉ bay cùng và trò chuyện.");
             NotifyUi();
         }
@@ -1882,6 +1892,7 @@ namespace DesktopDragon3D
         {
             _lastLocalHeadX = localHeadX;
             _lastLocalHeadY = localHeadY;
+            _battleScreen = screenBounds;
             if (LocalSpeechTimer > 0f) LocalSpeechTimer = Math.Max(0f, LocalSpeechTimer - dt);
             if (LocalInvulnTimer > 0f) LocalInvulnTimer = Math.Max(0f, LocalInvulnTimer - dt);
             if (LocalSlowTimer > 0f) LocalSlowTimer = Math.Max(0f, LocalSlowTimer - dt);
@@ -2080,7 +2091,7 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
                 _state.GetCurrentLevel(),
@@ -2100,7 +2111,8 @@ namespace DesktopDragon3D
                 string.Join(",", new string[] { GetEq(EquipCategory.PhoenixPlumage), GetEq(EquipCategory.PhoenixArmor), GetEq(EquipCategory.PhoenixCrown) }),
                 _state.ActiveMascot == MascotKind.Goat ? _state.GetMascotStar(MascotKind.Goat) : 0,
                 _state.GetFormStar(_state.ActiveMascot),
-                _state.ActiveMascot == MascotKind.Pikachu ? _state.GetMascotStar(MascotKind.Pikachu) : 0);
+                _state.ActiveMascot == MascotKind.Pikachu ? _state.GetMascotStar(MascotKind.Pikachu) : 0,
+                SkillState != null ? SkillState() : "-");
 
             SendEncryptedPacket(pkt);
         }
@@ -2220,6 +2232,8 @@ namespace DesktopDragon3D
                 if (float.TryParse(p[18], NumberStyles.Float, CultureInfo.InvariantCulture, out resp)) peer.RespawnTimer = Math.Max(0f, resp);
                 if (int.TryParse(p[19], out kl)) peer.Kills = Math.Max(0, kl);
                 if (p.Length >= 21 && int.TryParse(p[20], out dtCount)) peer.Deaths = Math.Max(0, dtCount);
+                peer.SkillState = p.Length >= 29 ? p[28] : null;
+                peer.StateCount++;
 
                 if (!peer.PoseInitialized)
                 {
@@ -2236,17 +2250,22 @@ namespace DesktopDragon3D
                     NotifyUi();
                 }
             }
-            else if (kind.StartsWith("PK", StringComparison.Ordinal))
+            else if (kind == "SKC" || kind == "SKV" || kind.StartsWith("PK", StringComparison.Ordinal))
             {
+                // SK... is about skills in the room battle, PK... about the big arena.
                 RemoteDragonPeer peer;
                 if (p[1] == _state.PlayerUid || !Peers.TryGetValue(p[1], out peer)) return;
-                bool wasThere = peer.InArena;
-                peer.InArena = kind != "PKB";
-                peer.LastArenaUtc = peer.LastPacketUtc = DateTime.UtcNow;
-                if (peer.InArena && !wasThere && !InArena)
+                peer.LastPacketUtc = DateTime.UtcNow;
+                if (kind[0] == 'P')
                 {
-                    AddSystemChat(peer.Nickname + " đã bật PK. Bấm nút PK trên màn hình để vào đấu.");
-                    NotifyUi();
+                    bool wasThere = peer.InArena;
+                    peer.InArena = kind != "PKB";
+                    peer.LastArenaUtc = DateTime.UtcNow;
+                    if (peer.InArena && !wasThere && !InArena)
+                    {
+                        AddSystemChat(peer.Nickname + " đã sang võ đài. Muốn đấu ở đó: MENU → PK, rồi bấm Nơi đấu.");
+                        NotifyUi();
+                    }
                 }
                 if (ArenaPacketReceived != null) ArenaPacketReceived(peer, p);
             }
@@ -2347,62 +2366,9 @@ namespace DesktopDragon3D
                     LocalSlowTimer = 1.4f;
                 }
 
-                LocalHp = Math.Max(0, LocalHp - clampedDmg);
                 LocalHitFlashTimer = 0.18f;
-
-                if (LocalHp <= 0)
-                {
-                    // PHOENIX SIGNATURE PASSIVE: NIẾT BÀN TRÙNG SINH (Nirvana Rebirth + Fire Nova AoE!)
-                    if (LocalNirvanaReady)
-                    {
-                        int pStar = _state.GetPhoenixStar();
-                        int healHp = Math.Max(1, (int)Math.Round(LocalMaxHp * LocalStats.NirvanaHealRatio));
-                        LocalHp = healHp;
-                        LocalInvulnTimer = 2.5f;
-                        LocalNirvanaCooldown = LocalStats.NirvanaCooldownSec;
-
-                        SpawnFloatingText(_lastLocalHeadX, _lastLocalHeadY - 36f,
-                            "Niết Bàn +" + healHp.ToString("N0"), Color.FromArgb(255, 226, 85), true);
-
-                        if (LocalNirvanaTriggered != null) LocalNirvanaTriggered();
-
-                        string nirvId = Guid.NewGuid().ToString("N").Substring(0, 8);
-                        _seenEventIds.Add(nirvId);
-                        SendEncryptedPacket(string.Format(CultureInfo.InvariantCulture,
-                            "NIRVANA|{0}|{1}|{2}|{3}|{4}|{5}",
-                            nirvId, _state.PlayerUid, SanitizeField(_state.PlayerNickname),
-                            pStar, healHp, LocalStats.NirvanaNovaDamage));
-
-                        // Also show AoE Fire Nova damage numbers on any enemy within 300px!
-                        foreach (RemoteDragonPeer nearE in Peers.Values)
-                        {
-                            if (nearE.RespawnTimer > 0f || nearE.CurrentHp <= 0 || nearE.InvulnTimer > 0f) continue;
-                            float ex = scr.Left + nearE.SmoothNormX * scr.Width;
-                            float ey = scr.Top + nearE.SmoothNormY * scr.Height;
-                            float d2 = (ex - _lastLocalHeadX) * (ex - _lastLocalHeadX) + (ey - _lastLocalHeadY) * (ey - _lastLocalHeadY);
-                            if (d2 <= 305f * 305f)
-                            {
-                                int estNova = Math.Max(25, (int)Math.Round(LocalStats.NirvanaNovaDamage * (600f / (600f + nearE.Stats.Defense))));
-                                nearE.HitFlashTimer = 0.25f;
-                                SpawnFloatingText(ex, ey + 14f, "Hỏa hoàn -" + estNova, Color.FromArgb(255, 175, 55), true);
-                            }
-                        }
-
-                        AddSystemChat("Niết Bàn: Phượng Hoàng " + pStar + "★ của bạn sống lại với " + healHp.ToString("N0") + " máu.");
-                        NotifyUi();
-                    }
-                    else
-                    {
-                        LocalDeaths++;
-                        LocalRespawnTimer = 5.0f;
-                        string koId = Guid.NewGuid().ToString("N").Substring(0, 8);
-                        _seenEventIds.Add(koId);
-                        SendEncryptedPacket("KO|" + koId + "|" + attacker.Uid + "|" + SanitizeField(attacker.Nickname) + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname));
-                        string myKind = MascotCatalog.GetName(_state.ActiveMascot);
-                        AddSystemChat(myKind + " của bạn bị " + attacker.Nickname + " hạ gục. Hồi sinh sau 5 giây.");
-                        NotifyUi();
-                    }
-                }
+                if (SkillShield != null) clampedDmg = SkillShield(clampedDmg);
+                if (clampedDmg > 0) LoseHealth(attacker, clampedDmg);
             }
             else if (kind == "NIRVANA" && p.Length >= 7)
             {
@@ -2475,6 +2441,71 @@ namespace DesktopDragon3D
             }
 
             if (_seenEventIds.Count > 1000) _seenEventIds.Clear();
+        }
+
+        // A friend's skill got through to the player's mascot.
+        public void TakeSkillHit(string attackerUid, int damage)
+        {
+            RemoteDragonPeer attacker;
+            if (damage <= 0 || !PvpEnabled || LocalRespawnTimer > 0f || LocalHp <= 0 || LocalInvulnTimer > 0f || !Peers.TryGetValue(attackerUid, out attacker)) return;
+            LocalHitFlashTimer = 0.18f;
+            LoseHealth(attacker, damage);
+        }
+
+        private void LoseHealth(RemoteDragonPeer attacker, int damage)
+        {
+            LocalHp = Math.Max(0, LocalHp - damage);
+            if (LocalHp > 0) return;
+
+            // PHOENIX SIGNATURE PASSIVE: NIẾT BÀN TRÙNG SINH (Nirvana Rebirth + Fire Nova AoE!)
+            if (LocalNirvanaReady)
+            {
+                int pStar = _state.GetPhoenixStar();
+                int healHp = Math.Max(1, (int)Math.Round(LocalMaxHp * LocalStats.NirvanaHealRatio));
+                LocalHp = healHp;
+                LocalInvulnTimer = 2.5f;
+                LocalNirvanaCooldown = LocalStats.NirvanaCooldownSec;
+
+                SpawnFloatingText(_lastLocalHeadX, _lastLocalHeadY - 36f,
+                    "Niết Bàn +" + healHp.ToString("N0"), Color.FromArgb(255, 226, 85), true);
+
+                if (LocalNirvanaTriggered != null) LocalNirvanaTriggered();
+
+                string nirvId = Guid.NewGuid().ToString("N").Substring(0, 8);
+                _seenEventIds.Add(nirvId);
+                SendEncryptedPacket(string.Format(CultureInfo.InvariantCulture,
+                    "NIRVANA|{0}|{1}|{2}|{3}|{4}|{5}",
+                    nirvId, _state.PlayerUid, SanitizeField(_state.PlayerNickname),
+                    pStar, healHp, LocalStats.NirvanaNovaDamage));
+
+                // Also show AoE Fire Nova damage numbers on any enemy within 300px!
+                foreach (RemoteDragonPeer nearE in Peers.Values)
+                {
+                    if (nearE.RespawnTimer > 0f || nearE.CurrentHp <= 0 || nearE.InvulnTimer > 0f) continue;
+                    float ex = _battleScreen.Left + nearE.SmoothNormX * _battleScreen.Width;
+                    float ey = _battleScreen.Top + nearE.SmoothNormY * _battleScreen.Height;
+                    float d2 = (ex - _lastLocalHeadX) * (ex - _lastLocalHeadX) + (ey - _lastLocalHeadY) * (ey - _lastLocalHeadY);
+                    if (d2 <= 305f * 305f)
+                    {
+                        int estNova = Math.Max(25, (int)Math.Round(LocalStats.NirvanaNovaDamage * (600f / (600f + nearE.Stats.Defense))));
+                        nearE.HitFlashTimer = 0.25f;
+                        SpawnFloatingText(ex, ey + 14f, "Hỏa hoàn -" + estNova, Color.FromArgb(255, 175, 55), true);
+                    }
+                }
+
+                AddSystemChat("Niết Bàn: Phượng Hoàng " + pStar + "★ của bạn sống lại với " + healHp.ToString("N0") + " máu.");
+            }
+            else
+            {
+                LocalDeaths++;
+                LocalRespawnTimer = 5.0f;
+                string koId = Guid.NewGuid().ToString("N").Substring(0, 8);
+                _seenEventIds.Add(koId);
+                SendEncryptedPacket("KO|" + koId + "|" + attacker.Uid + "|" + SanitizeField(attacker.Nickname) + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname));
+                string myKind = MascotCatalog.GetName(_state.ActiveMascot);
+                AddSystemChat(myKind + " của bạn bị " + attacker.Nickname + " hạ gục. Hồi sinh sau 5 giây.");
+            }
+            NotifyUi();
         }
 
         public void SpawnFloatingText(float x, float y, string text, Color col, bool isCrit)

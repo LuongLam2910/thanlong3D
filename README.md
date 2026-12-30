@@ -60,17 +60,15 @@
 - **Đánh nhau theo sức mạnh trang bị**: máu, công, giáp, chí mạng, xuyên giáp, hút máu, làm chậm. Giữ con lăn chuột và kéo để ngắm bắn, hoặc bật **Tự động đánh**. Tắt **Cho phép đánh nhau** nếu chỉ muốn bay cùng.
 - **Trò chuyện trong phòng** hiện thành bong bóng trên đầu linh thú.
 
-#### ⚔ PK 4 chiêu `Q W E R`: đấu ngay trên màn hình hoặc trong võ đài
-- Nút **PK** nằm cạnh nút `MENU`. Bấm một lần rồi chọn nơi đấu (bấm vào ảnh hoặc phím `1`, `2`):
-  - **Màn hình**: đấu ngay trên màn hình đang làm việc.
-  - **Võ đài Thiên Vân Đài**: sàn đấu rộng bằng 4 màn hình. Khung nhìn chạy theo linh thú, bản đồ nhỏ ở góc dưới bên phải cho thấy mọi người đang ở đâu.
-- Trong lúc đấu, bấm nút **Nơi đấu** bên phải thanh chiêu để đổi qua lại. Bạn bè chỉ gặp nhau khi chọn cùng một nơi.
-- Khi bật PK, màn hình bị khoá: chuột và phím chỉ còn điều khiển linh thú, không bấm trúng thứ gì phía sau. Bấm nút PK lần nữa (hoặc `Esc`) để tắt: các chiêu biến mất, mọi thứ trở lại như thường. Chuyển sang ứng dụng khác bằng `Alt+Tab` hay phím Windows cũng tự tắt PK.
-- **Điều khiển**: linh thú tự bay theo chuột, giữ chuột trái để phun lửa thường, giữ `Q W E R` để xem tầm chiêu rồi thả ra để tung (chuột phải để thôi), `B` về tổ hồi mana. Trỏ vào đối thủ thì linh thú giữ khoảng cách để ngắm.
-- Chiêu thứ n mở khi linh thú đạt n sao. Mana tự hồi 2% mỗi giây; nghỉ trong tổ 5 giây là đầy. Tung đủ bốn chiêu ngay khi hồi thì chừng 40 giây là cạn, khoảng 15 `Q`, 8 `W`, 5 `E`, 2 `R`.
-- **Máu và mana theo sao**, sao sau gấp rưỡi sao trước: 1★ 10.000 / 500 • 2★ 15.000 / 750 • 3★ 22.500 / 1.125 • 4★ 33.750 / 1.688 • 5★ 50.625 / 2.531. Trang bị không cộng máu, công, giáp trong PK.
-- **Sát thương chiêu** tính theo máu ở cấp sao của người tung: `Q` 15%, `W` 10%, `R` 50%. Hai bên cùng sao thì đúng bằng chừng đó phần trăm máu đối thủ. Lửa thường 4% mỗi giây.
-- **Đấu với bạn**: vào cùng một phòng rồi cả hai cùng bấm PK và chọn cùng nơi đấu (cùng phiên bản). Không có ai thì đấu với máy tập; hai nút **Máy tập** và **Máy đánh trả** bên phải thanh chiêu để đổi, tắt máy tập hoặc cho nó đánh lại.
+#### ⚔ PK: đánh bạn bè bằng 4 chiêu `Q W E R`, ngay trong phòng đấu
+- Vào phòng với bạn bè, rồi bấm **`MENU` → PK**. Thanh chiêu hiện ra ngay trên màn hình, linh thú của mọi người vẫn ở chỗ đang bay. Bấm **`MENU` → Tắt PK** (hoặc `Esc`) là chiêu biến mất, mọi thứ như thường.
+- **Phím và chuột không dính vào cửa sổ phía sau** trong lúc bật PK. Chuyển sang ứng dụng khác bằng `Alt+Tab` hay phím Windows thì PK tự tắt.
+- **Điều khiển**: linh thú bay theo chuột, giữ chuột trái để phun lửa thường, giữ `Q W E R` để xem tầm chiêu rồi thả ra để tung (chuột phải để thôi), `B` về tổ hồi mana. Trỏ vào đối thủ thì linh thú giữ khoảng cách để ngắm.
+- **Đánh được mọi người trong phòng**, kể cả bạn chưa bấm PK: họ vẫn thấy chiêu, mất máu và bị trói như thường. Cả hai bên cần cùng phiên bản; bạn nào dùng bản cũ thì trên đầu hiện chữ nhắc cập nhật.
+- **Máu, hồi sinh, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
+- **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50%. Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
+- Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 500 • 2★ 750 • 3★ 1.125 • 4★ 1.688 • 5★ 2.531, tự hồi 2% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Tung đủ bốn chiêu ngay khi hồi thì chừng 40 giây là cạn, khoảng 15 `Q`, 8 `W`, 5 `E`, 2 `R`.
+- **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, và máu theo cấp sao: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, trang bị không cộng máu, công, giáp.
 
 | Phượng Hoàng | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
@@ -178,10 +176,11 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `PortalEntrance.cs`: Màn dịch chuyển khi vào phòng PK: thời gian biểu, mây, tia sét, tinh thể và vòng bay quanh cổng.
 - `PortalSurface.cs`: Cổng dịch chuyển 3D dựng bằng chiếu tia: vòng kim loại khắc cổ tự và đường hầm xoáy.
 - `MascotSkills.cs`: Bốn chiêu Q W E R của từng linh thú: sát thương, mana, hồi chiêu, tầm. Muốn sửa chiêu thì sửa ở đây.
-- `PkArena.cs`: Luật của PK: bay theo chuột, tung chiêu, trúng đòn, về tổ, máy tập và đồng bộ với bạn bè.
+- `PkArena.cs`: Luật của chiêu: tung chiêu, trúng đòn, khiên, trói, về tổ và báo cho bạn bè, trong phòng đấu cũng như ở võ đài.
 - `PkStage.cs`: Võ đài Thiên Vân Đài: kích thước, đường biên sàn đấu, chỗ đặt tổ, lư lửa và ảnh nền.
 - `PkEffects.cs`: Hình của các chiêu: cầu lửa, lưới, khiên cánh, luồng lửa và biểu tượng chiêu.
-- `PkArenaForm.cs`: Nút PK, bảng chọn nơi đấu, lớp khoá màn hình, khung nhìn và bản đồ nhỏ của võ đài, phím, chuột, thanh chiêu, mana và vòng tầm chiêu.
+- `PkScene.cs`: Vẽ chiêu, khiên, chữ sát thương và vòng tầm chiêu; nối chiêu vào phòng đấu trên màn hình.
+- `PkArenaForm.cs`: Lúc bật PK: giữ phím và chuột, thanh chiêu, khung nhìn và bản đồ nhỏ của võ đài.
 - `FrameEngine.cs`: Đồng hồ khung hình chạy theo tần số quét của màn hình (60/75/144 Hz…), mặt vẽ trong suốt dùng chung bộ nhớ với Windows và chia việc vẽ cho mọi nhân CPU.
 - `SecureBox.cs`: AES-256-GCM, ECDH, HKDF, PBKDF2 của Windows và khóa riêng cho từng tin nhắn (Double Ratchet).
 - `FriendWire.cs`: Danh tính, mã kết bạn, mã hóa và hộp thư trên máy chủ MQTT.

@@ -952,7 +952,7 @@ namespace DesktopDragon3D
         private readonly DragonStateData _state;
         private Label _title;
         private Label _points;
-        private MenuTile _btnFriends;
+        private MenuTile _btnFriends, _btnPk;
         private GoldenSliderControl _sldMascot;
         private Label _mascotSize;
         private GoldenSliderControl _sldNest;
@@ -971,6 +971,7 @@ namespace DesktopDragon3D
         public event Action OpenShopRequested;
         public event Action OpenMultiplayerRequested;
         public event Action OpenFriendsRequested;
+        public event Action PkRequested;
         public event Action OpenMascotRoomRequested;
         public event Action GiftCodeRequested;
         public event Action ResetPositionsRequested;
@@ -1025,6 +1026,11 @@ namespace DesktopDragon3D
             y += 50;
             _btnFriends = AddTile("Bạn bè", UiKit.Go, left, y, delegate { return OpenFriendsRequested; });
             AddTile("Phòng đấu", Color.FromArgb(132, 44, 48), left + half + 6, y, delegate { return OpenMultiplayerRequested; });
+
+            y += 50;
+            _btnPk = AddTile("", UiKit.Plain, left, y, delegate { return PkRequested; });
+            _btnPk.Bounds = UiKit.R(left, y, wide, 44);
+            PkOn = false;
 
             y += 56;
             _sldMascot = AddSlider("Cỡ linh thú", y, 35, 200, out _mascotSize, delegate(int v) { _state.UserDragonScale = v / 100f; });
@@ -1114,6 +1120,15 @@ namespace DesktopDragon3D
         }
 
         public void SetUnread(int count) { _btnFriends.Count = count; }
+
+        public bool PkOn
+        {
+            set
+            {
+                _btnPk.Text = value ? "Tắt PK" : "PK: đánh bằng chiêu Q W E R";
+                UiKit.Paint(_btnPk, value ? UiKit.End : Color.FromArgb(168, 62, 24));
+            }
+        }
 
         public void SetUpdateStatus(string text, bool hasUpdate)
         {
