@@ -1,6 +1,3 @@
-- Rồng và Phượng Hoàng bay mượt hơn nhiều, chạy theo đúng tần số quét của màn hình (60, 75, 144 Hz...).
-- MENU có thêm nút chọn FPS: Siêu Mượt hoặc Tiết Kiệm Pin.
-- Thần Long cũng tiến hóa từ 1 đến 5 sao, càng lên sao càng to và oai hơn.
-- PvP: Thần Long có nội tại Long Lân Hộ Thể, giảm sát thương phải nhận.
-- Phượng Hoàng gọn hơn, chỉ còn đuôi ngắn.
-- Chạy tốt hơn trên máy có nhiều màn hình.
+- Vào phòng PK, linh vật bay ra từ cổng dịch chuyển 3D: vòng kim loại khắc cổ tự phát sáng, đường hầm xoáy sâu, mây cuộn, tia sét và tinh thể bay quanh.
+- Đối thủ mới vào phòng cũng xuất hiện từ cổng dịch chuyển trên màn hình của bạn.
+- Linh vật được bất tử trong lúc đang bay ra khỏi cổng.

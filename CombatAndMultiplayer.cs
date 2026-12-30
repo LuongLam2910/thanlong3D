@@ -1332,6 +1332,7 @@ namespace DesktopDragon3D
         public bool IsOnlineRelay = true;
         public bool IsHost = false;
         public string RoomCode = "";
+        public int RoomEntrySerial = 0;     // goes up on every room entry: the mascot then arrives through a vortex
         public string ConnectionStatus = "Chưa vào phòng";
         public bool IsTransportConnected = false;
 
@@ -1418,7 +1419,7 @@ namespace DesktopDragon3D
             RoomCode = RoomPacketCrypto.NormalizeRoomCode(code6);
             IsOnlineRelay = true;
             IsHost = asCreator;
-            InRoom = true;
+            BeginRoomEntry();
             PvpEnabled = true;
             RecalculateLocalCombatStats(true);
             LocalKills = 0;
@@ -1442,7 +1443,7 @@ namespace DesktopDragon3D
             RoomCode = CreateRandom6DigitRoomCode();
             IsOnlineRelay = false;
             IsHost = true;
-            InRoom = true;
+            BeginRoomEntry();
             PvpEnabled = true;
             RecalculateLocalCombatStats(true);
             LocalKills = 0;
@@ -1464,7 +1465,7 @@ namespace DesktopDragon3D
             RoomCode = RoomPacketCrypto.NormalizeRoomCode(roomCode);
             IsOnlineRelay = false;
             IsHost = false;
-            InRoom = true;
+            BeginRoomEntry();
             PvpEnabled = true;
             RecalculateLocalCombatStats(true);
             LocalKills = 0;
@@ -1478,6 +1479,13 @@ namespace DesktopDragon3D
 
             AddSystemChat("★ Đang kết nối Phòng LAN " + hostIp + ":" + port + "...");
             NotifyUi();
+        }
+
+        private void BeginRoomEntry()
+        {
+            InRoom = true;
+            RoomEntrySerial++;
+            LocalInvulnTimer = PortalEntrance.Duration + 0.5f;     // no damage while still coming out of the vortex
         }
 
         private string BuildLanBeaconString()
