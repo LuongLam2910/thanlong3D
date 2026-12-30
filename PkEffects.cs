@@ -7,7 +7,7 @@ using System.Drawing.Imaging;
 namespace DesktopDragon3D
 {
     // =========================================================================
-    // PICTURES OF THE SKILLS: fireballs, nets, wings of fire, torrents, blasts.
+    // PICTURES OF THE SKILLS: fireballs, nets, wings of fire, torrents, blasts, rays, circling stars, spikes of rock.
     // Uses the flames, lights and particles the mascots themselves are drawn with; everything is in pixels of the surface.
     // =========================================================================
     internal sealed class PkEffects : Dragon3DRenderer
@@ -253,6 +253,146 @@ namespace DesktopDragon3D
             _lights.Add(LightBatch.Disc, x, y, r * 2.8f, r * 2.8f, 0f, Hot(glow, 0.5f), power);
         }
 
+        // ------------------------------------------------------------ ray, circling stars, aimed shot
+
+        // A lance of light with two dragons of light winding around it; once it has split, only one is left. len: how much of its
+        // way shines behind it.
+        public void Ray(float x, float y, float angle, float r, float len, bool half, int kind, Color glow, float age, int seed)
+        {
+            float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
+            _lights.Add(LightBatch.Disc, x, y, r * 7f, r * 7f, 0f, glow, 0.55f);
+            _lights.Beam(new PointF[] { new PointF(x - cos * len, y - sin * len), new PointF(x - cos * len * 0.45f, y - sin * len * 0.45f), new PointF(x, y) },
+                new float[] { r * 0.05f, r * 0.24f, r * 0.42f }, Hot(glow, 0.75f), glow, 1f);
+            const int steps = 9;
+            for (int twin = 0; twin < (half ? 1 : 2); twin++)
+            {
+                PointF[] path = new PointF[steps + 1];
+                float[] thick = new float[steps + 1];
+                for (int i = 0; i <= steps; i++)
+                {
+                    float t = i / (float)steps, off = (float)Math.Sin(t * 9.0 - age * 24.0 + twin * Math.PI + seed) * r * 0.95f * (float)Math.Sin(Math.PI * (0.12f + 0.80f * t)), back = len * (1f - t) * 0.94f;
+                    path[i] = new PointF(x - cos * back - sin * off, y - sin * back + cos * off);
+                    thick[i] = r * (0.05f + 0.13f * t);
+                }
+                _lights.Beam(path, thick, Hot(glow, 0.55f), glow, 0.9f);
+            }
+            AddFlame(kind, (int)(age * 30f) + seed, x - cos * r * 1.9f, y - sin * r * 1.9f, r * 5.6f, r * 2.7f, angle + (float)Math.PI, 225, _w, _h);
+        }
+
+        // One of the circling stars; trail: where it has just been, the oldest place first.
+        public void Star(PointF[] trail, float r, int kind, Color glow, int seed)
+        {
+            int n = trail.Length;
+            PointF at = trail[n - 1], before = trail[n - 2];
+            float[] thick = new float[n];
+            for (int i = 0; i < n; i++) thick[i] = r * 0.42f * i / (n - 1f);
+            _lights.Beam(trail, thick, Hot(glow, 0.5f), glow, 0.85f);
+            _lights.Add(LightBatch.Disc, at.X, at.Y, r * 5.6f, r * 5.6f, 0f, glow, 0.6f);
+            float back = (float)Math.Atan2(before.Y - at.Y, before.X - at.X);
+            AddFlame(kind, (int)(_animTime * 30.0) + seed * 5, at.X + (float)Math.Cos(back) * r * 1.5f, at.Y + (float)Math.Sin(back) * r * 1.5f, r * 4.8f, r * 2.5f, back, 230, _w, _h);
+        }
+
+        public void StarHeart(float x, float y, float r, Color glow, int seed)
+        {
+            _lights.Add(LightBatch.Disc, x, y, r * 2.6f, r * 2.6f, 0f, Hot(glow, 0.65f), 1f);
+            _lights.Add(LightBatch.Star, x, y, r * 6.4f, r * 6.4f, (float)_animTime * 2.4f + seed, Hot(glow, 0.75f), 0.95f);
+        }
+
+        // Closes in on whoever is being aimed at. t: 0 just begun .. 1 about to fire.
+        public void Reticle(float x, float y, float size, float t, Color glow)
+        {
+            float r = size * (2.1f - 1.1f * t), turn = (1f - t) * 2.2f, power = 0.45f + 0.55f * t;
+            _lights.Add(LightBatch.Ring, x, y, r * 2.38f, r * 2.38f, 0f, Hot(glow, 0.2f), 0.85f * power);
+            for (int i = 0; i < 4; i++)
+            {
+                double a = turn + i * Math.PI * 0.5;
+                float c = (float)Math.Cos(a), s = (float)Math.Sin(a);
+                _lights.Beam(new PointF[] { new PointF(x + c * r * 1.28f, y + s * r * 1.28f), new PointF(x + c * r * 0.62f, y + s * r * 0.62f) }, new float[] { 2.6f * K, 0.7f * K }, Hot(glow, 0.7f), glow, power);
+            }
+            _lights.Add(LightBatch.Disc, x, y, 26f * K, 26f * K, 0f, Hot(glow, 0.6f), power);
+        }
+
+        // The head of the aimed shot; the stream behind it is a torrent that ends there.
+        public void Head(float x, float y, float angle, float r, int kind, Color glow, float age, int seed)
+        {
+            FireBall(x, y, angle, r, kind, glow, age + 1f, seed);
+            _lights.Add(LightBatch.Rays, x, y, r * 8.5f, r * 8.5f, age * 3f, glow, 0.8f);
+            _lights.Add(LightBatch.Ring, x, y, r * 4.2f, r * 4.2f, 0f, Hot(glow, 0.3f), 0.5f + 0.2f * Wave(23.0, seed));
+        }
+
+        // ------------------------------------------------------------ the ground breaks open
+
+        // The cracks run outwards from the middle. t: 0 just called .. 1 the rock comes up now.
+        public void Cracks(float x, float y, float radius, float t, Color glow, int seed)
+        {
+            _lights.Add(LightBatch.Ring, x, y, radius * 2.38f, radius * 2.38f, 0f, glow, 0.45f + 0.4f * t);
+            _lights.Add(LightBatch.Disc, x, y, radius * 2.2f * t, radius * 2.2f * t, 0f, glow, 0.30f + 0.35f * t);
+            for (int i = 0; i < 9; i++)
+            {
+                const int steps = 4;
+                PointF[] path = new PointF[steps + 1];
+                float[] thick = new float[steps + 1];
+                double a = i * Math.PI * 2.0 / 9.0 + Part(seed * 0.37) * 0.6;
+                float far = radius * (0.72f + 0.26f * Part((i + seed) * 0.6180339)) * Math.Min(1f, 0.15f + t * 1.4f);
+                for (int k = 0; k <= steps; k++)
+                {
+                    float at = far * k / steps;
+                    double bend = k == 0 ? 0.0 : (Part((i * 7 + k * 3 + seed) * 0.7548) - 0.5) * 0.62;
+                    path[k] = new PointF(x + (float)Math.Cos(a + bend) * at, y + (float)Math.Sin(a + bend) * at);
+                    thick[k] = (3.4f - 2.8f * k / steps) * K * (0.6f + 0.6f * t);
+                }
+                _lights.Beam(path, thick, Hot(glow, 0.6f), glow, 0.55f + 0.45f * t);
+            }
+        }
+
+        // Spikes of rock. This one is painted, not lit: rock is darker than what is behind it. up: 0 in the ground .. 1 all the way out.
+        public static void Spikes(Graphics g, float x, float y, float radius, float up, Color glow, int seed)
+        {
+            if (up <= 0.02f) return;
+            const int count = 13;
+            int[] order = new int[count];
+            float[] foot = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                order[i] = i;
+                double a = i * 2.399963 + seed;
+                foot[i] = (float)Math.Sin(a) * Spread(i, count);
+            }
+            Array.Sort(foot, order);        // the ones in front cover those behind
+            Color dark = Mix(glow, Color.FromArgb(34, 22, 34), 0.86f), pale = Mix(glow, Color.FromArgb(112, 92, 104), 0.72f);
+            using (SolidBrush shade = new SolidBrush(dark))
+            using (SolidBrush lit = new SolidBrush(pale))
+            using (Pen edge = new Pen(Color.FromArgb(220, Mix(glow, Color.White, 0.35f)), Math.Max(1f, radius * 0.012f)))
+            {
+                edge.LineJoin = LineJoin.Round;
+                for (int k = 0; k < count; k++)
+                {
+                    int i = order[k];
+                    double a = i * 2.399963 + seed;
+                    float out1 = Spread(i, count), side = (float)Math.Cos(a) * out1;
+                    float bx = x + side * radius * 0.86f, by = y + radius * (0.42f + 0.40f * foot[k]);
+                    float tall = radius * (1.42f - 0.72f * out1) * (0.84f + 0.32f * Part((i + seed) * 0.7548)) * up, wide = radius * (0.15f + 0.05f * Part(i * 0.5698));
+                    PointF tip = new PointF(bx + side * radius * 0.34f * up, by - tall), left = new PointF(bx - wide, by), right = new PointF(bx + wide, by), ridge = new PointF(bx + wide * 0.18f, by + wide * 0.34f);
+                    g.FillPolygon(lit, new PointF[] { left, tip, ridge });
+                    g.FillPolygon(shade, new PointF[] { ridge, tip, right });
+                    g.DrawLines(edge, new PointF[] { left, tip, right });
+                }
+            }
+        }
+
+        private static float Spread(int i, int count) { return (float)Math.Sqrt((i + 0.3) / count); }
+
+        // Fire that shoots up between the spikes.
+        public void Eruption(float x, float y, float radius, float power, int kind, Color glow, int seed)
+        {
+            _lights.Add(LightBatch.Disc, x, y + radius * 0.35f, radius * 2.7f, radius * 1.7f, 0f, glow, 0.75f * power);
+            for (int i = 0; i < 7; i++)
+            {
+                float side = (i - 3) / 3f, tall = radius * (1.55f - 0.70f * Math.Abs(side)) * (0.75f + 0.25f * power) * (1f + 0.10f * Wave(15.0, i * 1.9 + seed));
+                AddFlame(kind, (int)(_animTime * 24.0) + i * 4 + seed, x + side * radius * 0.74f, y + radius * 0.45f - tall * 0.42f, tall * 1.15f, tall * 0.44f, -1.57f + side * 0.22f, (int)(200f * power), _w, _h);
+            }
+        }
+
         // ------------------------------------------------------------ others
 
         // Where something is about to come down. t: 0 just called .. 1 now.
@@ -361,6 +501,17 @@ namespace DesktopDragon3D
 
         // ------------------------------------------------------------ picture of a skill for its button
 
+        private static PointF[] IconTrail(float s, double part)
+        {
+            PointF[] trail = new PointF[7];
+            for (int i = 0; i < trail.Length; i++)
+            {
+                double a = part * Math.PI * 2.0 - 0.6 - (trail.Length - 1 - i) * 0.16;
+                trail[i] = new PointF(s * 0.5f + (float)Math.Cos(a) * s * 0.30f, s * 0.5f + (float)Math.Sin(a) * s * 0.30f);
+            }
+            return trail;
+        }
+
         public static Bitmap Icon(DragonAssetBundle assets, MascotSkill skill, int breathCode, int size)
         {
             int kind = SkillBook.FlameOf(skill, breathCode);
@@ -376,6 +527,7 @@ namespace DesktopDragon3D
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(0, 0, s, s), Mix(glow, Color.FromArgb(24, 10, 26), 0.72f), Color.FromArgb(18, 8, 24), 60f))
                         g.FillRectangle(b, 0, 0, s, s);
+                    if (skill.Toss > 0f) Spikes(g, mid, s * 0.60f, s * 0.36f, 1f, glow, 4);
                     fx.Draw(g, canvas, 0, 0, true, delegate
                     {
                         switch (skill.Shape)
@@ -394,7 +546,22 @@ namespace DesktopDragon3D
                                 fx.Wings(mid, s * 0.56f, s * 0.27f, 1f, kind, glow, false);
                                 break;
                             case SkillShape.Beam: fx.Torrent(s * 0.10f, s * 0.86f, -0.76f, 1f, 1f, s * 1.15f, s * 0.15f, kind, glow); break;
+                            case SkillShape.Fork:
+                                fx.Ray(s * 0.55f, s * 0.50f, -0.78f, s * 0.085f, s * 0.52f, false, kind, glow, 1f, 1);
+                                fx.Ray(s * 0.30f, s * 0.24f, -2.35f, s * 0.062f, s * 0.34f, true, kind, glow, 1f, 2);
+                                fx.Ray(s * 0.80f, s * 0.75f, 0.79f, s * 0.062f, s * 0.34f, true, kind, glow, 1f, 3);
+                                break;
+                            case SkillShape.Orbit:
+                                fx.Ring(mid, mid, s * 0.72f, glow, 0.55f);
+                                for (int i = 0; i < skill.Count; i++) fx.Star(IconTrail(s, i / (double)skill.Count), s * 0.075f, kind, glow, i);
+                                break;
+                            case SkillShape.Lock:
+                                fx.Torrent(s * 0.02f, s * 0.98f, -0.785f, 1f, 1f, s * 0.78f, s * 0.10f, kind, glow);
+                                fx.Head(s * 0.56f, s * 0.44f, -0.785f, s * 0.12f, kind, glow, 1f, 2);
+                                fx.Reticle(s * 0.60f, s * 0.40f, s * 0.25f, 1f, glow);
+                                break;
                             case SkillShape.Blast:
+                                if (skill.Toss > 0f) { fx.Eruption(mid, s * 0.60f, s * 0.30f, 0.7f, kind, glow, 1); break; }
                                 fx.Warning(mid, s * 0.60f, s * 0.28f, 1f, kind, glow);
                                 fx.Flames(mid, s * 0.62f, s * 0.42f, 1f, kind, 2);
                                 break;
@@ -407,6 +574,13 @@ namespace DesktopDragon3D
                         if (skill.Shape == SkillShape.Beam) fx.TorrentHeart(s * 0.10f, s * 0.86f, -0.76f, 1f, 1f, s * 1.15f, s * 0.15f, glow);
                         if (skill.Shape == SkillShape.Aura) fx.Glow(mid, s * 0.58f, s * 0.52f, Hot(glow, 0.5f), 0.7f);
                         if (skill.Shape == SkillShape.Net) fx.Glow(mid, mid, s * 0.30f, Hot(glow, 0.6f), 0.8f);
+                        if (skill.Shape == SkillShape.Fork) { fx.FireBallHeart(s * 0.55f, s * 0.50f, s * 0.08f, glow, 1f); fx.FireBallHeart(s * 0.30f, s * 0.24f, s * 0.05f, glow, 1f); fx.FireBallHeart(s * 0.80f, s * 0.75f, s * 0.05f, glow, 1f); }
+                        if (skill.Shape == SkillShape.Lock) fx.FireBallHeart(s * 0.56f, s * 0.44f, s * 0.12f, glow, 1f);
+                        if (skill.Shape == SkillShape.Orbit)
+                        {
+                            fx.Glow(mid, mid, s * 0.34f, Hot(glow, 0.5f), 0.7f);
+                            for (int i = 0; i < skill.Count; i++) { PointF[] trail = IconTrail(s, i / (double)skill.Count); fx.StarHeart(trail[trail.Length - 1].X, trail[trail.Length - 1].Y, s * 0.075f, glow, i); }
+                        }
                         if (skill.Shape == SkillShape.Dash) fx.Glow(s * 0.68f, s * 0.30f, s * 0.34f, Hot(glow, 0.6f), 0.9f);
                         if (skill.Shape != SkillShape.Bolt) return;
                         int balls = Math.Min(3, skill.Count);

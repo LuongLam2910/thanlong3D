@@ -68,10 +68,11 @@ namespace DesktopDragon3D
             }
         }
 
-        private sealed class Mark       // an opened net, visible for a moment
+        private sealed class Mark       // an opened net or spikes of rock, visible for a moment
         {
             public float X, Y, Radius, Life, Full, Turn;
-            public int Kind;
+            public bool Spikes;
+            public int Kind, Seed;
             public Color Glow;
         }
 
@@ -103,6 +104,7 @@ namespace DesktopDragon3D
             _low = new PkEffects(assets) { K = K, FinishLater = true };
             arena.SkillCast += OnSkillCast;
             arena.SkillLanded += OnSkillLanded;
+            arena.Released += OnReleased;
             arena.Said += OnSaid;
             arena.Wounded += delegate(PkFighter f, int amount, bool crit, bool onShield) { Words w = WordsOf(f); (onShield ? w.Shield : w.Health).Add(amount, crit); };
         }
@@ -168,8 +170,22 @@ namespace DesktopDragon3D
                 _fx.Burst(ToX(f.X), ToY(f.Y), kind, glow, 18, 300f, 34f);
                 _fx.Shockwave(ToX(f.X), ToY(f.Y), glow, 0.40f, 40f);
             }
-            else if (skill.Shape == SkillShape.Bolt || skill.Shape == SkillShape.Net) _fx.Burst(ToX(m.X), ToY(m.Y), kind, glow, 7, 170f, 26f);
+            else if (skill.Shape == SkillShape.Orbit)
+            {
+                _fx.Burst(ToX(f.X), ToY(f.Y), kind, glow, 12, 260f, 28f);
+                _fx.Shockwave(ToX(f.X), ToY(f.Y), glow, 0.45f, 50f);
+            }
+            else if (skill.Shape == SkillShape.Bolt || skill.Shape == SkillShape.Net || skill.Shape == SkillShape.Fork) _fx.Burst(ToX(m.X), ToY(m.Y), kind, glow, 7, 170f, 26f);
             else if (skill.Shape == SkillShape.Dash) _fx.Shockwave(ToX(f.X), ToY(f.Y), glow, 0.35f, 26f);
+        }
+
+        // The ray splits, or the aimed shot leaves the mouth.
+        private void OnReleased(PkShot s)
+        {
+            float x = ToX(s.X), y = ToY(s.Y);
+            if (s.Skill.Shape == SkillShape.Fork) { _fx.Burst(x, y, KindOf(s), GlowOf(s), 9, 240f, 28f); _fx.Shockwave(x, y, GlowOf(s), 0.28f, 22f); return; }
+            _fx.Burst(x, y, KindOf(s), GlowOf(s), 18, 420f, 46f);
+            _fx.Shockwave(x, y, GlowOf(s), 0.45f, 46f);
         }
 
         private void OnSkillLanded(PkFighter f, MascotSkill skill, float x, float y)
@@ -179,7 +195,14 @@ namespace DesktopDragon3D
             float px = ToX(x), py = ToY(y);
             switch (skill.Shape)
             {
-                case SkillShape.Bolt: _fx.Burst(px, py, kind, glow, 9, 230f, 30f); break;
+                case SkillShape.Bolt:
+                case SkillShape.Fork: _fx.Burst(px, py, kind, glow, 9, 230f, 30f); break;
+                case SkillShape.Orbit: _fx.Burst(px, py, kind, glow, 5, 210f, 24f); break;
+                case SkillShape.Lock:
+                    _fx.Burst(px, py, kind, glow, 34, 620f, 74f);
+                    _fx.Sparks(px, py, glow, 24, 900f);
+                    _fx.Shockwave(px, py, glow, 0.55f, 74f);
+                    break;
                 case SkillShape.Beam: _fx.Sparks(px, py, glow, 7, 420f); break;
                 case SkillShape.Net:
                     _marks.Add(new Mark { X = x, Y = y, Radius = skill.Radius, Life = 0.75f, Full = 0.75f, Kind = kind, Glow = glow, Turn = (float)_rng.NextDouble() });
@@ -189,6 +212,7 @@ namespace DesktopDragon3D
                 case SkillShape.Blast:
                     _fx.Burst(px, py, kind, glow, 26, skill.Radius * 3.2f, 46f + skill.Radius * 0.12f);
                     _fx.Shockwave(px, py, glow, 0.45f, skill.Radius * 0.4f);
+                    if (skill.Toss > 0f) _marks.Add(new Mark { X = x, Y = y, Radius = skill.Radius, Life = 0.95f, Full = 0.95f, Kind = kind, Glow = glow, Spikes = true, Seed = _rng.Next(100) });
                     break;
                 default: _fx.Burst(px, py, kind, glow, 12, 260f, 34f); break;
             }
@@ -281,8 +305,32 @@ namespace DesktopDragon3D
         private void Warnings()
         {
             foreach (PkShot s in Arena.Shots)
-                if (s.Skill.Shape == SkillShape.Blast)
-                    _low.Warning(SeenX(s.X), SeenY(s.Y), s.Skill.Radius * K, Math.Min(1f, s.Age / Math.Max(0.05f, s.Life)), KindOf(s), GlowOf(s));
+            {
+                if (s.Skill.Shape == SkillShape.Orbit) _low.Ring(SeenX(s.X), SeenY(s.Y), s.Skill.Range * 2.38f * K, GlowOf(s), 0.30f * Math.Min(1f, s.Age * 3f) * Math.Min(1f, (s.Life - s.Age) * 5f));
+                if (s.Skill.Shape != SkillShape.Blast) continue;
+                float t = Math.Min(1f, s.Age / Math.Max(0.05f, s.Life));
+                if (s.Skill.Toss > 0f) _low.Cracks(SeenX(s.X), SeenY(s.Y), s.Skill.Radius * K, t, GlowOf(s), s.Seed);
+                else _low.Warning(SeenX(s.X), SeenY(s.Y), s.Skill.Radius * K, t, KindOf(s), GlowOf(s));
+            }
+        }
+
+        // The rock that has come out of the ground; before everything that shines.
+        public void DrawRock(Graphics g)
+        {
+            foreach (Mark m in _marks)
+                if (m.Spikes) PkEffects.Spikes(g, SeenX(m.X), SeenY(m.Y), m.Radius * K, Math.Min(1f, (m.Full - m.Life) / 0.09f) * Math.Min(1f, m.Life / 0.22f), m.Glow, m.Seed);
+        }
+
+        // Where a circling star has just been, up to where it is now.
+        private PointF[] TrailOf(PkShot s, int star)
+        {
+            PointF[] trail = new PointF[8];
+            for (int i = 0; i < trail.Length; i++)
+            {
+                PointF at = PkArena.StarAt(s, star, Math.Max(0f, s.Age - (trail.Length - 1 - i) * 0.036f));
+                trail[i] = new PointF(SeenX(at.X), SeenY(at.Y));
+            }
+            return trail;
         }
 
         private void Flying()
@@ -290,6 +338,7 @@ namespace DesktopDragon3D
             foreach (Mark m in _marks)
             {
                 float gone = 1f - m.Life / m.Full;
+                if (m.Spikes) { _fx.Eruption(SeenX(m.X), SeenY(m.Y), m.Radius * K, Math.Min(1f, m.Life / m.Full * 1.5f), m.Kind, m.Glow, m.Seed); continue; }
                 _fx.Web(SeenX(m.X), SeenY(m.Y), m.Radius * K, m.Turn + gone * 0.5f, Math.Min(1f, 0.55f + gone * 5f), Math.Min(1f, m.Life / m.Full * 1.8f), m.Kind, m.Glow, 3);
             }
             foreach (PkShot s in Arena.Shots)
@@ -297,6 +346,17 @@ namespace DesktopDragon3D
                 float x = SeenX(s.X), y = SeenY(s.Y);
                 if (s.Skill.Shape == SkillShape.Bolt) _fx.FireBall(x, y, (float)Math.Atan2(s.VY * Ky, s.VX * Kx), s.Skill.Radius * 0.82f * K, KindOf(s), GlowOf(s), s.Age, s.Seed);
                 else if (s.Skill.Shape == SkillShape.Net) _fx.Web(x, y, s.Skill.Radius * 0.75f * K, s.Age * 9f, Math.Min(1f, 0.10f + 0.75f * s.Age / Math.Max(0.1f, s.Life)), 1f, KindOf(s), GlowOf(s), s.Seed);
+                else if (s.Skill.Shape == SkillShape.Fork) _fx.Ray(x, y, (float)Math.Atan2(s.VY * Ky, s.VX * Kx), s.Skill.Radius * (s.Half ? 0.8f : 1f) * K, Math.Min(230f, 40f + s.Age * (s.Half ? s.Skill.ForkSpeed : s.Skill.Speed)) * K, s.Half, KindOf(s), GlowOf(s), s.Age, s.Seed);
+                else if (s.Skill.Shape == SkillShape.Orbit) for (int i = 0; i < s.Skill.Count; i++) _fx.Star(TrailOf(s, i), s.Skill.Radius * K, KindOf(s), GlowOf(s), i);
+                else if (s.Skill.Shape == SkillShape.Lock)
+                {
+                    float tx = SeenX(s.AimX), ty = SeenY(s.AimY), angle = Turned(s.Angle), r = s.Skill.Radius * K, t = Math.Min(1f, s.Age / Math.Max(0.05f, s.Skill.Delay));
+                    if (s.Target != null) _fx.Reticle(tx, ty, 78f * K * s.Target.Size, t, GlowOf(s));
+                    if (!s.Flying) { _fx.Gather(x, y, angle, t, (float)Math.Sqrt((tx - x) * (tx - x) + (ty - y) * (ty - y)), r, KindOf(s), GlowOf(s), 1f); continue; }
+                    float gone = s.Age - s.Skill.Delay, tail = Math.Min(430f, gone * s.Skill.Speed) * K;
+                    if (tail > 30f * K) _fx.Torrent(x - (float)Math.Cos(angle) * tail, y - (float)Math.Sin(angle) * tail, angle, 1f, 1f, tail, r * 0.72f, KindOf(s), GlowOf(s));
+                    _fx.Head(x, y, angle, r, KindOf(s), GlowOf(s), gone, s.Seed);
+                }
                 else if (s.Pouring) _fx.Torrent(x, y, Turned(s.Angle), s.Age - s.Skill.Delay, s.Life - s.Age, Stretched(s.Skill.Range, s.Angle), s.Skill.Radius * K, KindOf(s), GlowOf(s));
                 else if (s.Skill.Shape == SkillShape.Beam) _fx.Gather(x, y, Turned(s.Angle), Math.Min(1f, s.Age / Math.Max(0.05f, s.Skill.Delay)), Stretched(s.Skill.Range, s.Angle), s.Skill.Radius * K, KindOf(s), GlowOf(s), 1f);
             }
@@ -308,6 +368,14 @@ namespace DesktopDragon3D
             {
                 float x = SeenX(s.X), y = SeenY(s.Y);
                 if (s.Skill.Shape == SkillShape.Bolt) _fx.FireBallHeart(x, y, s.Skill.Radius * 0.82f * K, GlowOf(s), s.Age);
+                else if (s.Skill.Shape == SkillShape.Fork) _fx.FireBallHeart(x, y, s.Skill.Radius * (s.Half ? 0.62f : 0.85f) * K, GlowOf(s), 1f);
+                else if (s.Skill.Shape == SkillShape.Lock && s.Flying) _fx.FireBallHeart(x, y, s.Skill.Radius * 1.05f * K, GlowOf(s), 1f);
+                else if (s.Skill.Shape == SkillShape.Orbit)
+                    for (int i = 0; i < s.Skill.Count; i++)
+                    {
+                        PointF at = PkArena.StarAt(s, i, s.Age);
+                        _fx.StarHeart(SeenX(at.X), SeenY(at.Y), s.Skill.Radius * K, GlowOf(s), i);
+                    }
                 else if (s.Pouring) _fx.TorrentHeart(x, y, Turned(s.Angle), s.Age - s.Skill.Delay, s.Life - s.Age, Stretched(s.Skill.Range, s.Angle), s.Skill.Radius * K, GlowOf(s));
             }
         }
@@ -360,7 +428,7 @@ namespace DesktopDragon3D
             MascotSkill skill = me.Skill(slot);
             Color c = SkillBook.GlowOf(skill, me.Gear.BreathCode);
             PointF from = me.Mouth;
-            if (skill.Shape == SkillShape.Dash || skill.Shape == SkillShape.Blast && skill.Range <= 0f || skill.Shape == SkillShape.Aura) from = new PointF(me.X, me.Y);
+            if (skill.Shape == SkillShape.Dash || skill.Shape == SkillShape.Blast && skill.Range <= 0f || skill.Shape == SkillShape.Aura || skill.Shape == SkillShape.Orbit) from = new PointF(me.X, me.Y);
             PointF aim = Arena.AimOf(slot, cursor.X, cursor.Y);
             float dx = aim.X - from.X, dy = aim.Y - from.Y, far = Math.Max(1f, (float)Math.Sqrt(dx * dx + dy * dy)), reach = skill.Range;
             float deg = (float)(Math.Atan2(dy, dx) * 180.0 / Math.PI);
@@ -385,6 +453,39 @@ namespace DesktopDragon3D
                         float tx = dx / far * at, ty = dy / far * at;
                         g.FillEllipse(fill, tx - r, ty - r, r * 2f, r * 2f);
                         g.DrawEllipse(rim, tx - r, ty - r, r * 2f, r * 2f);
+                        break;
+                    case SkillShape.Fork:
+                        // Straight on, and from its end to both sides; pressing the key again brings the fork nearer.
+                        g.RotateTransform(deg);
+                        g.FillRectangle(fill, 0f, -skill.Radius, reach, skill.Radius * 2f);
+                        g.DrawRectangle(rim, 0f, -skill.Radius, reach, skill.Radius * 2f);
+                        g.FillRectangle(fill, reach - skill.Radius, -skill.ForkRange, skill.Radius * 2f, skill.ForkRange * 2f);
+                        g.DrawRectangle(faint, reach - skill.Radius, -skill.ForkRange, skill.Radius * 2f, skill.ForkRange * 2f);
+                        break;
+                    case SkillShape.Orbit:
+                        float inner = reach - skill.Radius, outer = reach + skill.Radius;
+                        using (GraphicsPath band = new GraphicsPath())
+                        {
+                            band.AddEllipse(-outer, -outer, outer * 2f, outer * 2f);
+                            band.AddEllipse(-inner, -inner, inner * 2f, inner * 2f);
+                            g.FillPath(fill, band);
+                        }
+                        g.DrawEllipse(rim, -outer, -outer, outer * 2f, outer * 2f);
+                        g.DrawEllipse(faint, -inner, -inner, inner * 2f, inner * 2f);
+                        break;
+                    case SkillShape.Lock:
+                        PkFighter target = Arena.TargetOf(me, skill, cursor.X, cursor.Y);
+                        g.DrawEllipse(faint, -reach, -reach, reach * 2f, reach * 2f);
+                        if (target == null) break;
+                        float ox = target.X - from.X, oy = target.Y - from.Y, ring = 82f * target.Size;
+                        g.DrawLine(faint, 0f, 0f, ox, oy);
+                        g.FillEllipse(fill, ox - ring, oy - ring, ring * 2f, ring * 2f);
+                        g.DrawEllipse(rim, ox - ring, oy - ring, ring * 2f, ring * 2f);
+                        for (int i = 0; i < 4; i++)
+                        {
+                            float cx = i == 0 ? 1f : i == 1 ? -1f : 0f, cy = i == 2 ? 1f : i == 3 ? -1f : 0f;
+                            g.DrawLine(rim, ox + cx * ring * 0.62f, oy + cy * ring * 0.62f, ox + cx * ring * 1.3f, oy + cy * ring * 1.3f);
+                        }
                         break;
                     case SkillShape.Beam:
                     case SkillShape.Dash:
@@ -533,6 +634,7 @@ namespace DesktopDragon3D
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 if (range) Scene.DrawRange(g, me, Held, Cursor);
+                Scene.DrawRock(g);
                 g.Flush(FlushIntention.Sync);
                 Scene.DrawGround(g, canvas, false, null);
                 Scene.DrawFire(g, canvas, false);

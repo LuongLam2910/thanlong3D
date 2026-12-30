@@ -2257,7 +2257,7 @@ namespace DesktopDragon3D
                     NotifyUi();
                 }
             }
-            else if (kind == "SKC" || kind == "SKV" || kind.StartsWith("PK", StringComparison.Ordinal))
+            else if (kind == "SKC" || kind == "SKV" || kind == "SKF" || kind.StartsWith("PK", StringComparison.Ordinal))
             {
                 // SK... is about skills in the room battle, PK... about the big arena.
                 RemoteDragonPeer peer;

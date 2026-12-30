@@ -225,6 +225,7 @@ namespace DesktopDragon3D
 
         private Point _cursor;
         private bool _firing, _active, _holding, _over;
+        private int _split = -1;                        // the key that has just split the ray and is still down
         private int _held = -1;                         // the skill whose key is down
         private bool _packet;
         private readonly float[] _readyFlash = new float[SkillBook.Slots];
@@ -436,7 +437,7 @@ namespace DesktopDragon3D
         private void LetGo()
         {
             _keys.Release();
-            _held = -1;
+            _held = _split = -1;
             _firing = false;
             if (!_holding) return;      // the fight may already go on at the other place, which holds the mouse now
             _holding = false;
@@ -551,7 +552,11 @@ namespace DesktopDragon3D
             if (slot >= 0)
             {
                 if (down) Hold(slot);
-                else if (_held == slot) Throw();
+                else
+                {
+                    if (_held == slot) Throw();
+                    if (_split == slot) _split = -1;
+                }
                 return true;
             }
             if (key == 'B') { if (down) GoHome(); return true; }
@@ -561,7 +566,8 @@ namespace DesktopDragon3D
 
         private void Hold(int slot)
         {
-            if (_held == slot) return;       // the key repeats while it is down
+            if (_held == slot || _split == slot) return;       // the key repeats while it is down
+            if (_arena.SplitNow(_arena.Me, slot)) { _split = slot; return; }
             CastResult may = _arena.CanCast(_arena.Me, slot);
             if (may == CastResult.Done || may == CastResult.Busy) { _held = slot; return; }
             _held = -1;
@@ -585,6 +591,7 @@ namespace DesktopDragon3D
                 case CastResult.Locked: Notice("Cần " + SkillBook.UnlockStar(slot) + "★ để mở " + _arena.Me.Skill(slot).Name); break;
                 case CastResult.Cooling: Notice("Chiêu " + SkillBook.KeyNames[slot] + " còn hồi " + Math.Ceiling(_arena.Me.Cooldown[slot]) + " giây"); break;
                 case CastResult.NoMana: Notice("Chưa đủ mana. Bấm B để về tổ hồi mana"); break;
+                case CastResult.NoTarget: Notice("Không có ai trong tầm để ngắm"); break;
                 case CastResult.Busy: Notice("Đang bị khống chế hoặc đang ra chiêu"); break;
             }
         }
@@ -855,6 +862,7 @@ namespace DesktopDragon3D
                 foreach (PkFighter f in _arena.Fighters)
                     g.DrawImageUnscaled(_nest, (int)(_scene.SeenX(f.NestX) - _nest.Width * 0.5f), (int)(_scene.SeenY(f.NestY) + 58f * _k - _nest.Height * 0.5f));
                 if (_held >= 0 && me.Alive) _scene.DrawRange(g, me, _held, CursorAt);
+                _scene.DrawRock(g);
 
                 g.Flush(FlushIntention.Sync);
                 _scene.DrawGround(g, _canvas, true, Braziers);
@@ -1198,7 +1206,7 @@ namespace DesktopDragon3D
             float r = 29f * _u;
             MascotSkill skill = me.Skill(slot);
             RectangleF rc = new RectangleF(c.X - r, c.Y - r, r * 2f, r * 2f);
-            bool locked = !me.Unlocked(slot), cooling = me.Cooldown[slot] > 0f, poor = me.Mana < me.Cost(slot);
+            bool locked = !me.Unlocked(slot), cooling = me.Cooldown[slot] > 0f, poor = me.Mana < me.Cost(slot), split = _arena.CanSplit(me, slot);
             if (_icons[slot] != null) g.DrawImageUnscaled(_icons[slot], (int)Math.Round(c.X - _icons[slot].Width * 0.5f), (int)Math.Round(c.Y - _icons[slot].Height * 0.5f));
 
             if (locked)
@@ -1207,6 +1215,7 @@ namespace DesktopDragon3D
                 DrawLock(g, c.X, c.Y - 5f * _u, 9f * _u);
                 DrawText(g, SkillBook.UnlockStar(slot) + "★", _fBold, Color.FromArgb(255, 214, 110), c.X, c.Y + 14f * _u);
             }
+            else if (split) DrawLabel(g, "TÁCH", _fBold, Color.FromArgb(255, 246, 190), c.X, c.Y);     // the same key once more
             else if (cooling)
             {
                 // The dark part shrinks clockwise until the skill is ready again.
@@ -1224,8 +1233,8 @@ namespace DesktopDragon3D
                 using (SolidBrush blue = new SolidBrush(Color.FromArgb(150, 18, 44, 128))) g.FillEllipse(blue, rc);
 
             bool ready = !locked && !cooling && !poor;
-            Color edge = _held == slot ? Color.FromArgb(255, 255, 246, 190) : ready ? Color.FromArgb(245, 238, 186, 78) : Color.FromArgb(220, 112, 102, 128);
-            using (Pen rim = new Pen(edge, (_held == slot ? 3.6f : 2.4f) * _u)) g.DrawEllipse(rim, rc);
+            Color edge = _held == slot || split ? Color.FromArgb(255, 255, 246, 190) : ready ? Color.FromArgb(245, 238, 186, 78) : Color.FromArgb(220, 112, 102, 128);
+            using (Pen rim = new Pen(edge, (_held == slot || split ? 3.6f : 2.4f) * _u)) g.DrawEllipse(rim, rc);
             if (_readyFlash[slot] > 0f && ready)
             {
                 float t = _readyFlash[slot] / 0.6f, wide = r + (1f - t) * 12f * _u;

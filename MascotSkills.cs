@@ -10,7 +10,10 @@ namespace DesktopDragon3D
         Dash,       // linh thú lao về phía con trỏ, húc ai trên đường thì người đó dính đòn
         Aura,       // chỉ tác dụng lên bản thân: hồi máu, tạo khiên, tăng tốc
         Net,        // ném lưới tới chỗ con trỏ, chạm ai hoặc tới nơi thì bung rộng ra
-        Beam        // luồng lửa dài phun liên tục từ miệng, trong lúc phun đứng yên và chỉ xoay chậm được
+        Beam,       // luồng lửa dài phun liên tục từ miệng, trong lúc phun đứng yên và chỉ xoay chậm được
+        Fork,       // một tia bay thẳng; bấm chiêu lần nữa, trúng ai hoặc hết tầm thì tách thành hai tia vuông góc sang hai bên
+        Orbit,      // các ngôi sao xoay quanh mình, sao chạm ai thì người đó mất máu
+        Lock        // chọn một người, đứng yên ngắm, rồi bắn luồng sức mạnh bay đuổi theo đúng người đó
     }
 
     // =========================================================================
@@ -26,16 +29,18 @@ namespace DesktopDragon3D
         public float Mana = 0.03f;              // tốn bao nhiêu phần của bình mana đầy: 0.03 = 3%
 
         public float Power;                     // tổng sát thương khi trúng trọn chiêu: 0.15 = 15% máu, tính theo máu đầy của người tung
-        public float Range = 600f;              // tầm xa
+        public float Range = 600f;              // tầm xa. Orbit: các sao xoay cách mình bao xa
         public float Radius = 30f;              // độ to của viên đạn, vùng nổ, cú húc, hoặc nửa bề ngang luồng lửa
         public float Speed = 900f;              // tốc độ viên đạn, tấm lưới hoặc cú lướt
-        public float Delay;                     // Blast: báo trước bao lâu rồi mới nổ. Beam: gồng bao lâu rồi mới phun
-        public int Count = 1;                   // Bolt: số viên mỗi đợt
+        public float Delay;                     // Blast: báo trước bao lâu rồi mới nổ. Beam: gồng bao lâu rồi mới phun. Lock: ngắm bao lâu
+        public int Count = 1;                   // Bolt: số viên mỗi đợt. Orbit: số sao
         public float Spread;                    // Bolt: góc giữa hai viên cạnh nhau (độ)
         public bool Pierce;                     // Bolt: xuyên qua mục tiêu, bay tiếp
         public int Volleys = 1;                 // Bolt: số đợt
         public float VolleyGap = 0.3f;          // Bolt: hai đợt cách nhau bao lâu
-        public float Hold;                      // Beam: phun trong bao lâu
+        public float Hold;                      // Beam: phun trong bao lâu. Orbit: xoay trong bao lâu
+        public float Period = 1.5f;             // Orbit: xoay hết một vòng mất bao lâu
+        public float ForkRange, ForkSpeed;      // Fork: hai tia tách ra bay xa bao nhiêu và nhanh bao nhiêu
         public float Turn = 40f;                // Beam: xoay được bao nhiêu độ mỗi giây
 
         // Người trúng chiêu
@@ -43,6 +48,7 @@ namespace DesktopDragon3D
         public float Root;                      // trói chân bao lâu: không bay được nhưng vẫn ra chiêu được. Đang có khiên thì không bị trói
         public float Slow, SlowFor;             // chậm bao nhiêu (0.3 = 30%) và trong bao lâu
         public float Push;                      // hất văng bao xa
+        public float Toss;                      // hất tung lên cao bao nhiêu, rơi xuống đúng lúc hết choáng
         public float Burn, BurnFor;             // thiêu đốt: tổng sát thương (0.1 = 10% máu) chia đều trong bao lâu
         public float AgainstShield = 1f;        // đánh vào khiên mạnh gấp mấy lần
 
@@ -56,13 +62,14 @@ namespace DesktopDragon3D
         public int Flame;                       // 0-1 lửa, 2 tàn lửa, 3 băng, 4 mảnh băng, 5 lửa ngọc, 6 sấm tím, 7 tinh hà
         public bool WearsBreath;                // đổi màu theo Phun Lửa đang mặc
 
-        // Phần sát thương của mỗi viên đạn, hoặc mỗi nhịp của luồng lửa.
+        // Phần sát thương của mỗi viên đạn, mỗi nhịp của luồng lửa, hoặc mỗi lần một ngôi sao quét qua.
         public float PowerPerHit
         {
             get
             {
                 if (Shape == SkillShape.Bolt) return Power / (Math.Max(1, Count) * Math.Max(1, Volleys));
                 if (Shape == SkillShape.Beam) return Power * SkillBook.FireTick / Math.Max(SkillBook.FireTick, Hold);
+                if (Shape == SkillShape.Orbit) return Power * Period / (Math.Max(1, Count) * Math.Max(Period, Hold));
                 return Power;
             }
         }
@@ -82,7 +89,7 @@ namespace DesktopDragon3D
 
     // =========================================================================
     // BỐN CHIÊU Q W E R CỦA TỪNG LINH THÚ
-    // Phượng Hoàng đã có bộ chiêu riêng. Thần Long, Xích Dương, Pikachu và Ngộ Không đang dùng CHIÊU TẠM, chờ thiết kế.
+    // Phượng Hoàng và Thần Long đã có bộ chiêu riêng. Xích Dương, Pikachu và Ngộ Không đang dùng CHIÊU TẠM, chờ thiết kế.
     // Chiêu thứ n mở khi linh thú đạt n sao; đủ 5 sao thì cả bốn chiêu dùng bản mạnh nhất.
     // Mọi người trong phòng phải dùng cùng một phiên bản thì chiêu mới giống nhau trên các máy.
     // =========================================================================
@@ -91,7 +98,7 @@ namespace DesktopDragon3D
         public const int Slots = 4;
         private const float StarGrowth = 1.5f;              // mỗi sao gấp rưỡi sao trước
         private const float FirstHp = 10000f, FirstMana = 500f;
-        // Mana các chiêu được chọn để tung đủ bốn chiêu ngay khi hồi, kể cả phần tự hồi này, thì chừng 15 Q, 8 đến 10 W, 5 E, 2 R là cạn bình.
+        // Mana các chiêu được chọn để tung đủ bốn chiêu ngay khi hồi, kể cả phần tự hồi này, thì chừng 15 Q, 6 đến 10 W, 5 E, 2 R là cạn bình.
         public const float ManaRegen = 0.02f;               // phần mana tự hồi mỗi giây
         public const float NestMana = 0.2f;                 // nghỉ trong tổ: phần mana hồi mỗi giây
         public const float Regen = 0.01f;                   // phần máu tự hồi mỗi giây
@@ -99,7 +106,6 @@ namespace DesktopDragon3D
         public const float FirePower = 0.005f;              // lửa thường: phần máu mất mỗi nhịp, tức 4% mỗi giây
         public static readonly string[] KeyNames = new string[] { "Q", "W", "E", "R" };
 
-        private static readonly Color Jade = Color.FromArgb(60, 235, 170);
         private static readonly Color Flame = Color.FromArgb(255, 150, 45);
         private static readonly Color Crimson = Color.FromArgb(255, 70, 45);
 
@@ -136,9 +142,46 @@ namespace DesktopDragon3D
             Phoenix[3].Better(delegate(MascotSkill s) { s.Radius = 58f; s.Range = 900f; })
         };
 
+        // ------------------------------------------------------------ Thần Long
+
+        private static readonly MascotSkill[] Dragon = new MascotSkill[]
+        {
+            new MascotSkill { Name = "Song Long Phân Ảnh", Info = "Bắn một tia sáng. Bấm Q lần nữa, trúng ai hoặc hết tầm thì tia tách làm hai, bay vuông góc sang hai bên. Mỗi người chỉ dính một lần, mất 15% máu.",
+                Shape = SkillShape.Fork, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 640f, Radius = 24f, Speed = 820f,
+                ForkRange = 400f, ForkSpeed = 1050f, Glow = Flame, Flame = 0, WearsBreath = true },
+            new MascotSkill { Name = "Tinh Tú Hoàn Vũ", Info = "3 ngôi sao xoay quanh rồng trong 4 giây, sao quét trúng ai người đó mất máu. Đứng trong vòng xoay suốt thì mất 20% máu; áp sát rồng thì sao không chạm tới.",
+                Shape = SkillShape.Orbit, Cooldown = 7f, Mana = 0.045f, Power = 0.20f, Range = 250f, Radius = 26f, Count = 3, Hold = 4f, Period = 1.5f,
+                Glow = Flame, Flame = 0, WearsBreath = true },
+            new MascotSkill { Name = "Địa Long Chấn", Info = "Mặt đất nứt ra, hơn nửa giây sau gai đá trồi lên: hất tung và làm choáng 1 giây, mất 10% máu.",
+                Shape = SkillShape.Blast, Cooldown = 7f, Mana = 0.10f, Power = 0.10f, Range = 640f, Radius = 130f, Delay = 0.6f, Stun = 1f, Toss = 120f,
+                Glow = Flame, Flame = 0, WearsBreath = true },
+            new MascotSkill { Name = "Thiên Long Phá Diệt", Info = "Khóa người gần con trỏ nhất, đứng yên ngắm 1 giây rồi bắn luồng sức mạnh khổng lồ đuổi theo tới cùng, mất 50% máu. Đang ngắm mà bị choáng thì hỏng.",
+                Shape = SkillShape.Lock, Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 1500f, Radius = 60f, Speed = 1150f, Delay = 1f,
+                Glow = Flame, Flame = 0, WearsBreath = true }
+        };
+
+        private static readonly MascotSkill[] DragonBest = new MascotSkill[]
+        {
+            Dragon[0].Better(delegate(MascotSkill s) { s.ForkRange = 520f; }),
+            Dragon[1].Better(delegate(MascotSkill s)
+            {
+                s.Info = "4 ngôi sao xoay quanh rồng trong 4 giây, sao quét trúng ai người đó mất máu. Đứng trong vòng xoay suốt thì mất 20% máu; áp sát rồng thì sao không chạm tới.";
+                s.Count = 4;
+            }),
+            Dragon[2].Better(delegate(MascotSkill s)
+            {
+                s.Info = "Mặt đất nứt ra, hơn nửa giây sau gai đá trồi lên: hất tung và làm choáng 1,25 giây, mất 10% máu.";
+                s.Stun = 1.25f; s.Toss = 150f; s.Radius = 145f;
+            }),
+            Dragon[3].Better(delegate(MascotSkill s)
+            {
+                s.Info = "Khóa người gần con trỏ nhất, đứng yên ngắm 0,8 giây rồi bắn luồng sức mạnh khổng lồ đuổi theo tới cùng, mất 50% máu. Đang ngắm mà bị choáng thì hỏng.";
+                s.Delay = 0.8f; s.Radius = 72f;
+            })
+        };
+
         // ------------------------------------------------------------ chiêu tạm
 
-        private static readonly MascotSkill[] Dragon = Temporary(Jade, 5);
         private static readonly MascotSkill[] Goat = Temporary(Crimson, 1);
         private static readonly MascotSkill[] Pikachu = Temporary(Flame, 0);
         private static readonly MascotSkill[] Wukong = Temporary(Flame, 0);
@@ -164,7 +207,8 @@ namespace DesktopDragon3D
         public static MascotSkill Get(MascotKind kind, int slot, int star)
         {
             if (kind == MascotKind.Phoenix) return (star >= MascotCatalog.MaxStar ? PhoenixBest : Phoenix)[slot];
-            return (kind == MascotKind.Goat ? Goat : kind == MascotKind.Pikachu ? Pikachu : kind == MascotKind.Wukong ? Wukong : Dragon)[slot];
+            if (kind == MascotKind.Dragon) return (star >= MascotCatalog.MaxStar ? DragonBest : Dragon)[slot];
+            return (kind == MascotKind.Goat ? Goat : kind == MascotKind.Pikachu ? Pikachu : Wukong)[slot];
         }
 
         // Máu đầy và mana đầy ở mỗi cấp sao: 10000 và 500, rồi 15000 và 750, 22500 và 1125...
