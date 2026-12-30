@@ -213,7 +213,7 @@ namespace DesktopDragon3D
 
         public void RefreshExp()
         {
-            if (_state.GetMascotExp(_kind) != _paintedExp || _state.GetFormStar(_kind) != _paintedForm) Invalidate();
+            if (_state.GetOwnExp(_kind) != _paintedExp || _state.GetFormStar(_kind) != _paintedForm) Invalidate();
         }
 
         private bool PickingOn { get { return _state.PickStarOn[(int)_kind]; } }
@@ -292,7 +292,8 @@ namespace DesktopDragon3D
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
             int curStar = _state.GetMascotStar(_kind);
-            long curExp = _paintedExp = _state.GetMascotExp(_kind);
+            long curExp = _state.GetMascotExp(_kind);
+            _paintedExp = _state.GetOwnExp(_kind);
             const int maxStar = MascotCatalog.MaxStar;
             _paintedForm = _state.GetFormStar(_kind);
             RealmInfo look = _state.GetMascotLookAt(_kind, curStar);
@@ -300,7 +301,8 @@ namespace DesktopDragon3D
             long nextReq = (curStar >= maxStar) ? 0L : MascotCatalog.GetRequiredExp(_kind, curStar + 1);
 
             string title = new string('★', curStar) + new string('☆', maxStar - curStar) + "  " + look.Name;
-            string progressText = curStar >= maxStar
+            string progressText = _state.IsStarLent(_kind) ? string.Format("{0:N0} EXP • Đang mượn {1}★ bằng mã", _paintedExp, curStar)
+                : curStar >= maxStar
                 ? string.Format("{0:N0} EXP • Đã đạt cấp sao cao nhất", curExp)
                 : string.Format("{0:N0} / {1:N0} EXP lên {2}★", curExp, nextReq, curStar + 1);
 

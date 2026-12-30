@@ -2255,7 +2255,8 @@ namespace DesktopDragon3D
             }
         }
 
-        private void CheckLevelAndRealmProgress()
+        // After every key and click, and when a gift code has lent stars or takes them back.
+        public void CheckLevelAndRealmProgress()
         {
             MascotKind kind = _state.ActiveMascot;
             int playerLevel = _state.GetCurrentLevel();
@@ -3122,11 +3123,14 @@ namespace DesktopDragon3D
             _giftForm.Activate();
         }
 
-        // Gear lent by a gift code became wearable, or has been taken off again.
+        // Gear and stars lent by a gift code can be used, or have been taken back.
         private void OnTrialChanged()
         {
+            _dragonForm.CheckLevelAndRealmProgress();
             _room.RecalculateLocalCombatStats(false);
             RefreshOrbIcon();
+            _friends.TellProfile();
+            if (_friendsForm != null) _friendsForm.Reload();
             if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.OnTrialChanged();
             if (_quickMenuForm.Visible) _quickMenuForm.RefreshMenuState();
             if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.RefreshRoom();
@@ -3139,10 +3143,12 @@ namespace DesktopDragon3D
             _state.FollowTrialClock(DateTime.UtcNow);
             if (!_state.IsTrialActive)
             {
+                GiftCode over = GiftCodes.Find(_state.TrialCode);
                 _state.EndTrial();
                 _state.SaveInBackground();
                 OnTrialChanged();
-                ShowBalloon("Thần Long 3D", "Đã hết giờ dùng thử. Linh thú đã mặc lại đồ của bạn.", false);
+                ShowBalloon("Thần Long 3D", over != null && over.LendsStars
+                    ? "Đã hết giờ dùng thử. Linh thú đã về cấp sao và đồ của bạn." : "Đã hết giờ dùng thử. Linh thú đã mặc lại đồ của bạn.", false);
             }
             if (_giftForm != null && !_giftForm.IsDisposed) _giftForm.RefreshTimeLeft();
         }

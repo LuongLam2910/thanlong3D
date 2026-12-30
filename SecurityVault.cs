@@ -937,7 +937,7 @@ namespace DesktopDragon3D
             st.Wear(gold);
 
             if (st.CanWear(rainbow) || st.Redeem("DATFREE3h", now) != GiftResult.Unknown || st.CanWear(rainbow)) return "A wrong gift code unlocked something!";
-            if (st.Redeem("  datfree2H ", now) != GiftResult.Accepted || st.TrialLeft != TimeSpan.FromHours(2)) return "The gift code was not accepted for two hours!";
+            if (st.Redeem("  datfree2H ", now) != GiftResult.Accepted || st.TrialLeft != TimeSpan.FromHours(2) || st.AreStarsLent) return "The gift code was not accepted for two hours!";
             foreach (ShopItemDef item in ShopCatalog.Items)
                 if (!st.CanWear(item)) return "The trial does not lend " + item.Id + "!";
             st.Wear(rainbow);
@@ -962,6 +962,40 @@ namespace DesktopDragon3D
             st.EndTrial();
             st = Reopen(st);
             if (st.TrialCode != "" || st.CanWear(rainbow) || st.Redeem("DATFREE2h", now) != GiftResult.AlreadyUsed) return "The code could be used again after the trial!";
+            return TestLentStars(raw);
+        }
+
+        // In raw the dragon, goat, Pikachu and Ngộ Không have reached 2★ and the phoenix 1★; the goat and Ngộ Không ride out in 1★.
+        private static string TestLentStars(byte[] raw)
+        {
+            ShopItemDef rainbow = ShopCatalog.Find("skin_rainbow");
+            DateTime now = DateTime.UtcNow;
+            DragonStateData st = new DragonStateData();
+            st.EphemeralQaMode = true;
+            if (!TryDeserializeStateBinary(raw, st)) return "Vault was not read for the star test!";
+            st.SetPickStarOn(MascotKind.Pikachu, true);
+            st.PickedStar[(int)MascotKind.Pikachu] = 2;
+            int level = st.GetCurrentLevel();
+            int[] stars = Array.ConvertAll(MascotCatalog.All, st.GetMascotStar), forms = Array.ConvertAll(MascotCatalog.All, st.GetFormStar);
+
+            if (st.Redeem(" admin01 ", now) != GiftResult.Accepted || st.TrialLeft != TimeSpan.FromHours(1)) return "ADMIN01 was not accepted for one hour!";
+            for (int round = 0; round < 2; round++, st = Reopen(st))
+            {
+                foreach (MascotKind kind in MascotCatalog.All)
+                    if (st.GetMascotStar(kind) != MascotCatalog.MaxStar || !st.IsStarLent(kind) || st.GetCurrentLevel() < st.GetMascotLevel(kind)) return "ADMIN01 does not lend the stars of " + kind + "!";
+                foreach (ShopItemDef item in ShopCatalog.Items)
+                    if (!st.CanWear(item)) return "ADMIN01 does not lend " + item.Id + "!";
+                if (st.GetFormStar(MascotKind.Goat) != 1 || st.GetFormStar(MascotKind.Pikachu) != MascotCatalog.MaxStar || st.GetFormStar(MascotKind.Phoenix) != MascotCatalog.MaxStar) return "ADMIN01 mixed up the picked star forms!";
+                if (st.PhoenixExp != 1200 || st.GoatExp != 3400 || st.PikachuExp != 1600 || st.WukongExp != 1700 || st.DragonExp != 2100 || st.TotalExp != 10000 || st.SpentPoints != 2900 || st.Owns(rainbow)) return "ADMIN01 changed what was earned!";
+            }
+
+            st.FollowTrialClock(now.AddMinutes(59));
+            if (!st.AreStarsLent) return "ADMIN01 ended too early!";
+            st.FollowTrialClock(now.AddHours(1));
+            for (int round = 0; round < 2; round++, st.EndTrial(), st = Reopen(st))
+                for (int i = 0; i < stars.Length; i++)
+                    if (st.GetMascotStar(MascotCatalog.All[i]) != stars[i] || st.GetFormStar(MascotCatalog.All[i]) != forms[i] || st.GetCurrentLevel() != level) return "The stars were not given back after ADMIN01!";
+            if (st.CanWear(rainbow) || st.Redeem("ADMIN01", now) != GiftResult.AlreadyUsed) return "ADMIN01 could be used again!";
             return null;
         }
     }

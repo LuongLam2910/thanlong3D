@@ -1630,8 +1630,9 @@ namespace DesktopDragon3D
             string name = GetMascotName(kind);
             string star = _state.GetStarText(kind);
             int lv = _state.GetMascotLevel(kind);
-            long exp = _state.GetMascotExp(kind);
-            string next = lv >= DragonStateData.MaxLevel
+            long exp = _state.GetOwnExp(kind);
+            string next = _state.IsStarLent(kind) ? "Đang mượn " + _state.GetMascotStar(kind) + "★ bằng mã"
+                : lv >= DragonStateData.MaxLevel
                 ? "Đã đạt cấp tối đa"
                 : string.Format("Cần {0:N0} lượt lên Lv.{1}", DragonStateData.GetRequiredExpForLevel(lv + 1) - exp, lv + 1);
 

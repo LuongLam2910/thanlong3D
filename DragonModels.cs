@@ -1214,13 +1214,26 @@ namespace DesktopDragon3D
         }
 
         // The player's level from everything ever typed and clicked: used for PvP strength.
+        // It is never below that of the mascot on the desktop, which a gift code may have lifted.
         public int GetCurrentLevel()
         {
-            return GetLevelForExp(TotalExp);
+            return GetLevelForExp(Math.Max(TotalExp, GetMascotExp(ActiveMascot)));
         }
 
-        // Every mascot has its own EXP, and with it its own level.
+        // Every mascot has its own EXP, and with it its own level. While a gift code lends stars it has at least
+        // the EXP of the highest one; what it has earned itself does not change.
         public long GetMascotExp(MascotKind kind)
+        {
+            long own = GetOwnExp(kind);
+            return AreStarsLent ? Math.Max(own, MascotCatalog.GetRequiredExp(kind, MascotCatalog.MaxStar)) : own;
+        }
+
+        public bool IsStarLent(MascotKind kind)
+        {
+            return GetMascotExp(kind) != GetOwnExp(kind);
+        }
+
+        public long GetOwnExp(MascotKind kind)
         {
             switch (kind)
             {
@@ -1254,7 +1267,7 @@ namespace DesktopDragon3D
 
         public float GetNaturalLevelScale()
         {
-            return DragonCatalog.ScaleForExp(DragonExp);
+            return DragonCatalog.ScaleForExp(GetMascotExp(MascotKind.Dragon));
         }
 
         public float GetEffectiveDragonScale()
@@ -1273,12 +1286,12 @@ namespace DesktopDragon3D
 
         public int GetDragonStar()
         {
-            return DragonCatalog.StarForExp(DragonExp);
+            return GetMascotStar(MascotKind.Dragon);
         }
 
         public int GetPhoenixStar()
         {
-            return PhoenixCatalog.StarForExp(PhoenixExp);
+            return GetMascotStar(MascotKind.Phoenix);
         }
 
         public int GetMascotStar(MascotKind kind)
@@ -1405,6 +1418,11 @@ namespace DesktopDragon3D
             get { return TrialEndUtc > TrialClockUtc && GiftCodes.Find(TrialCode) != null; }
         }
 
+        public bool AreStarsLent
+        {
+            get { return IsTrialActive && GiftCodes.Find(TrialCode).LendsStars; }
+        }
+
         public TimeSpan TrialLeft
         {
             get { return TimeSpan.FromTicks(Math.Max(0L, TrialEndUtc - TrialClockUtc)); }
@@ -1423,10 +1441,12 @@ namespace DesktopDragon3D
             if (gift == null) return GiftResult.Unknown;
             if (UsedCodes.Contains(gift.Code)) return GiftResult.AlreadyUsed;
             if (TrialCode != "") return GiftResult.TrialRunning;
+            int[] reached = Array.ConvertAll(MascotCatalog.All, GetMascotStar);
             UsedCodes.Add(gift.Code);
             TrialCode = gift.Code;
             TrialClockUtc = utcNow.Ticks;
             TrialEndUtc = (utcNow + gift.Lasts).Ticks;
+            for (int i = 0; i < reached.Length; i++) FollowEvolution(MascotCatalog.All[i], reached[i], GetMascotStar(MascotCatalog.All[i]));
             return GiftResult.Accepted;
         }
 
