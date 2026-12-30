@@ -1,6 +1,6 @@
-- Vào phòng PK, linh vật bay ra từ cổng dịch chuyển 3D: vòng kim loại khắc cổ tự phát sáng, đường hầm xoáy sâu, mây cuộn, tia sét và tinh thể bay quanh.
-- Đối thủ mới vào phòng cũng xuất hiện từ cổng dịch chuyển trên màn hình của bạn.
-- Linh vật được bất tử trong lúc đang bay ra khỏi cổng.
-- Phượng Hoàng giờ mặc được toàn bộ 44 món của Bảo Các: skin, giáp, dải lụa, mũ miện, mắt, mào và móng vuốt.
-- Mọi trang bị được làm lại thành mô hình 3D: kim loại và đá quý phản chiếu ánh sáng, lụa bay theo chuyển động.
-- Skin của Rồng và Phượng có vảy, lông vũ nổi khối; lửa, băng và sét được vẽ mới.
+- Linh thú mới: Xích Dương, con dê lửa. Nuôi từ 1 đến 5 sao, mở sẵn cho mọi người, không cần đổi điểm.
+- Chọn cấp xuất chiến: bật công tắc ở mục Tiến Hóa rồi bấm sao muốn dùng. Con 5 sao có thể ra trận với hình dáng 1, 2, 3 hoặc 4 sao mà không giảm sức mạnh.
+- Bảo Các xếp lại: chọn linh thú trước, rồi chọn đồ của con đó. Phượng Hoàng có bộ lông, giáp và vương miện riêng.
+- Trang bị làm lại thành mô hình 3D: kim loại và đá quý phản chiếu ánh sáng, lụa bay theo chuyển động.
+- Vảy và lông vũ nổi khối; lửa, băng và sét được vẽ mới.
+- Vào phòng PK, linh thú bay ra từ cổng dịch chuyển 3D và được bất tử cho đến khi ra khỏi cổng.
