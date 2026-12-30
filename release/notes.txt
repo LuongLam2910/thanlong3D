@@ -1,6 +1,3 @@
-- Linh thú mới: Xích Dương, con dê lửa. Nuôi từ 1 đến 5 sao, mở sẵn cho mọi người, không cần đổi điểm.
-- Chọn cấp xuất chiến: bật công tắc ở mục Tiến Hóa rồi bấm sao muốn dùng. Con 5 sao có thể ra trận với hình dáng 1, 2, 3 hoặc 4 sao mà không giảm sức mạnh.
-- Bảo Các xếp lại: chọn linh thú trước, rồi chọn đồ của con đó. Phượng Hoàng có bộ lông, giáp và vương miện riêng.
-- Trang bị làm lại thành mô hình 3D: kim loại và đá quý phản chiếu ánh sáng, lụa bay theo chuyển động.
-- Vảy và lông vũ nổi khối; lửa, băng và sét được vẽ mới.
-- Vào phòng PK, linh thú bay ra từ cổng dịch chuyển 3D và được bất tử cho đến khi ra khỏi cổng.
+- Mượt hơn: rồng và phượng mặc nhiều đồ hoặc đang phun lửa được vẽ nhanh hơn khoảng 25-40%, ít bị khựng hơn. Rõ nhất khi để linh thú cỡ lớn.
+- Nhẹ hơn: tốn ít CPU hơn khi linh thú bay và chiến đấu.
+- Hình ảnh giữ nguyên độ sắc nét: da, giáp, lụa, lửa và ánh sáng vẫn như bản 1.3.0.

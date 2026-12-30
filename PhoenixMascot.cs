@@ -753,7 +753,7 @@ namespace DesktopDragon3D
         {
             SkinSurface s = GetSurface(slot, art, w * k * Dense, h * k * Dense);
             s.Aim(xx, xy, yx, yy);
-            return s.Light(_style, _animTime, dim, UnitPx / Math.Max(0.4f * UnitPx, k * Dense), slot & 15);
+            return s.Light(Target, _style, _animTime, dim, UnitPx / Math.Max(0.4f * UnitPx, k * Dense), slot & 15);
         }
 
         // w, h: size the picture is prepared for; grow: how much bigger it is drawn right now.

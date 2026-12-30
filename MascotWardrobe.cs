@@ -579,7 +579,7 @@ namespace DesktopDragon3D
 
             SkinSurface s = GetSurface(slot, art, art.Width * Px * surface, art.Height * Px * surface);
             s.Aim(limb.F.X, limb.F.Y, -limb.U.X, -limb.U.Y);
-            PremulTextureBuffer lit = s.Light(_style, _animTime, 0.70f + 0.30f * near, 1f / Math.Max(0.5f, surface), slot);
+            PremulTextureBuffer lit = s.Light(Target, _style, _animTime, 0.70f + 0.30f * near, 1f / Math.Max(0.5f, surface), slot);
             if (way.Sin == 0f)
             {
                 using (Matrix m = new Matrix(limb.F.X, limb.F.Y, -limb.U.X, -limb.U.Y, x, y)) Target.DrawSprite(lit, m, -lit.Width * 0.34f, -lit.Height * 0.22f);
@@ -733,7 +733,7 @@ namespace DesktopDragon3D
             Bitmap art = eyesClosed ? sprites.HeadSleep : (roaring ? sprites.HeadRoar : sprites.HeadAwake);
             SkinSurface face = GetSurface(slots + (eyesClosed ? 5 : (roaring ? 6 : 7)), art, art.Width * 0.415f * hs, art.Height * 0.415f * hs);
             face.Aim(head.F.X, head.F.Y, -head.U.X, -head.U.Y);
-            PremulTextureBuffer lit = face.Light(_style, _animTime, 1f, 1f / Math.Max(0.5f, hs), 7);
+            PremulTextureBuffer lit = face.Light(Target, _style, _animTime, 1f, 1f / Math.Max(0.5f, hs), 7);
             Heading look = _way[0];
             if (look.Sin == 0f)
             {

@@ -95,6 +95,28 @@ namespace DesktopDragon3D
             return k * k * (0.25f + 0.75f * beam * beam * beam * (0.4f + 0.6f * thin)) * Math.Min(1f, r * 3f);
         });
 
+        // For every strength 0..255: the square of the distance (in texels) from the middle beyond which a shape stays weaker.
+        private static readonly Dictionary<byte[], float[]> Reaches = Measure(Disc, Star, Ring, Rays);
+
+        private static Dictionary<byte[], float[]> Measure(params byte[][] shapes)
+        {
+            Dictionary<byte[], float[]> all = new Dictionary<byte[], float[]>();
+            foreach (byte[] shape in shapes)
+            {
+                float[] far = new float[256];
+                for (int y = 0; y < MaskSize; y++)
+                    for (int x = 0; x < MaskSize; x++)
+                    {
+                        float dx = Math.Abs(x + 0.5f - MaskSize * 0.5f) + 0.5f, dy = Math.Abs(y + 0.5f - MaskSize * 0.5f) + 0.5f;
+                        int v = shape[y * MaskSize + x];
+                        far[v] = Math.Max(far[v], dx * dx + dy * dy);
+                    }
+                for (int v = 254; v >= 0; v--) far[v] = Math.Max(far[v], far[v + 1]);
+                all[shape] = far;
+            }
+            return all;
+        }
+
         private struct Stamp
         {
             public byte[] Shape;
@@ -208,26 +230,40 @@ namespace DesktopDragon3D
         {
             int x0 = Math.Max(0, s.MinX), x1 = Math.Min(canvas.Width - 1, s.MaxX);
             int cr = s.R, cg = s.G, cb = s.B;
+            // Weaker than this it changes nothing.
+            int least = Math.Min(255, Math.Max(2, (255 + Math.Max(cr, Math.Max(cg, cb))) / Math.Max(1, Math.Max(cr, Math.Max(cg, cb)))));
+            float reach = Math.Min(Reaches[s.Shape][least], (MaskSize * 0.5f - 0.05f) * (MaskSize * 0.5f - 0.05f));
+            float qa = s.Ux * s.Ux + s.Vx * s.Vx;
+            int stepU = (int)(s.Ux * 65536f), stepV = (int)(s.Vx * 65536f);
             fixed (byte* mask = s.Shape)
             {
                 for (int y = Math.Max(from, s.MinY); y < Math.Min(to, s.MaxY + 1); y++)
                 {
-                    int* row = canvas.Row(y);
+                    // The part of the row that lies inside the circle around the middle of the shape.
                     float dx = x0 + 0.5f - s.X, dy = y + 0.5f - s.Y;
-                    float u = dx * s.Ux + dy * s.Uy + MaskSize * 0.5f, v = dx * s.Vx + dy * s.Vy + MaskSize * 0.5f;
-                    for (int x = x0; x <= x1; x++, u += s.Ux, v += s.Vx)
+                    float u0 = dx * s.Ux + dy * s.Uy, v0 = dx * s.Vx + dy * s.Vy;
+                    float qb = u0 * s.Ux + v0 * s.Vx, root = qb * qb - qa * (u0 * u0 + v0 * v0 - reach);
+                    if (root <= 0f) continue;
+                    root = (float)Math.Sqrt(root);
+                    int a = Math.Max(0, (int)Math.Ceiling((-qb - root) / qa)), b = Math.Min(x1 - x0, (int)Math.Floor((-qb + root) / qa));
+                    if (a > b) continue;
+                    int u = (int)((u0 + a * s.Ux + MaskSize * 0.5f) * 65536f), v = (int)((v0 + a * s.Vx + MaskSize * 0.5f) * 65536f);
+                    int* row = canvas.Row(y) + x0;
+                    if (s.Shade)
                     {
-                        if (u < 0f || v < 0f || u >= MaskSize || v >= MaskSize) continue;
-                        int m = mask[(int)v << MaskLog | (int)u];
-                        if (m < 2) continue;
-                        if (s.Shade)
+                        for (int x = a; x <= b; x++, u += stepU, v += stepV)
                         {
                             uint d = (uint)row[x];
                             if (d == 0u) continue;
-                            uint k = (uint)(256 - (m * cr >> 8));
+                            uint k = (uint)(256 - (mask[(v >> 16 & MaskSize - 1) << MaskLog | u >> 16 & MaskSize - 1] * cr >> 8));
                             row[x] = (int)((d & 0xFF000000u) | ((d & 0x00FF00FFu) * k >> 8 & 0x00FF00FFu) | ((d & 0x0000FF00u) * k >> 8 & 0x0000FF00u));
                         }
-                        else row[x] = Screen((uint)row[x], m * cr >> 8, m * cg >> 8, m * cb >> 8);
+                        continue;
+                    }
+                    for (int x = a; x <= b; x++, u += stepU, v += stepV)
+                    {
+                        int m = mask[(v >> 16 & MaskSize - 1) << MaskLog | u >> 16 & MaskSize - 1];
+                        if (m >= least) row[x] = Screen((uint)row[x], m * cr >> 8, m * cg >> 8, m * cb >> 8);
                     }
                 }
             }
@@ -239,36 +275,41 @@ namespace DesktopDragon3D
             if (left > right) return;
             for (int y = Math.Max(from, s.MinY); y < Math.Min(to, s.MaxY + 1); y++)
             {
-                for (int x = left; x <= right; x++) near[x] = 99f;      // distance to the line, in widths
+                int lo = right + 1, hi = left - 1;      // the part of the row the line comes near to
                 float cy = y + 0.5f;
-                bool any = false;
                 for (int i = 0; i + 1 < s.Path.Length; i++)
                 {
                     PointF a = s.Path[i], b = s.Path[i + 1];
                     float reach = Reach(Math.Max(s.Thick[i], s.Thick[i + 1]));
                     if (cy < Math.Min(a.Y, b.Y) - reach || cy > Math.Max(a.Y, b.Y) + reach) continue;
-                    float ex = b.X - a.X, ey = b.Y - a.Y, len = Math.Max(1e-4f, ex * ex + ey * ey);
+                    float ex = b.X - a.X, ey = b.Y - a.Y, per = 1f / Math.Max(1e-4f, ex * ex + ey * ey), limit = (reach + 1f) * (reach + 1f);
                     int x0 = Math.Max(left, (int)(Math.Min(a.X, b.X) - reach)), x1 = Math.Min(right, (int)(Math.Max(a.X, b.X) + reach) + 1);
+                    if (x0 > x1) continue;
+                    // Distance to the line, in widths, 99 = far away.
+                    if (lo > hi) { for (int x = x0; x <= x1; x++) near[x] = 99f; lo = x0; hi = x1; }
+                    while (lo > x0) near[--lo] = 99f;
+                    while (hi < x1) near[++hi] = 99f;
                     for (int x = x0; x <= x1; x++)
                     {
                         float px = x + 0.5f - a.X, py = cy - a.Y;
-                        float t = (px * ex + py * ey) / len;
+                        float t = (px * ex + py * ey) * per;
                         t = t < 0f ? 0f : (t > 1f ? 1f : t);
                         px -= ex * t;
                         py -= ey * t;
+                        float far = px * px + py * py;
+                        if (far > limit) continue;
                         float thick = s.Thick[i] + (s.Thick[i + 1] - s.Thick[i]) * t;
                         if (thick <= 0.02f) continue;
-                        float d = (float)Math.Sqrt(px * px + py * py) / (thick + 0.35f);
-                        if (d < near[x]) { near[x] = d; any = true; }
+                        float d = (float)Math.Sqrt(far) / (thick + 0.35f);
+                        if (d < near[x]) near[x] = d;
                     }
                 }
-                if (!any) continue;
                 int* row = canvas.Row(y);
-                for (int x = left; x <= right; x++)
+                for (int x = lo; x <= hi; x++)
                 {
                     float d = near[x];
                     if (d >= 3.4f) continue;
-                    float core = d < 0.6f ? 1f : Math.Max(0f, 1f - (d - 0.6f) / 0.8f);
+                    float core = d < 0.6f ? 1f : (d < 1.4f ? (1.4f - d) * 1.25f : 0f);
                     float halo = 1f - d / 3.4f;
                     halo *= halo * 0.75f;
                     core *= s.Power * 256f;
@@ -372,31 +413,58 @@ namespace DesktopDragon3D
     {
         private const int Across = 9;
 
+        private struct Mark
+        {
+            public V3 Centre, Across, Lift;
+            public float GatherSin, GatherCos, WaveSin, WaveCos;
+        }
+
         // width: half width in pixels. z: how near the viewer it hangs. swell: how much it widens behind the root.
         public static void Ribbon(GearBatch batch, GearMat mat, Streamer s, float ox, float oy, float width, float length, float z, double clock, float swell)
         {
-            const int rows = 36;
+            batch.Add(delegate(GearBatch b) { Weave(b, mat, s, ox, oy, width, length, z, clock, swell); }, 300000);
+        }
+
+        private static void Weave(GearBatch batch, GearMat mat, Streamer s, float ox, float oy, float width, float length, float z, double clock, float swell)
+        {
+            const int rows = 36, marks = 48;
+            // Everything that only depends on the way down the cloth is worked out once per mark and blended in between.
+            Mark[] line = new Mark[marks + 1];
+            for (int k = 0; k <= marks; k++)
+            {
+                float t = k / (float)marks;
+                PointF c = s.At(t), a = s.At(t - 0.02f), b = s.At(t + 0.02f);
+                V3 along = new V3(b.X - a.X, b.Y - a.Y, 0f).Unit();
+                float w = width * (0.55f + swell * (float)Math.Sin(Math.Min(1f, t * 1.15f) * 2.2f)) * (1f + 0.10f * (float)Math.Sin(clock * 1.6 - t * 11.0));
+                double turn = 0.72 * Math.Sin(clock * 0.9 - t * 5.2) + 0.25, gather = clock * 1.3 - t * 6.0, wave = clock * 1.8 - t * 11.0;
+                float deep = width * (0.35f + 0.65f * t);
+                line[k].Centre = new V3(c.X - ox, c.Y - oy, z);
+                line[k].Across = new V3(-along.Y * (float)Math.Cos(turn), along.X * (float)Math.Cos(turn), (float)Math.Sin(turn));
+                V3 lift = V3.Cross(along, line[k].Across);
+                line[k].Lift = new V3(lift.X * 0.30f, lift.Y * 0.30f, lift.Z);
+                line[k].Across = line[k].Across * w;
+                line[k].GatherSin = 0.26f * deep * (float)Math.Sin(gather); line[k].GatherCos = 0.26f * deep * (float)Math.Cos(gather);
+                line[k].WaveSin = 0.52f * deep * (float)Math.Sin(wave); line[k].WaveCos = 0.52f * deep * (float)Math.Cos(wave);
+            }
             V3[] p = new V3[rows * Across];
             float[] u = new float[rows];
-            for (int j = 0; j < rows; j++)
+            for (int j = 0; j < rows; j++) u[j] = j / (float)(rows - 1) * length / Math.Max(1f, width * 2f) * GearPattern.Size * 0.62f;
+            for (int i = 0; i < Across; i++)
             {
-                float row = j / (float)(rows - 1);
-                u[j] = row * length / Math.Max(1f, width * 2f) * GearPattern.Size * 0.62f;
-                for (int i = 0; i < Across; i++)
+                float q = i / (float)(Across - 1) * 2f - 1f;
+                float gs = (float)Math.Sin(q * 5.2f), gc = (float)Math.Cos(q * 5.2f), ws = (float)Math.Sin(q * 0.9f), wc = (float)Math.Cos(q * 0.9f);
+                // The end is cut like a swallow's tail, its two points a little uneven.
+                float cut = (1f - 0.15f * (1f - Math.Abs(q)) - 0.05f * Math.Max(0f, q)) * marks / (rows - 1);
+                for (int j = 0; j < rows; j++)
                 {
-                    float q = i / (float)(Across - 1) * 2f - 1f;
-                    // The end is cut like a swallow's tail, its two points a little uneven.
-                    float t = row * (1f - 0.15f * (1f - Math.Abs(q)) - 0.05f * Math.Max(0f, q));
-                    PointF c = s.At(t), a = s.At(t - 0.02f), b = s.At(t + 0.02f);
-                    V3 along = new V3(b.X - a.X, b.Y - a.Y, 0f).Unit();
-                    float w = width * (0.55f + swell * (float)Math.Sin(Math.Min(1f, t * 1.15f) * 2.2f)) * (1f + 0.10f * (float)Math.Sin(clock * 1.6 - t * 11.0));
-                    double turn = 0.72 * Math.Sin(clock * 0.9 - t * 5.2) + 0.25;
-                    V3 across = new V3(-along.Y * (float)Math.Cos(turn), along.X * (float)Math.Cos(turn), (float)Math.Sin(turn));
-                    V3 lift = V3.Cross(along, across);
+                    float t = j * cut;
+                    int k = Math.Min(marks - 1, (int)t);
+                    t -= k;
+                    Mark a = line[k], b = line[k + 1];
                     // Soft gathers that run along the cloth, and waves that run down it.
-                    float fold = width * (0.26f * (float)Math.Sin(q * 5.2f + clock * 1.3 - t * 6.0) + 0.52f * (float)Math.Sin(clock * 1.8 - t * 11.0 + q * 0.9f)) * (0.35f + 0.65f * t);
-                    V3 v = new V3(c.X - ox, c.Y - oy, z) + across * (q * w);
-                    p[j * Across + i] = v + new V3(lift.X * fold * 0.30f, lift.Y * fold * 0.30f, lift.Z * fold);
+                    float fa = a.GatherSin * gc + a.GatherCos * gs + a.WaveSin * wc + a.WaveCos * ws, fb = b.GatherSin * gc + b.GatherCos * gs + b.WaveSin * wc + b.WaveCos * ws;
+                    V3 va = a.Centre + a.Across * q + a.Lift * fa, vb = b.Centre + b.Across * q + b.Lift * fb;
+                    p[j * Across + i] = va + (vb - va) * t;
                 }
             }
             batch.AddSheet(mat, p, u, Across, rows, 1f, 0, 0f);
@@ -407,6 +475,11 @@ namespace DesktopDragon3D
         // A sash wound around the body: only the near or the far half is added, so it really goes around.
         // from, to: the stretch of it that is wanted, 0..1.
         public static void Sash(GearBatch batch, GearMat mat, SpinePoint spine, float turns, float phase, float halfWidth, int part, float from, float to)
+        {
+            batch.Add(delegate(GearBatch b) { Wind(b, mat, spine, turns, phase, halfWidth, part, from, to); }, 150000);
+        }
+
+        private static void Wind(GearBatch batch, GearMat mat, SpinePoint spine, float turns, float phase, float halfWidth, int part, float from, float to)
         {
             const int rows = 96;
             V3[] p = new V3[rows * 5];
@@ -448,6 +521,11 @@ namespace DesktopDragon3D
 
         // A round, tapering strand along a list of points.
         public static void Strand(GearBatch batch, GearMat mat, PointF[] path, float root, float tip, float z)
+        {
+            batch.Add(delegate(GearBatch b) { Spin(b, mat, path, root, tip, z); }, 40000);
+        }
+
+        private static void Spin(GearBatch batch, GearMat mat, PointF[] path, float root, float tip, float z)
         {
             const int sides = 6;
             int rows = path.Length;
@@ -549,7 +627,7 @@ namespace DesktopDragon3D
                             float cover = a * (0.50f + 0.42f * hot);
                             px[y * S + x] = (int)(cover * 255f) << 24 | (int)((c >> 16 & 255) * cover) << 16 | (int)((c >> 8 & 255) * cover) << 8 | (int)((c & 255) * cover);
                         }
-                    book[f] = new PremulTextureBuffer(px, S, S);
+                    book[f] = new PremulTextureBuffer(px, S, S).FindGaps(px, 0x02000000u);
                 }
             });
             return book;
@@ -577,6 +655,7 @@ namespace DesktopDragon3D
                         canvas.Finish(g);
                     }
                     book[f] = new PremulTextureBuffer(canvas.Bitmap);
+                    book[f].FindGaps(book[f].Pixels, 0x02000000u);
                 }
             return book;
         }

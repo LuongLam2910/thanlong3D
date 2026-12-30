@@ -170,7 +170,7 @@ namespace DesktopDragon3D
             _w = t.Width;
             _h = t.Height;
             _base = t.Pixels;
-            Lit = new PremulTextureBuffer(new int[_w * _h], _w, _h);
+            Lit = new PremulTextureBuffer(new int[_w * _h], _w, _h).FindGaps(_base, 0x02000000u);
             _nx = new sbyte[_w * _h];
             _ny = new sbyte[_w * _h];
             _deep = new byte[_w * _h];
@@ -259,15 +259,16 @@ namespace DesktopDragon3D
         public int Columns { get { return _w; } }
 
         // dim: 1 normal, less for limbs on the far side. density: pattern texels per pixel. offset keeps parts from repeating each other.
-        public PremulTextureBuffer Light(SkinStyle style, double time, float dim, float density, int offset)
+        public PremulTextureBuffer Light(LayeredCanvas canvas, SkinStyle style, double time, float dim, float density, int offset)
         {
-            // On fast screens the light of the previous frame still holds: nobody sees it lag 12 ms behind.
-            if (time >= _litAt && time - _litAt < 0.012 && _litStyle == style && Math.Abs(_litDim - dim) < 0.02f) return Lit;
-            _litAt = time;
+            // Every picture is lit again 30 to 40 times a second. That is enough for light that glides over it, while the
+            // picture itself moves with every frame.
+            if (time >= _litAt && time - _litAt < 0.025 && _litStyle == style && Math.Abs(_litDim - dim) < 0.06f) return Lit;
+            // Neighbours take turns, so that the work spreads evenly over the frames.
+            _litAt = _litStyle == null && (offset & 1) != 0 ? time - 0.016 : time;
             _litStyle = style;
             _litDim = dim;
-            // Small pictures are done right here, bigger ones are shared between the cores.
-            FrameWork.Rows(0, _h, _w * 3, delegate(int from, int to) { LightRows(style, time, dim, density, offset, from, to); });
+            canvas.Before(delegate { LightRows(style, time, dim, density, offset, 0, _h); }, _w * _h * 8);
             return Lit;
         }
 

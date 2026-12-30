@@ -558,7 +558,7 @@ namespace DesktopDragon3D
                 V3 along = (_tubeAt[Math.Min(MeshStations - 1, s + 1)] - _tubeAt[Math.Max(0, s - 1)]).Unit();
                 skin.AimColumn(c, along.X, along.Y, -_tubeUp[s].X, -_tubeUp[s].Y);
             }
-            PremulTextureBuffer tex = skin.Light(_style, _animTime, 1f, 1f / Math.Max(0.5f, scale), 3);
+            PremulTextureBuffer tex = skin.Light(Target, _style, _animTime, 1f, 1f / Math.Max(0.5f, scale), 3);
 
             int tail = jointCount - 1;
             while (tail >= 0)

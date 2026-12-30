@@ -17,7 +17,7 @@ namespace DesktopDragon3D
         private static readonly object Gate = new object();
 
         public static bool Fine;    // twice as smooth, for the pictures in the shop; set before the first model is built
-        private static int D(int n) { return Fine ? n * 2 : n; }
+        private static int D(int n) { return Fine ? n * 2 : (GearMesh.Coarse ? (n * 3 + 3) / 4 : n); }
 
         private delegate GearMesh Maker();
 
@@ -26,7 +26,15 @@ namespace DesktopDragon3D
             if (slot != null) return slot;
             lock (Gate)
             {
-                if (slot == null) slot = make();
+                if (slot != null) return slot;
+                GearMesh full = make();
+                if (!Fine)
+                {
+                    GearMesh.Coarse = true;
+                    try { full.Small = make(); }
+                    finally { GearMesh.Coarse = false; }
+                }
+                slot = full;
                 return slot;
             }
         }
@@ -40,7 +48,7 @@ namespace DesktopDragon3D
         public static GearMesh HaloRunes(int tier) { return Lazy(ref _runes[tier], delegate { return MakeHaloRunes(tier); }); }
         public static GearMesh Beads { get { return Lazy(ref _beads, MakeBeads); } }
         public static GearMesh FrostTalons { get { return Lazy(ref _frost, MakeFrost); } }
-        public static GearMesh Pearl { get { return Lazy(ref _pearl, delegate { return new GearMesh().Ball(GearMat.DragonPearl, new V3(), 1f); }); } }
+        public static GearMesh Pearl { get { return Lazy(ref _pearl, delegate { return Orb(new GearMesh().Ball(GearMat.DragonPearl, new V3(), 1f)); }); } }
         public static GearMesh StormOrb { get { return Lazy(ref _storm, MakeStorm); } }
         public static GearMesh SovereignOrb { get { return Lazy(ref _sovereign, MakeSovereign); } }
 
@@ -385,6 +393,12 @@ namespace DesktopDragon3D
         }
 
         // Orbs have radius 1 and are drawn at the size they need.
+        private static GearMesh Orb(GearMesh m)
+        {
+            m.SmallBelow = 13f;
+            return m;
+        }
+
         private static GearMesh MakeStorm()
         {
             GearMesh m = new GearMesh().Ball(GearMat.StormOrb, new V3(), 1f);
@@ -393,7 +407,7 @@ namespace DesktopDragon3D
                 float tip = k == 0 ? 0.55f : -0.75f;
                 m.Wire(GearMat.Steel, D(28), 5, delegate(float s) { float a = s * 6.28318f; return new V3(1.32f * Cos(a), 1.32f * Sin(a) * Sin(tip), 1.32f * Sin(a) * Cos(tip)); }, delegate(float s) { return 0.075f; });
             }
-            return m;
+            return Orb(m);
         }
 
         private static GearMesh MakeSovereign()
@@ -405,7 +419,7 @@ namespace DesktopDragon3D
                 float a = 0.6f + k * 0.48f;
                 m.Blade(k % 2 == 0 ? GearMat.SunGold : GearMat.Ruby, new V3(Cos(a) * 0.95f, Sin(a) * 0.95f, 0f), new V3(Cos(a), Sin(a), 0f), new V3(-0.6f, 1f, 0f), new V3(-Sin(a), Cos(a), 0f), 1.1f - 0.12f * Math.Abs(k - 2), 0.22f, 0.12f);
             }
-            return m;
+            return Orb(m);
         }
 
         // A jewelled ring for the leg of a bird. Y = along the leg.

@@ -34,7 +34,16 @@ namespace DesktopDragon3D
         {
             public int Top, Bottom;
             public FrameWork.RowWork Draw;
+            public ILayerSource Source;     // still has to be prepared: tells its rows and does its drawing itself
         }
+
+        private struct Chore
+        {
+            public Action Work;
+            public int Cost;
+        }
+
+        private readonly List<Chore> _chores = new List<Chore>();      // has to be done before the layers are drawn
 
         public LayeredCanvas(int width, int height)
         {
@@ -77,11 +86,59 @@ namespace DesktopDragon3D
             if (l.Top < l.Bottom) _layers.Add(l);
         }
 
+        // A layer whose content is worked out later, side by side with that of the others.
+        public void Add(ILayerSource source, int cost)
+        {
+            Layer l = new Layer();
+            l.Source = source;
+            int at = _layers.Count;
+            _layers.Add(l);
+            Before(delegate
+            {
+                Layer ready = new Layer();
+                ready.Source = source;
+                source.Prepare(Width, Height, out ready.Top, out ready.Bottom);
+                lock (_chores) _layers[at] = ready;
+            }, cost);
+        }
+
+        // Something the layers need, for example a freshly lit picture. cost: roughly how many nanoseconds it takes.
+        public void Before(Action work, int cost)
+        {
+            Chore c = new Chore();
+            c.Work = work;
+            c.Cost = cost;
+            _chores.Add(c);
+        }
+
+        private void DoChores()
+        {
+            int count = _chores.Count;
+            if (count == 0) return;
+            long cost = 0;
+            for (int i = 0; i < count; i++) cost += _chores[i].Cost;
+            int hands = (int)Math.Min(Math.Min(count, Environment.ProcessorCount), cost / 100000L + 1L);
+            if (hands < 2) for (int i = 0; i < count; i++) _chores[i].Work();
+            else
+            {
+                // The long ones first, so that nobody waits for a straggler.
+                Chore[] chores = _chores.ToArray();
+                Array.Sort(chores, delegate(Chore a, Chore b) { return b.Cost.CompareTo(a.Cost); });
+                int next = -1;
+                Parallel.For(0, hands, delegate(int hand)
+                {
+                    for (int i = Interlocked.Increment(ref next); i < chores.Length; i = Interlocked.Increment(ref next)) chores[i].Work();
+                });
+            }
+            _chores.Clear();
+        }
+
         // Draws what was added so far. Needed before anything else draws on the surface with GDI+ (g).
         public void Finish(Graphics g)
         {
             if (_layers.Count == 0) return;
             if (g != null) g.Flush(FlushIntention.Sync);
+            DoChores();
             int top = Height, bottom = 0;
             for (int i = 0; i < _layers.Count; i++)
             {
@@ -93,7 +150,9 @@ namespace DesktopDragon3D
                 for (int i = 0; i < _layers.Count; i++)
                 {
                     int a = Math.Max(from, _layers[i].Top), b = Math.Min(to, _layers[i].Bottom);
-                    if (a < b) _layers[i].Draw(a, b);
+                    if (a >= b) continue;
+                    if (_layers[i].Source != null) _layers[i].Source.Draw(this, a, b);
+                    else _layers[i].Draw(a, b);
                 }
             });
             _layers.Clear();
@@ -103,6 +162,7 @@ namespace DesktopDragon3D
         public Graphics BeginFrame()
         {
             _layers.Clear();
+            _chores.Clear();
             ClearRect(_used);
             _used = Rectangle.Empty;
             return Graphics.FromImage(Bitmap);
@@ -157,7 +217,8 @@ namespace DesktopDragon3D
         private void ClearRect(Rectangle rc)
         {
             if (rc.IsEmpty) return;
-            FrameWork.Rows(rc.Top, rc.Bottom, rc.Width, delegate(int from, int to)
+            // Emptying is so quick that waking the other cores rarely pays.
+            FrameWork.Rows(rc.Top, rc.Bottom, rc.Width / 16, delegate(int from, int to)
             {
                 for (int y = from; y < to; y++)
                 {
@@ -175,7 +236,7 @@ namespace DesktopDragon3D
         {
             int left = Width, right = -1, top = Height, bottom = -1;
             object gate = new object();
-            FrameWork.Rows(0, Height, Width, delegate(int from, int to)
+            FrameWork.Rows(0, Height, Width / 16, delegate(int from, int to)
             {
                 int l = Width, r = -1, t = Height, b = -1;
                 for (int y = from; y < to; y++)
@@ -221,7 +282,12 @@ namespace DesktopDragon3D
                     for (int x = left; x < right; x++)
                     {
                         uint c = (uint)s[x];
-                        if (c == 0u) continue;
+                        if (c == 0u)
+                        {
+                            // Long empty stretches go by eight at a time.
+                            while (x + 8 < right && (*(long*)(s + x + 1) | *(long*)(s + x + 3) | *(long*)(s + x + 5) | *(long*)(s + x + 7)) == 0L) x += 8;
+                            continue;
+                        }
                         d[x] = c >= 0xFF000000u ? (int)c : Over(c, (uint)d[x]);
                         if (empty) s[x] = 0;
                     }
@@ -475,7 +541,9 @@ namespace DesktopDragon3D
             float v0 = (x0 + 0.5f - e[4]) * vx - e[5] * vy - top - 0.5f;
             Add(y0, y1 + 1, delegate(int from, int to)
             {
+                float stride = 1f / (Math.Max(Math.Abs(ux), Math.Abs(vx)) + 1e-4f);
                 fixed (int* texels = tex.Pixels, weights = CubicWeights)
+                fixed (byte* gaps = tex.Gaps)
                 {
                     for (int y = from; y < to; y++)
                     {
@@ -488,7 +556,17 @@ namespace DesktopDragon3D
                         int* d = Row(y) + x0;
                         for (int i = first; i <= last; i++)
                         {
-                            uint c = SampleCubic(texels, tex.Width, tex.Height, u + i * ux, v + i * vx, weights);
+                            float tu = u + i * ux, tv = v + i * vx;
+                            if (gaps != null && tu >= 0f && tv >= 0f && tu < tex.Width && tv < tex.Height)
+                            {
+                                int gap = gaps[(int)tv * tex.Width + (int)tu];
+                                if (gap > 4)
+                                {
+                                    i += (int)((gap - 4) * stride);
+                                    continue;
+                                }
+                            }
+                            uint c = SampleCubic(texels, tex.Width, tex.Height, tu, tv, weights);
                             if (c == 0u) continue;
                             d[i] = c >= 0xFF000000u ? (int)c : Over(c, (uint)d[i]);
                         }
@@ -507,35 +585,44 @@ namespace DesktopDragon3D
 
         private static uint SampleCubic(int* tex, int tw, int th, float u, float v, int* weights)
         {
-            int iu = (int)Math.Floor(u), iv = (int)Math.Floor(v);
-            int* wx = weights + (int)((u - iu) * CubicSteps) * 4;
-            int* wy = weights + (int)((v - iv) * CubicSteps) * 4;
-            int a = 0, r = 0, g = 0, b = 0;
-            bool inside = iu >= 1 && iv >= 1 && iu + 2 < tw && iv + 2 < th;
-            for (int j = 0; j < 4; j++)
+            int iu = (int)(u + 4f) - 4, iv = (int)(v + 4f) - 4;      // never less than -1
+            int* wx = weights + ((int)((u - iu) * CubicSteps) & 127) * 4;
+            int* wy = weights + ((int)((v - iv) * CubicSteps) & 127) * 4;
+            // Two channels ride in one 64 bit number, 32 bits apart; signed sums stay exact because the lower one is taken off again at the end.
+            long ag = 0L, rb = 0L;
+            if (iu >= 1 && iv >= 1 && iu + 2 < tw && iv + 2 < th)
             {
-                int ty = iv - 1 + j;
-                if (!inside && (ty < 0 || ty >= th)) continue;
-                int* row = tex + ty * tw + iu - 1;
-                uint c0, c1, c2, c3;
-                if (inside)
+                uint* row = (uint*)tex + (iv - 1) * tw + iu - 1;
+                long w0 = wx[0], w1 = wx[1], w2 = wx[2], w3 = wx[3];
+                for (int j = 0; j < 4; j++, row += tw)
                 {
-                    c0 = (uint)row[0]; c1 = (uint)row[1]; c2 = (uint)row[2]; c3 = (uint)row[3];
+                    uint c0 = row[0], c1 = row[1], c2 = row[2], c3 = row[3];
+                    if ((c0 | c1 | c2 | c3) == 0u) continue;
+                    long w = wy[j];
+                    ag += w * (Upper(c0) * w0 + Upper(c1) * w1 + Upper(c2) * w2 + Upper(c3) * w3);
+                    rb += w * (Lower(c0) * w0 + Lower(c1) * w1 + Lower(c2) * w2 + Lower(c3) * w3);
                 }
-                else
-                {
-                    c0 = iu >= 1 && iu - 1 < tw ? (uint)row[0] : 0u;
-                    c1 = iu >= 0 && iu < tw ? (uint)row[1] : 0u;
-                    c2 = iu >= -1 && iu + 1 < tw ? (uint)row[2] : 0u;
-                    c3 = iu >= -2 && iu + 2 < tw ? (uint)row[3] : 0u;
-                }
-                if ((c0 | c1 | c2 | c3) == 0u) continue;
-                int w0 = wx[0], w1 = wx[1], w2 = wx[2], w3 = wx[3], w = wy[j];
-                a += w * ((int)(c0 >> 24) * w0 + (int)(c1 >> 24) * w1 + (int)(c2 >> 24) * w2 + (int)(c3 >> 24) * w3);
-                r += w * ((int)((c0 >> 16) & 255u) * w0 + (int)((c1 >> 16) & 255u) * w1 + (int)((c2 >> 16) & 255u) * w2 + (int)((c3 >> 16) & 255u) * w3);
-                g += w * ((int)((c0 >> 8) & 255u) * w0 + (int)((c1 >> 8) & 255u) * w1 + (int)((c2 >> 8) & 255u) * w2 + (int)((c3 >> 8) & 255u) * w3);
-                b += w * ((int)(c0 & 255u) * w0 + (int)(c1 & 255u) * w1 + (int)(c2 & 255u) * w2 + (int)(c3 & 255u) * w3);
             }
+            else
+            {
+                for (int j = 0; j < 4; j++)
+                {
+                    int ty = iv - 1 + j;
+                    if (ty < 0 || ty >= th) continue;
+                    int* row = tex + ty * tw + iu - 1;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        if (iu - 1 + i < 0 || iu - 1 + i >= tw) continue;
+                        uint c = (uint)row[i];
+                        long w = wy[j] * wx[i];
+                        ag += Upper(c) * w;
+                        rb += Lower(c) * w;
+                    }
+                }
+            }
+            if ((ag | rb) == 0L) return 0u;
+            int g = (int)ag, b = (int)rb;
+            int a = (int)((ag - g) >> 32), r = (int)((rb - b) >> 32);
             a = (a + 32768) >> 16;
             if (a <= 0) return 0u;
             if (a > 255) a = 255;
@@ -545,6 +632,12 @@ namespace DesktopDragon3D
             if (b < 0) b = 0; else if (b > a) b = a;
             return ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | (uint)b;
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static long Upper(uint c) { return (long)((ulong)(c & 0xFF000000u) << 8 | (c >> 8 & 255u)); }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static long Lower(uint c) { return (long)((ulong)(c & 0x00FF0000u) << 16 | (c & 255u)); }
 
         public void Dispose()
         {
@@ -604,6 +697,13 @@ namespace DesktopDragon3D
         private static extern bool UpdateLayeredWindowIndirect(IntPtr hwnd, ref UPDATELAYEREDWINDOWINFO info);
     }
 
+    // A layer that is worked out just before it is drawn. Draw is called for separate rows at the same time.
+    internal interface ILayerSource
+    {
+        void Prepare(int width, int height, out int top, out int bottom);
+        void Draw(LayeredCanvas canvas, int fromRow, int toRow);
+    }
+
     // A cloud picture to lay down: centre, size, turn and strength.
     internal struct CloudStamp
     {
@@ -628,7 +728,8 @@ namespace DesktopDragon3D
                 work(from, to);
                 return;
             }
-            int parts = Math.Min((rows + 3) / 4, cores * 3);
+            // Small jobs go to few hands: waking a core costs about as much as drawing some thousand pixels.
+            int parts = (int)Math.Min(Math.Min((rows + 3) / 4, cores * 3), (long)rows * cost / 12000L + 1L);
             Parallel.For(0, parts, delegate(int i)
             {
                 work(from + (int)((long)rows * i / parts), from + (int)((long)rows * (i + 1) / parts));

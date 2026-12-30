@@ -461,7 +461,15 @@ namespace DesktopDragon3D
         public readonly List<int> Corners = new List<int>();        // three per triangle
         public readonly List<GearMat> Materials = new List<GearMat>();      // one per triangle
         public readonly List<bool> Closed = new List<bool>();       // one per triangle: part of a solid, so its inside is never seen
+        public readonly List<int> Groups = new List<int>();         // one per triangle: the smooth sheet it belongs to, negative = a wire or stud, 0 = a face of its own
         private bool _solid;
+        private int _sheets;
+        private bool _wire;
+
+        // The same piece with fewer corners, for when it is so small on screen that they would share a pixel anyway.
+        public GearMesh Small;
+        public float SmallBelow = 1.3f;     // scale from which on the full mesh pays off
+        public static bool Coarse;          // building such a small one now
 
         public delegate V3 Surface(float s, float t);
 
@@ -471,6 +479,9 @@ namespace DesktopDragon3D
         public GearMat[] Skins { get { if (_points == null) Freeze(); return _skins; } }
         public bool[] Solid { get { if (_points == null) Freeze(); return _solids; } }
 
+        public int[] Sheets { get { if (_points == null) Freeze(); return _groups; } }
+
+        private int[] _groups;
         private GearVertex[] _points;
         private int[] _indices;
         private GearMat[] _skins;
@@ -481,6 +492,7 @@ namespace DesktopDragon3D
             _indices = Corners.ToArray();
             _skins = Materials.ToArray();
             _solids = Closed.ToArray();
+            _groups = Groups.ToArray();
             _points = Vertices.ToArray();
         }
 
@@ -489,6 +501,7 @@ namespace DesktopDragon3D
         {
             int first = Vertices.Count;
             const float E = 0.004f;
+            if (!_solid || _wire) _sheets++;
             for (int j = 0; j <= nt; j++)
                 for (int i = 0; i <= ns; i++)
                 {
@@ -516,6 +529,7 @@ namespace DesktopDragon3D
             Corners.Add(a); Corners.Add(b); Corners.Add(c);
             Materials.Add(mat);
             Closed.Add(_solid);
+            Groups.Add(_solid ? (_wire ? -_sheets : 0) : _sheets);
         }
 
         // Makes the normals of the vertices from "first" on point away from the core of the solid they belong to.
@@ -551,23 +565,23 @@ namespace DesktopDragon3D
 
         public GearMesh Ball(GearMat mat, V3 c, float r)
         {
-            Round(mat, c, r, 16, 10, 2f);
+            Round(mat, c, r, Coarse ? 14 : 16, Coarse ? 8 : 10, 2f);
             return this;
         }
 
         // A stud.
-        public void Rivet(GearMat mat, V3 c, float r) { Round(mat, c, r, 6, 4, 1f); }
+        public void Rivet(GearMat mat, V3 c, float r) { Round(mat, c, r, Coarse ? 5 : 6, Coarse ? 3 : 4, 1f); }
 
         private void Round(GearMat mat, V3 c, float r, int around, int up, float repeat)
         {
             int first = Vertices.Count;
-            _solid = true;
+            _solid = _wire = true;
             Sheet(mat, around, up, repeat, 1f, delegate(float s, float t)
             {
                 float a = s * 6.2832f, b = (t - 0.5f) * 3.1416f, q = (float)Math.Cos(b);
                 return new V3(c.X + r * q * (float)Math.Cos(a), c.Y + r * (float)Math.Sin(b), c.Z + r * q * (float)Math.Sin(a));
             });
-            _solid = false;
+            _solid = _wire = false;
             for (int i = first; i < Vertices.Count; i++)
             {
                 GearVertex v = Vertices[i];
@@ -580,7 +594,8 @@ namespace DesktopDragon3D
         public GearMesh Wire(GearMat mat, int steps, int sides, Func<float, V3> path, Func<float, float> thick)
         {
             int first = Vertices.Count;
-            _solid = true;
+            if (Coarse && sides > 4) sides--;
+            _solid = _wire = true;
             Sheet(mat, steps, sides, steps * 0.10f, 0.5f, delegate(float s, float t)
             {
                 V3 p = path(s), along = (path(s + 0.01f) - path(s - 0.01f)).Unit();
@@ -589,7 +604,7 @@ namespace DesktopDragon3D
                 float a = t * 6.2832f, r = thick(Math.Max(0f, Math.Min(1f, s)));
                 return p + n * (r * (float)Math.Cos(a)) + b * (r * (float)Math.Sin(a));
             });
-            _solid = false;
+            _solid = _wire = false;
             TurnOut(first, path, steps + 1);
             return this;
         }
@@ -600,7 +615,7 @@ namespace DesktopDragon3D
             front = front.Unit();
             V3 right = V3.Cross(up, front).Unit();
             up = V3.Cross(front, right);
-            const int n = 10;
+            int n = !Coarse ? 10 : (Math.Max(w, h) < 3.2f ? 6 : 8);
             float depth = Math.Min(w, h) * 0.55f;
             V3[] rim = new V3[n], table = new V3[n];
             for (int i = 0; i < n; i++)
@@ -618,16 +633,17 @@ namespace DesktopDragon3D
                 Face(mat, core, table[i], rim[k], table[k]);
             }
             V3 r = right, u = up, f = front;
-            return Wire(setting, 14, 4, delegate(float s)
+            float claw = Math.Min(w, h) * (Coarse ? 0.23f : 0.20f);
+            return Wire(setting, Coarse ? n + 2 : 14, Coarse ? 3 : 4, delegate(float s)
             {
                 return c + r * (w * 1.08f * (float)Math.Cos(s * 6.2832f)) + u * (h * 1.08f * (float)Math.Sin(s * 6.2832f)) + f * (depth * 0.16f);
-            }, delegate(float s) { return Math.Min(w, h) * 0.20f; });
+            }, delegate(float s) { return claw; });
         }
 
         // A blade or feather with a sharp ridge: starts at "root", bends from "dir" towards "bend", flat across "side".
         public GearMesh Blade(GearMat mat, V3 root, V3 dir, V3 bend, V3 side, float length, float width, float thick)
         {
-            const int n = 6;
+            int n = !Coarse ? 6 : (length < 12f ? 3 : 4);
             V3 u = dir.Unit();
             side = (side - u * V3.Dot(side, u)).Unit();
             V3 p = root;
@@ -677,28 +693,56 @@ namespace DesktopDragon3D
     // =========================================================================
     // DRAWS MESHES FOR ONE PLACE IN THE FRAME (behind the head, around the body, ...)
     // =========================================================================
-    internal sealed class GearBatch
+    internal sealed class GearBatch : ILayerSource
     {
-        private struct Tri
+        // Where a triangle lies: all that is needed to find out what it covers.
+        private struct Edges
         {
             public float X0, Y0, W1X, W1Y, W2X, W2Y;
-            public float Z0, Z1, Z2, Nx0, Nx1, Nx2, Ny0, Ny1, Ny2, S0, S1, S2, U0, U1, U2, V0, V1, V2;
+            public float Z0, Z1, Z2;
+            public int MinX, MaxX, MinY, MaxY;
+        }
+
+        // What it looks like.
+        private struct Tri
+        {
+            public float Nx0, Nx1, Nx2, Ny0, Ny1, Ny2, S0, S1, S2, U0, U1, U2, V0, V1, V2;
             public float TuX, TuY, TvX, TvY;       // which way the pattern runs on screen
-            public int MinX, MaxX, MinY, MaxY, Mip;
+            public int Mip;
         }
 
         private struct Moved
         {
             public float X, Y, Z, Nx, Ny, Nz, U, V, Shade;
+            public int Ready;
         }
 
+        // One thing to draw: a mesh at its place, or cloth that is still to be woven.
+        private struct Job
+        {
+            public GearMesh Mesh;
+            public GearFrame Frame;
+            public int Part;
+            public Action<GearBatch> Weave;
+        }
+
+        private readonly List<Job> _jobs = new List<Job>();
+        private int _cost;
+        private int _x, _w;         // left edge in pixels and width in samples of everything in here
+
         private Tri[] _tris = new Tri[1024];
+        private Edges[] _edges = new Edges[1024];
         private GearMaterial[] _skins = new GearMaterial[1024];
         private int[] _rows = new int[1024];        // first and last sample row of each triangle, close together for the search
+        private int[] _smooth = new int[1024];      // triangles with the same number (not 0) form one smooth surface
+        private int _smoothBase;
         private int _count;
         private Moved[] _moved = new Moved[2048];
-        private int[] _owner = new int[0];      // which triangle a sample shows, plus one
-        private float[] _depth = new float[0];
+        private float _near, _far;      // depth of everything in here
+        // What each sample of the rows at work shows: depth << 16 | number of the triangle plus one. One small block per core
+        // that all batches share, so it stays in the processor's cache. All zero between two uses.
+        [ThreadStatic] private static uint[] _cells;
+        private const int MostTriangles = 65535;
         private int _left, _top, _right, _bottom;      // in samples
 
         // Light that travels over everything in the batch now and then: position along the diagonal, in pixels.
@@ -708,6 +752,11 @@ namespace DesktopDragon3D
         public void Clear()
         {
             _count = 0;
+            _smoothBase = 0;
+            _jobs.Clear();
+            _cost = 0;
+            _near = float.MinValue;
+            _far = float.MaxValue;
             _left = _top = int.MaxValue;
             _right = _bottom = int.MinValue;
         }
@@ -717,40 +766,78 @@ namespace DesktopDragon3D
         // part: 0 = everything, +1 = only what lies in front of the middle of the piece, -1 = only what lies behind it.
         public void Add(GearMesh mesh, GearFrame f, int part)
         {
+            Job j = new Job();
+            j.Mesh = f.Scale < mesh.SmallBelow && mesh.Small != null ? mesh.Small : mesh;
+            j.Frame = f;
+            j.Part = part;
+            _jobs.Add(j);
+            _cost += j.Mesh.Skins.Length * 50;
+        }
+
+        // Cloth: weave calls AddSheet when the frame is put together, possibly on another core.
+        public void Add(Action<GearBatch> weave, int cost)
+        {
+            Job j = new Job();
+            j.Weave = weave;
+            _jobs.Add(j);
+            _cost += cost;
+        }
+
+        private unsafe void Place(GearMesh mesh, GearFrame f, int part)
+        {
             GearVertex[] vertices = mesh.Points;
             int n = vertices.Length;
             if (_moved.Length < n) _moved = new Moved[n * 2];
             V3 fx = f.F * f.Scale, fy = f.U * f.Scale, fz = f.S * f.Scale;
-            for (int i = 0; i < n; i++)
-            {
-                float x = vertices[i].P.X, y = vertices[i].P.Y, z = vertices[i].P.Z;
-                _moved[i].X = f.O.X + fx.X * x + fy.X * y + fz.X * z;
-                _moved[i].Y = f.O.Y + fx.Y * x + fy.Y * y + fz.Y * z;
-                _moved[i].Z = f.O.Z + fx.Z * x + fy.Z * y + fz.Z * z;
-                x = vertices[i].N.X; y = vertices[i].N.Y; z = vertices[i].N.Z;
-                _moved[i].Nx = f.F.X * x + f.U.X * y + f.S.X * z;
-                _moved[i].Ny = f.F.Y * x + f.U.Y * y + f.S.Y * z;
-                _moved[i].Nz = f.F.Z * x + f.U.Z * y + f.S.Z * z;
-                _moved[i].U = vertices[i].U;
-                _moved[i].V = vertices[i].V;
-                _moved[i].Shade = vertices[i].Shade;
-            }
             GearMat last = GearMat.Count;
             GearMaterial g = null;
-            int[] corners = mesh.Indices;
             GearMat[] mats = mesh.Skins;
             bool[] closed = mesh.Solid;
-            for (int i = 0, k = 0; i < mats.Length; i++, k += 3)
+            int[] sheets = mesh.Sheets;
+            int most = 0;
+            fixed (GearVertex* source = vertices)
+            fixed (Moved* moved = _moved)
+            fixed (int* corners = mesh.Indices)
             {
-                int a = corners[k], b = corners[k + 1], c = corners[k + 2];
-                if (closed[i] && _moved[a].Nz < 0f && _moved[b].Nz < 0f && _moved[c].Nz < 0f) continue;     // the far side of a solid
-                if (mats[i] != last) { last = mats[i]; g = GearMaterial.Get(last); }
-                Emit(a, b, c, g, part, f.O.Z);
+                // First only which way everything faces: about half of it turns out to be hidden.
+                for (int i = 0; i < n; i++)
+                {
+                    moved[i].Nz = f.F.Z * source[i].N.X + f.U.Z * source[i].N.Y + f.S.Z * source[i].N.Z;
+                    moved[i].Ready = 0;
+                }
+                for (int i = 0, k = 0; i < mats.Length; i++, k += 3)
+                {
+                    int a = corners[k], b = corners[k + 1], c = corners[k + 2];
+                    if (closed[i] && moved[a].Nz < 0f && moved[b].Nz < 0f && moved[c].Nz < 0f) continue;     // the far side of a solid
+                    for (int q = 0; q < 3; q++)
+                    {
+                        int at = corners[k + q];
+                        Moved* m = moved + at;
+                        if (m->Ready != 0) continue;
+                        GearVertex* v = source + at;
+                        float x = v->P.X, y = v->P.Y, z = v->P.Z;
+                        m->X = f.O.X + fx.X * x + fy.X * y + fz.X * z;
+                        m->Y = f.O.Y + fx.Y * x + fy.Y * y + fz.Y * z;
+                        m->Z = f.O.Z + fx.Z * x + fy.Z * y + fz.Z * z;
+                        x = v->N.X; y = v->N.Y; z = v->N.Z;
+                        m->Nx = f.F.X * x + f.U.X * y + f.S.X * z;
+                        m->Ny = f.F.Y * x + f.U.Y * y + f.S.Y * z;
+                        m->U = v->U;
+                        m->V = v->V;
+                        m->Shade = v->Shade;
+                        m->Ready = 1;
+                    }
+                    if (mats[i] != last) { last = mats[i]; g = GearMaterial.Get(last); }
+                    int sheet = sheets[i];
+                    if (Math.Abs(sheet) > most) most = Math.Abs(sheet);
+                    Emit(moved + a, moved + b, moved + c, g, part, f.O.Z, sheet == 0 ? 0 : (sheet > 0 ? _smoothBase + sheet : sheet - _smoothBase));
+                }
+                _smoothBase += most;
             }
         }
 
         // A sheet given point by point on screen (cloth, whiskers): rows of "across" points, normals from its shape.
-        public void AddSheet(GearMat mat, V3[] points, float[] u, int across, int rows, float vRepeat, int part, float middleZ)
+        public unsafe void AddSheet(GearMat mat, V3[] points, float[] u, int across, int rows, float vRepeat, int part, float middleZ)
         {
             int n = across * rows;
             if (_moved.Length < n) _moved = new Moved[n * 2];
@@ -770,26 +857,29 @@ namespace DesktopDragon3D
                     _moved[at] = m;
                 }
             GearMaterial g = GearMaterial.Get(mat);
-            for (int j = 0; j < rows - 1; j++)
-                for (int i = 0; i < across - 1; i++)
-                {
-                    int a = j * across + i;
-                    Emit(a, a + 1, a + across + 1, g, part, middleZ);
-                    Emit(a, a + across + 1, a + across, g, part, middleZ);
-                }
+            int whole = ++_smoothBase;
+            fixed (Moved* moved = _moved)
+                for (int j = 0; j < rows - 1; j++)
+                    for (int i = 0; i < across - 1; i++)
+                    {
+                        Moved* a = moved + j * across + i;
+                        Emit(a, a + 1, a + across + 1, g, part, middleZ, whole);
+                        Emit(a, a + across + 1, a + across, g, part, middleZ, whole);
+                    }
         }
 
-        private unsafe void Emit(int ia, int ib, int ic, GearMaterial mat, int part, float middleZ)
+        private unsafe void Emit(Moved* a, Moved* b, Moved* c, GearMaterial mat, int part, float middleZ, int smooth)
         {
             if (_count == _tris.Length)
             {
+                if (_count * 2 > MostTriangles + 1) return;
+                Array.Resize(ref _edges, _count * 2);
                 Array.Resize(ref _tris, _count * 2);
                 Array.Resize(ref _rows, _count * 2);
                 Array.Resize(ref _skins, _count * 2);
+                Array.Resize(ref _smooth, _count * 2);
             }
-            fixed (Moved* moved = _moved)
             {
-                Moved* a = moved + ia, b = moved + ib, c = moved + ic;
                 if (part != 0 && (a->Z + b->Z + c->Z) * (1f / 3f) >= middleZ != part > 0) return;
                 // Twice the resolution in both directions. Samples lie in the middle of their squares.
                 float x0 = a->X * 2f, y0 = a->Y * 2f, x1 = b->X * 2f, y1 = b->Y * 2f, x2 = c->X * 2f, y2 = c->Y * 2f;
@@ -802,24 +892,31 @@ namespace DesktopDragon3D
                 float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
                 if (!(area > 0.004f || area < -0.004f)) return;
                 float inv = 1f / area;
+                fixed (Edges* e = &_edges[_count])
                 fixed (Tri* t = &_tris[_count])
                 {
-                    t->X0 = x0; t->Y0 = y0;
-                    t->W1X = (y2 - y0) * inv; t->W1Y = (x0 - x2) * inv;
-                    t->W2X = (y0 - y1) * inv; t->W2Y = (x1 - x0) * inv;
+                    e->X0 = x0; e->Y0 = y0;
+                    e->W1X = (y2 - y0) * inv; e->W1Y = (x0 - x2) * inv;
+                    e->W2X = (y0 - y1) * inv; e->W2Y = (x1 - x0) * inv;
+                    e->Z0 = a->Z; e->Z1 = b->Z - a->Z; e->Z2 = c->Z - a->Z;
+                    e->MinX = left; e->MaxX = right; e->MinY = top; e->MaxY = bottom;
+                    if (a->Z > _near) _near = a->Z;
+                    if (b->Z > _near) _near = b->Z;
+                    if (c->Z > _near) _near = c->Z;
+                    if (a->Z < _far) _far = a->Z;
+                    if (b->Z < _far) _far = b->Z;
+                    if (c->Z < _far) _far = c->Z;
                     float flip = a->Nz + b->Nz + c->Nz < 0f ? -1f : 1f;     // both sides of a sheet are lit
-                    t->Z0 = a->Z; t->Z1 = b->Z - a->Z; t->Z2 = c->Z - a->Z;
                     t->Nx0 = a->Nx * flip; t->Nx1 = b->Nx * flip - t->Nx0; t->Nx2 = c->Nx * flip - t->Nx0;
                     t->Ny0 = a->Ny * flip; t->Ny1 = b->Ny * flip - t->Ny0; t->Ny2 = c->Ny * flip - t->Ny0;
                     t->S0 = a->Shade; t->S1 = b->Shade - a->Shade; t->S2 = c->Shade - a->Shade;
                     t->U0 = a->U; t->U1 = b->U - a->U; t->U2 = c->U - a->U;
                     t->V0 = a->V; t->V1 = b->V - a->V; t->V2 = c->V - a->V;
-                    t->MinX = left; t->MaxX = right; t->MinY = top; t->MaxY = bottom;
                     t->Mip = 0;
                     if (mat.Pattern != null)
                     {
-                        float ux = t->U1 * t->W1X + t->U2 * t->W2X, uy = t->U1 * t->W1Y + t->U2 * t->W2Y;
-                        float vx = t->V1 * t->W1X + t->V2 * t->W2X, vy = t->V1 * t->W1Y + t->V2 * t->W2Y;
+                        float ux = t->U1 * e->W1X + t->U2 * e->W2X, uy = t->U1 * e->W1Y + t->U2 * e->W2Y;
+                        float vx = t->V1 * e->W1X + t->V2 * e->W2X, vy = t->V1 * e->W1Y + t->V2 * e->W2Y;
                         float lu = (float)Math.Sqrt(ux * ux + uy * uy), lv = (float)Math.Sqrt(vx * vx + vy * vy);
                         float ku = lu > 1e-6f ? 1f / lu : 0f, kv = lv > 1e-6f ? 1f / lv : 0f;
                         t->TuX = ux * ku; t->TuY = uy * ku; t->TvX = vx * kv; t->TvY = vy * kv;
@@ -828,6 +925,7 @@ namespace DesktopDragon3D
                     }
                 }
                 _skins[_count] = mat;
+                _smooth[_count] = smooth;
                 _rows[_count] = Math.Max(-32000, Math.Min(32000, top)) << 16 | (Math.Max(-32000, Math.Min(32000, bottom)) & 0xFFFF);
                 _count++;
                 if (left < _left) _left = left;
@@ -846,53 +944,85 @@ namespace DesktopDragon3D
         // Hands the collected meshes to the surface as one layer.
         public void Draw(LayeredCanvas canvas)
         {
+            if (_jobs.Count > 0) canvas.Add(this, _cost);
+        }
+
+        // Turns, sorts out and measures everything that was collected.
+        void ILayerSource.Prepare(int width, int height, out int top, out int bottom)
+        {
+            for (int i = 0; i < _jobs.Count; i++)
+            {
+                Job j = _jobs[i];
+                if (j.Weave != null) j.Weave(this);
+                else Place(j.Mesh, j.Frame, j.Part);
+            }
+            _jobs.Clear();
+            top = bottom = 0;
             if (_count == 0) return;
-            int left = Math.Max(0, _left >> 1), right = Math.Min(canvas.Width, (_right >> 1) + 1);
-            int top = Math.Max(0, _top >> 1), bottom = Math.Min(canvas.Height, (_bottom >> 1) + 1);
-            if (left >= right || top >= bottom) { Clear(); return; }
-            int w = (right - left) * 2, h = (bottom - top) * 2;
-            if (_owner.Length < w * h) { _owner = new int[w * h]; _depth = new float[w * h]; }
-            int count = _count;
-            canvas.Add(top, bottom, delegate(int from, int to) { Fill(canvas, count, left, top, w, from, to); });
+            int left = Math.Max(0, _left >> 1), right = Math.Min(width, (_right >> 1) + 1);
+            top = Math.Max(0, _top >> 1);
+            bottom = Math.Min(height, (_bottom >> 1) + 1);
+            if (left >= right || top >= bottom) { top = bottom = 0; return; }
+            _x = left;
+            _w = (right - left) * 2;
         }
 
         // First finds out which triangle every sample shows, then colours each triangle once per pixel it is seen in.
-        private unsafe void Fill(LayeredCanvas canvas, int count, int left, int top, int w, int fromRow, int toRow)
+        unsafe void ILayerSource.Draw(LayeredCanvas canvas, int fromRow, int toRow)
         {
             int s0 = fromRow * 2, s1 = toRow * 2;       // sample rows on screen
-            int ox = left * 2, oy = top * 2;
-            Array.Clear(_owner, (s0 - oy) * w, (s1 - s0) * w);
-            fixed (int* owners = _owner)
-            fixed (float* depths = _depth)
+            int left = _x, w = _w, ox = _x * 2, count = _count;
+            if (_cells == null || _cells.Length < w * (s1 - s0)) _cells = new uint[Math.Max(65536, w * (s1 - s0) * 5 / 4)];
+            float deep = 65000f / Math.Max(1f, _near - _far), offset = 1.5f - _far * deep;
+            int fold = (int)(3f * deep);
+            int* first = stackalloc int[toRow - fromRow], last = stackalloc int[toRow - fromRow];      // the part of each row that got something
+            for (int i = 0; i < toRow - fromRow; i++) { first[i] = w; last[i] = -1; }
+            fixed (uint* cells = _cells)
             {
-                int lo = w, hi = -1;
                 for (int i = 0; i < count; i++)
                 {
                     if (_rows[i] >> 16 >= s1 || (short)_rows[i] < s0) continue;
-                    Cover(ref _tris[i], i + 1, owners, depths, ox, oy, w, s0, s1);
-                    lo = Math.Min(lo, _tris[i].MinX - ox);
-                    hi = Math.Max(hi, _tris[i].MaxX - ox);
+                    Cover(ref _edges[i], (uint)i + 1u, cells, deep, offset, ox, w, s0, s1, first, last);
                 }
-                lo = Math.Max(0, lo) & ~1;
-                hi = Math.Min(w - 1, hi);
 
                 bool glint = !float.IsNaN(GlintAt);
                 for (int y = fromRow; y < toRow; y++)
                 {
-                    int* a = owners + (long)(y * 2 - oy) * w, b = a + w;
+                    uint* a = cells + (y - fromRow) * 2 * w, b = a + w;
                     int* d = canvas.Row(y) + left;
+                    int lo = first[y - fromRow] & ~1, hi = last[y - fromRow] | 1;
+                    if (lo > hi) continue;
                     for (int x = lo; x <= hi; x += 2)
                     {
-                        int p = a[x], q = a[x + 1], r = b[x], s = b[x + 1];
-                        if ((p | q | r | s) == 0) continue;
+                        if ((*(long*)(a + x) | *(long*)(b + x)) == 0L) continue;
+                        int p = (int)(a[x] & 0xFFFFu), q = (int)(a[x + 1] & 0xFFFFu), r = (int)(b[x] & 0xFFFFu), s = (int)(b[x + 1] & 0xFFFFu);
                         uint c;
-                        if (p == q && r == s && p == r) c = 0xFF000000u | Colour(ref _tris[p - 1], _skins[p - 1], ox + x + 1f, y * 2 + 1f);
+                        int n;
+                        if (p == q && r == s && p == r) c = 0xFF000000u | Colour(ref _edges[p - 1], ref _tris[p - 1], _skins[p - 1], ox + x + 1f, y * 2 + 1f);
+                        else if ((n = OneSurface(p, q, r, s, a + x, b + x, fold)) != 0)
+                        {
+                            // Pieces of the same cloth or plate: one look in the middle is as good as four.
+                            int one = p != 0 ? p : (q != 0 ? q : (r != 0 ? r : s));
+                            c = 0xFF000000u | Colour(ref _edges[one - 1], ref _tris[one - 1], _skins[one - 1], ox + x + 1f, y * 2 + 1f);
+                            if (n < 0)
+                            {
+                                // Round and thin: a second look from the opposite corner.
+                                n = -n;
+                                int two = s != 0 ? s : (r != 0 ? r : q);
+                                if (two != 0 && two != one)
+                                {
+                                    uint e = 0xFF000000u | Colour(ref _edges[two - 1], ref _tris[two - 1], _skins[two - 1], ox + x + 1f, y * 2 + 1f);
+                                    c = (c & e) + ((c ^ e) >> 1 & 0x7F7F7F7Fu);
+                                }
+                            }
+                            if (n < 4) c = ((c >> 8 & 0x00FF00FFu) * (uint)n >> 2 & 0x00FF00FFu) << 8 | ((c & 0x00FF00FFu) * (uint)n >> 2 & 0x00FF00FFu);
+                        }
                         else
                         {
-                            uint cp = p == 0 ? 0u : 0xFF000000u | Colour(ref _tris[p - 1], _skins[p - 1], ox + x + 0.6f, y * 2 + 0.6f);
-                            uint cq = q == p ? cp : (q == 0 ? 0u : 0xFF000000u | Colour(ref _tris[q - 1], _skins[q - 1], ox + x + 1.4f, y * 2 + 0.6f));
-                            uint cr = r == p ? cp : (r == q ? cq : (r == 0 ? 0u : 0xFF000000u | Colour(ref _tris[r - 1], _skins[r - 1], ox + x + 0.6f, y * 2 + 1.4f)));
-                            uint cs = s == p ? cp : (s == q ? cq : (s == r ? cr : (s == 0 ? 0u : 0xFF000000u | Colour(ref _tris[s - 1], _skins[s - 1], ox + x + 1.4f, y * 2 + 1.4f))));
+                            uint cp = p == 0 ? 0u : 0xFF000000u | Colour(ref _edges[p - 1], ref _tris[p - 1], _skins[p - 1], ox + x + 0.6f, y * 2 + 0.6f);
+                            uint cq = q == p ? cp : (q == 0 ? 0u : 0xFF000000u | Colour(ref _edges[q - 1], ref _tris[q - 1], _skins[q - 1], ox + x + 1.4f, y * 2 + 0.6f));
+                            uint cr = r == p ? cp : (r == q ? cq : (r == 0 ? 0u : 0xFF000000u | Colour(ref _edges[r - 1], ref _tris[r - 1], _skins[r - 1], ox + x + 0.6f, y * 2 + 1.4f)));
+                            uint cs = s == p ? cp : (s == q ? cq : (s == r ? cr : (s == 0 ? 0u : 0xFF000000u | Colour(ref _edges[s - 1], ref _tris[s - 1], _skins[s - 1], ox + x + 1.4f, y * 2 + 1.4f))));
                             uint ag = (cp >> 8 & 0x00FF00FFu) + (cq >> 8 & 0x00FF00FFu) + (cr >> 8 & 0x00FF00FFu) + (cs >> 8 & 0x00FF00FFu);
                             uint rb = (cp & 0x00FF00FFu) + (cq & 0x00FF00FFu) + (cr & 0x00FF00FFu) + (cs & 0x00FF00FFu);
                             c = (ag >> 2 & 0x00FF00FFu) << 8 | (rb >> 2 & 0x00FF00FFu);
@@ -904,8 +1034,30 @@ namespace DesktopDragon3D
                         }
                         d[x >> 1] = c >= 0xFF000000u ? (int)c : (int)LayeredCanvas.Blend(c, (uint)d[x >> 1]);
                     }
+                    // Leaves everything empty for the next frame.
+                    for (int x = lo; x < hi; x += 2) *(long*)(a + x) = *(long*)(b + x) = 0L;
                 }
             }
+        }
+
+        // How many of the four samples are covered if all of those belong to one smooth surface without a fold between them, otherwise 0.
+        // Negative for wires and studs, whose surface bends a lot within a pixel.
+        private unsafe int OneSurface(int p, int q, int r, int s, uint* a, uint* b, int fold)
+        {
+            int n = 0, group = 0, near = 0, far = 65536;
+            for (int i = 0; i < 4; i++)
+            {
+                int id = i == 0 ? p : (i == 1 ? q : (i == 2 ? r : s));
+                if (id == 0) continue;
+                int g = _smooth[id - 1];
+                if (g == 0 || group != 0 && g != group) return 0;
+                group = g;
+                int z = (int)(((i & 2) == 0 ? a[i] : b[i & 1]) >> 16);
+                if (z > near) near = z;
+                if (z < far) far = z;
+                n++;
+            }
+            return near - far >= fold ? 0 : (group > 0 ? n : -n);
         }
 
         private static uint Lighten(uint c, float k)
@@ -917,41 +1069,68 @@ namespace DesktopDragon3D
             return a << 24 | r << 16 | g << 8 | b;
         }
 
-        private static unsafe void Cover(ref Tri t, int id, int* owners, float* depths, int ox, int oy, int w, int s0, int s1)
+        private static unsafe void Cover(ref Edges t, uint id, uint* cells, float deep, float offset, int ox, int w, int s0, int s1, int* first, int* last)
         {
             int y0 = Math.Max(s0, t.MinY), y1 = Math.Min(s1 - 1, t.MaxY);
             int left = Math.Max(ox, t.MinX), right = Math.Min(ox + w - 1, t.MaxX);
-            float w1x = t.W1X, w2x = t.W2X, w3x = -w1x - w2x, zx = w1x * t.Z1 + w2x * t.Z2;
+            float w1x = t.W1X, w2x = t.W2X, w3x = -w1x - w2x, zx = (w1x * t.Z1 + w2x * t.Z2) * deep;
+            if (right - left < 7)
+            {
+                // Most triangles are tiny: trying every sample beats working out where the row starts and ends.
+                for (int y = y0; y <= y1; y++)
+                {
+                    float cy = y + 0.5f - t.Y0, cx = left + 0.5f - t.X0;
+                    float w1 = cx * w1x + cy * t.W1Y + 0.0005f, w2 = cx * w2x + cy * t.W2Y + 0.0005f, w3 = 1.0015f - w1 - w2;
+                    float z = (t.Z0 + w1 * t.Z1 + w2 * t.Z2) * deep + offset;
+                    int at = (y - s0) * w - ox, r = (y - s0) >> 1;
+                    for (int x = left; x <= right; x++, w1 += w1x, w2 += w2x, w3 += w3x, z += zx)
+                    {
+                        if (w1 < 0f || w2 < 0f || w3 < 0f) continue;
+                        int depth = (int)z;
+                        if (depth < 1) depth = 1; else if (depth > 65535) depth = 65535;
+                        if ((uint)depth <= cells[at + x] >> 16) continue;
+                        cells[at + x] = (uint)depth << 16 | id;
+                        if (x - ox < first[r]) first[r] = x - ox;
+                        if (x - ox > last[r]) last[r] = x - ox;
+                    }
+                }
+                return;
+            }
+            float d1 = w1x > 1e-7f || w1x < -1e-7f ? -1f / w1x : 0f, d2 = w2x > 1e-7f || w2x < -1e-7f ? -1f / w2x : 0f, d3 = w3x > 1e-7f || w3x < -1e-7f ? -1f / w3x : 0f;
             for (int y = y0; y <= y1; y++)
             {
                 float cy = y + 0.5f - t.Y0, cx = left + 0.5f - t.X0;
                 float w1 = cx * w1x + cy * t.W1Y + 0.0005f, w2 = cx * w2x + cy * t.W2Y + 0.0005f, w3 = 1.0015f - w1 - w2;
                 // The stretch of this row where all three weights are positive.
                 float a = 0f, b = right - left;
-                if (w1x > 1e-7f) a = Math.Max(a, -w1 / w1x); else if (w1x < -1e-7f) b = Math.Min(b, -w1 / w1x); else if (w1 < 0f) continue;
-                if (w2x > 1e-7f) a = Math.Max(a, -w2 / w2x); else if (w2x < -1e-7f) b = Math.Min(b, -w2 / w2x); else if (w2 < 0f) continue;
-                if (w3x > 1e-7f) a = Math.Max(a, -w3 / w3x); else if (w3x < -1e-7f) b = Math.Min(b, -w3 / w3x); else if (w3 < 0f) continue;
+                if (d1 != 0f) { float at = w1 * d1; if (d1 < 0f) { if (at > a) a = at; } else if (at < b) b = at; } else if (w1 < 0f) continue;
+                if (d2 != 0f) { float at = w2 * d2; if (d2 < 0f) { if (at > a) a = at; } else if (at < b) b = at; } else if (w2 < 0f) continue;
+                if (d3 != 0f) { float at = w3 * d3; if (d3 < 0f) { if (at > a) a = at; } else if (at < b) b = at; } else if (w3 < 0f) continue;
                 if (a > b) continue;
                 int from = (int)a, to = (int)b;
                 if (from < a) from++;
-                float z = t.Z0 + (w1 - 0.0005f) * t.Z1 + (w2 - 0.0005f) * t.Z2 + from * zx;
-                int* o = owners + (y - oy) * w - ox + left;
-                float* d = depths + (y - oy) * w - ox + left;
+                if (from > to) continue;
+                int row = (y - s0) >> 1;
+                if (left - ox + from < first[row]) first[row] = left - ox + from;
+                if (left - ox + to > last[row]) last[row] = left - ox + to;
+                float z = (t.Z0 + w1 * t.Z1 + w2 * t.Z2) * deep + offset + from * zx;
+                uint* o = cells + (y - s0) * w - ox + left;
                 for (int x = from; x <= to; x++, z += zx)
                 {
-                    if (o[x] != 0 && z <= d[x]) continue;
-                    o[x] = id;
-                    d[x] = z;
+                    int depth = (int)z;
+                    if (depth < 1) depth = 1; else if (depth > 65535) depth = 65535;
+                    if ((uint)depth <= o[x] >> 16) continue;
+                    o[x] = (uint)depth << 16 | id;
                 }
             }
         }
 
         // The colour of a triangle at a point in sample coordinates, which may lie a little outside of it.
-        private static uint Colour(ref Tri t, GearMaterial mat, float px, float py)
+        private static uint Colour(ref Edges e, ref Tri t, GearMaterial mat, float px, float py)
         {
             const int ball = GearMaterial.BallSize;
-            float cx = px - t.X0, cy = py - t.Y0;
-            float w1 = cx * t.W1X + cy * t.W1Y, w2 = cx * t.W2X + cy * t.W2Y;
+            float cx = px - e.X0, cy = py - e.Y0;
+            float w1 = cx * e.W1X + cy * e.W1Y, w2 = cx * e.W2X + cy * e.W2Y;
             if (w1 < 0f) w1 = 0f; else if (w1 > 1f) w1 = 1f;
             if (w2 < 0f) w2 = 0f; else if (w2 > 1f - w1) w2 = 1f - w1;
             float nx = t.Nx0 + w1 * t.Nx1 + w2 * t.Nx2, ny = t.Ny0 + w1 * t.Ny1 + w2 * t.Ny2;
@@ -976,14 +1155,18 @@ namespace DesktopDragon3D
             uint c = (uint)mat.Ball[at] & 0x00FFFFFFu;
             if (mix > 8u)
             {
-                uint e = (uint)mat.Inlay[at], keep = 256u - mix;
-                c = ((c & 0x00FF00FFu) * keep + (e & 0x00FF00FFu) * mix >> 8 & 0x00FF00FFu) | ((c & 0x0000FF00u) * keep + (e & 0x0000FF00u) * mix >> 8 & 0x0000FF00u);
+                uint i = (uint)mat.Inlay[at], keep = 256u - mix;
+                c = ((c & 0x00FF00FFu) * keep + (i & 0x00FF00FFu) * mix >> 8 & 0x00FF00FFu) | ((c & 0x0000FF00u) * keep + (i & 0x0000FF00u) * mix >> 8 & 0x0000FF00u);
             }
             if (shade < 0.996f || shade > 1.004f)
             {
-                uint k = (uint)(Math.Max(0f, Math.Min(1.4f, shade)) * 256f);
-                uint r = Math.Min(255u, (c >> 16 & 255u) * k >> 8), g = Math.Min(255u, (c >> 8 & 255u) * k >> 8), b = Math.Min(255u, (c & 255u) * k >> 8);
-                c = r << 16 | g << 8 | b;
+                uint k = shade <= 0f ? 0u : (shade >= 1.4f ? 358u : (uint)(int)(shade * 256f));
+                if (k <= 256u) c = ((c & 0x00FF00FFu) * k >> 8 & 0x00FF00FFu) | ((c & 0x0000FF00u) * k >> 8 & 0x0000FF00u);
+                else
+                {
+                    uint r = (c >> 16 & 255u) * k >> 8, g = (c >> 8 & 255u) * k >> 8, b = (c & 255u) * k >> 8;
+                    c = (r > 255u ? 255u : r) << 16 | (g > 255u ? 255u : g) << 8 | (b > 255u ? 255u : b);
+                }
             }
             return c;
         }
