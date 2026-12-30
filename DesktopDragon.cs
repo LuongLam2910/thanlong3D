@@ -3020,6 +3020,7 @@ namespace DesktopDragon3D
         private DragonShopForm _shopForm;
         private MultiplayerLobbyForm _lobbyForm;
         private MascotRoomForm _mascotForm;
+        private readonly UpdateService _updates;
 
         private readonly NotifyIcon _trayIcon;
         private readonly Icon _appIcon;
@@ -3085,16 +3086,31 @@ namespace DesktopDragon3D
                 else ToggleFloatingQuickMenu();
             };
 
+            _updates = new UpdateService(_appIcon);
+            _updates.StatusChanged += SyncUpdateButton;
+            _updates.RestartRequested += ExitCleanly;
+            _quickMenuForm.UpdateRequested += _updates.OnMenuClicked;
+            SyncUpdateButton();
+
             RefreshOrbIcon();
             _nestForm.Show();
             _edgeOrbForm.Show();
             _dragonForm.Show();
+
+            UpdateInstaller.CleanUpOldFiles();
+            if (UpdateInstaller.JustUpdated)
+                _trayIcon.ShowBalloonTip(5000, "Thần Long 3D", "Đã cập nhật lên bản " + UpdateFeed.CurrentVersion + ".", ToolTipIcon.Info);
 
             _lastTickUtc = DateTime.UtcNow;
             _frameTimer = new System.Windows.Forms.Timer();
             _frameTimer.Interval = 16;
             _frameTimer.Tick += OnMainFrameTick;
             _frameTimer.Start();
+        }
+
+        private void SyncUpdateButton()
+        {
+            _quickMenuForm.SetUpdateStatus(_updates.StatusText, _updates.HasUpdate);
         }
 
         private void ToggleFloatingQuickMenu()
@@ -3329,6 +3345,7 @@ namespace DesktopDragon3D
         private void ExitCleanly()
         {
             _frameTimer.Stop();
+            _updates.Dispose();
             _state.Save();
             _room.Dispose();
             foreach (RemoteDragonOverlayForm pf in _peerOverlays.Values)
@@ -4349,6 +4366,25 @@ namespace DesktopDragon3D
                 {
                     if (args[i] == "--allow-multi") allowMultiInstance = true;
                     if (args[i] == "--background" || args[i] == "--silent") startInBackground = true;
+                }
+                if (args[0] == UpdateInstaller.AfterUpdateArg && args.Length >= 2)
+                    UpdateInstaller.WaitForPreviousProcess(args[1]);
+                if (args[0] == "--describe-parts" && args.Length >= 2)
+                {
+                    System.IO.File.WriteAllText(args[1], UpdatePart.DescribeRunningExe());
+                    return;
+                }
+                if (args[0] == "--verify-update" && args.Length >= 3)
+                {
+                    // release.ps1 runs this: the new exe itself must accept the manifest it ships with.
+                    Environment.ExitCode = 1;
+                    try
+                    {
+                        UpdateManifest m = UpdateManifest.ParseSigned(System.IO.File.ReadAllBytes(args[1]), UpdateKey.PublicXml);
+                        if (m.Version.Equals(UpdateFeed.CurrentVersion) && m.MatchesFile(args[2])) Environment.ExitCode = 0;
+                    }
+                    catch (System.IO.InvalidDataException) { }
+                    return;
                 }
                 if (args[0] == "--self-test" && args.Length >= 2)
                 {

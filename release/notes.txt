@@ -1,0 +1,5 @@
+- App tự báo khi có bản mới và cập nhật ngay trong app.
+- MENU có thêm nút Kiểm tra cập nhật.
+- Mở app là thấy ngay Cửa Hàng, có Rồng và Phượng Hoàng 1-5 sao cạnh nhau.
+- Rê chuột lên Tổ Mây có nút mở nhanh Linh Thú và PK, Chat.
+- PvP Rồng đấu Phượng Hoàng tính theo số sao, Phượng Hoàng có nội tại Niết Bàn.

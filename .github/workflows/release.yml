@@ -1,0 +1,34 @@
+# release.ps1 builds and signs on the developer's machine, then pushes a v* tag.
+# This only checks the files and puts them on the Releases page, where installed apps look.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Get the tagged files
+        run: git clone --quiet --depth 1 --branch "$TAG" "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" src
+
+      - name: Check that the exe matches the signed manifest
+        working-directory: src
+        run: |
+          grep -qxF "version=${TAG#v}" release/update.txt
+          grep -qxF "sha256=$(sha256sum DesktopDragon.exe | cut -d' ' -f1)" release/update.txt
+          grep -qxF "size=$(stat -c %s DesktopDragon.exe)" release/update.txt
+
+      - name: Publish
+        working-directory: src
+        run: |
+          sed '1,/^notes:$/d' release/update.txt > ../notes.md
+          gh release create "$TAG" DesktopDragon.exe release/update.txt \
+            --repo "$REPO" --verify-tag --latest --title "Thần Long 3D ${TAG#v}" --notes-file ../notes.md

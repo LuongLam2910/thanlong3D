@@ -13,3 +13,6 @@ dragon.png
 *.tmp
 Thumbs.db
 .DS_Store
+
+# Release signing key: must never reach the repo (it lives in %USERPROFILE%\.thanlong3d)
+*signing-key*.xml
