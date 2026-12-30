@@ -1,3 +1,4 @@
-- Thần Long có bộ chiêu riêng khi PK. Q bắn một tia, bấm Q lần nữa thì tách làm hai sang hai bên. W gọi các ngôi sao xoay quanh mình. E làm gai đá trồi lên, hất tung và làm choáng. R khóa một người, ngắm rồi bắn luồng sức mạnh lớn đuổi theo tới cùng.
-- Pikachu có hình mới theo từng sao: Điện Quang, Mega Lucario, Mega Charizard Y, Mega Rayquaza và Lục Đạo. Khi PK có bốn chiêu sấm sét riêng. Số sao và EXP giữ nguyên.
-- Muốn thấy đúng chiêu của nhau, mọi người trong phòng cần cập nhật lên 1.10.0.
+- Chiêu E của Thần Long giờ là núi lửa phun trào, hất tung kẻ địch lên cao và làm choáng.
+- Chiêu Q của Thần Long to hơn và bay chậm hơn. W và R có hiệu ứng mới.
+- Linh thú nào cũng vậy: càng to thì chiêu càng rộng và càng xa, sát thương giữ nguyên.
+- Muốn thấy đúng chiêu của nhau, mọi người trong phòng cần cập nhật lên 1.10.1.
