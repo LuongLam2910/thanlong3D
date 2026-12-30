@@ -605,7 +605,7 @@ namespace DesktopDragon3D
             };
             _pvpBar.Controls.Add(_btnToggleAutoPk);
 
-            _btnResetScores = MakeBtn("❤ Hồi Đầy Máu & Reset Tỷ Số", new Point(482, 5), new Size(192, 30), Color.FromArgb(42, 78, 64));
+            _btnResetScores = MakeBtn("♥ Hồi Đầy Máu & Reset Tỷ Số", new Point(482, 5), new Size(192, 30), Color.FromArgb(42, 78, 64));
             _btnResetScores.Click += delegate { _room.ResetAllHpAndScores(); };
             _pvpBar.Controls.Add(_btnResetScores);
             Controls.Add(_pvpBar);
@@ -923,7 +923,7 @@ namespace DesktopDragon3D
                     : string.Format("  •  NB: {0:F0}s", Math.Ceiling(_room.LocalNirvanaCooldown)))
                 : "";
             _lblMyCombatStats.Text = string.Format(
-                "★ LC: {0:N0}  •  ❤ {1:N0} HP  •  ⚔ {2:N0} Công  •  ★ {3:N0} Giáp  •  ⚡ {4}% Bạo{5}",
+                "★ LC: {0:N0}  •  ♥ {1:N0} HP  •  ⚔ {2:N0} Công  •  ★ {3:N0} Giáp  •  ★ {4}% Bạo{5}",
                 s.CombatPower, s.MaxHp, s.AttackPower, s.Defense, (int)Math.Round(s.CritChance * 100f), nirvSuffix);
 
             int myPStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -2930,14 +2932,19 @@ namespace DesktopDragon3D
         private readonly NotifyIcon _trayIcon;
         private readonly Icon _appIcon;
         private readonly System.Windows.Forms.Timer _frameTimer;
+        private readonly EventWaitHandle _showHubEvent;
+        private bool _pendingOpenHubOnLaunch;
 
         private DateTime _lastTickUtc;
         private double _autoSaveAccum = 0.0;
         private double _uiStatsRefreshAccum = 0.0;
         private int _topmostCounter = 0;
 
-        public Dragon3DApplicationContext()
+        public Dragon3DApplicationContext(bool openHubOnLaunch, EventWaitHandle showHubEvent)
         {
+            _pendingOpenHubOnLaunch = openHubOnLaunch;
+            _showHubEvent = showHubEvent;
+
             _state = new DragonStateData();
             _state.Load();
 
@@ -2954,6 +2961,8 @@ namespace DesktopDragon3D
 
             _nestForm.StateChanged += OnAnyStateChanged;
             _nestForm.OpenShopRequested += delegate(bool compact) { OpenShopWindow(compact); };
+            _nestForm.OpenMascotRequested += OpenMascotRoom;
+            _nestForm.OpenArenaRequested += OpenMultiplayerWindow;
             _nestForm.ToggleQuickMenuRequested += ToggleFloatingQuickMenu;
             _nestForm.GlobalInputDetected += delegate(bool isClick, Point pt)
             {
@@ -3155,6 +3164,16 @@ namespace DesktopDragon3D
             float dt = (float)(now - _lastTickUtc).TotalSeconds;
             _lastTickUtc = now;
             if (dt <= 0f || dt > 0.1f) dt = 0.016f;
+
+            if (_pendingOpenHubOnLaunch)
+            {
+                _pendingOpenHubOnLaunch = false;
+                OpenShopWindow(false);
+            }
+            else if (_showHubEvent != null && _showHubEvent.WaitOne(0))
+            {
+                OpenShopWindow(false);
+            }
 
             _nestForm.PollFallbackMouseButtons();
             _dragonForm.StepSimulationAndRender(dt);
@@ -3807,6 +3826,7 @@ namespace DesktopDragon3D
             st.TotalKeys = 24850;
             st.TodayClicks = 1420;
             st.TodayKeys = 3180;
+            st.PhoenixExp = 1850;
             st.OwnedItems.Add("skin_crimson");
             st.OwnedItems.Add("skin_gold");
             st.Equipped[EquipCategory.Skin] = "skin_gold";
@@ -3824,6 +3844,29 @@ namespace DesktopDragon3D
                         using (DragonShopForm shop = new DragonShopForm(st, assets, ico, false))
                         {
                             shop.Show();
+                            for (int k = 0; k < 10; k++) shop.StepShopAnimation(0.025f);
+                            Application.DoEvents();
+                            string mascotOut = outPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                                ? outPath.Substring(0, outPath.Length - 4) + "_mascot.png"
+                                : (outPath + "_mascot.png");
+                            using (Bitmap mShot = new Bitmap(shop.Width, shop.Height, PixelFormat.Format32bppArgb))
+                            {
+                                shop.DrawToBitmap(mShot, new Rectangle(0, 0, shop.Width, shop.Height));
+                                mShot.Save(mascotOut, ImageFormat.Png);
+                            }
+
+                            shop.SetCompactMode(true, false);
+                            Application.DoEvents();
+                            string compactOut = outPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                                ? outPath.Substring(0, outPath.Length - 4) + "_compact.png"
+                                : (outPath + "_compact.png");
+                            using (Bitmap cShot = new Bitmap(shop.Width, shop.Height, PixelFormat.Format32bppArgb))
+                            {
+                                shop.DrawToBitmap(cShot, new Rectangle(0, 0, shop.Width, shop.Height));
+                                cShot.Save(compactOut, ImageFormat.Png);
+                            }
+
+                            shop.SetCompactMode(false, false);
                             shop.SelectCategoryForQa(EquipCategory.Skin);
                             Application.DoEvents();
                             using (Bitmap shot = new Bitmap(shop.Width, shop.Height, PixelFormat.Format32bppArgb))
@@ -3965,13 +4008,64 @@ namespace DesktopDragon3D
             }
         }
 
+        private const string ShowHubEventName = "Local\\DesktopDragon3D_ShowHubEvent_v6";
+
+        // If an older build or different path of DesktopDragon.exe is currently running, replace it cleanly
+        // so double-clicking a newly built/updated DesktopDragon.exe ALWAYS launches the new version!
+        private static bool ReplaceOlderRunningInstancesIfNeeded()
+        {
+            bool killedAny = false;
+            try
+            {
+                string myPath = Application.ExecutablePath;
+                FileInfo myInfo = new FileInfo(myPath);
+                int myPid = Process.GetCurrentProcess().Id;
+                Process[] procs = Process.GetProcessesByName("DesktopDragon");
+                for (int i = 0; i < procs.Length; i++)
+                {
+                    Process p = procs[i];
+                    try
+                    {
+                        if (p.Id == myPid) continue;
+                        string otherPath = p.MainModule != null ? p.MainModule.FileName : "";
+                        bool shouldReplace = false;
+                        if (!string.IsNullOrEmpty(otherPath))
+                        {
+                            FileInfo otherInfo = new FileInfo(otherPath);
+                            if (!string.Equals(otherInfo.FullName, myInfo.FullName, StringComparison.OrdinalIgnoreCase))
+                                shouldReplace = true;
+                            else if (otherInfo.Length != myInfo.Length || Math.Abs((myInfo.LastWriteTimeUtc - otherInfo.LastWriteTimeUtc).TotalSeconds) > 1.0)
+                                shouldReplace = true;
+                            else if (p.StartTime.ToUniversalTime() < myInfo.LastWriteTimeUtc.AddSeconds(-2.0))
+                                shouldReplace = true;
+                        }
+                        if (shouldReplace)
+                        {
+                            p.Kill();
+                            p.WaitForExit(1500);
+                            killedAny = true;
+                        }
+                    }
+                    catch { }
+                    finally { p.Dispose(); }
+                }
+            }
+            catch { }
+            return killedAny;
+        }
+
         [STAThread]
         private static void Main(string[] args)
         {
             bool allowMultiInstance = false;
+            bool startInBackground = false;
             if (args != null && args.Length >= 1)
             {
-                if (args[0] == "--allow-multi") allowMultiInstance = true;
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i] == "--allow-multi") allowMultiInstance = true;
+                    if (args[i] == "--background" || args[i] == "--silent") startInBackground = true;
+                }
                 if (args[0] == UpdateInstaller.AfterUpdateArg && args.Length >= 2)
                     UpdateInstaller.WaitForPreviousProcess(args[1]);
                 if (args[0] == "--describe-parts" && args.Length >= 2)
@@ -4035,6 +4129,11 @@ namespace DesktopDragon3D
                 }
             }
 
+            if (!allowMultiInstance)
+            {
+                ReplaceOlderRunningInstancesIfNeeded();
+            }
+
             string mutexName = allowMultiInstance
                 ? ("Local\\DesktopDragon3D_Multi_" + Guid.NewGuid().ToString("N"))
                 : "Local\\DesktopDragon3D_RPG_Sanctuary_v6";
@@ -4042,12 +4141,35 @@ namespace DesktopDragon3D
             bool createdNew;
             using (Mutex mutex = new Mutex(true, mutexName, out createdNew))
             {
-                if (!createdNew) return;
+                if (!createdNew)
+                {
+                    // Same up-to-date EXE is already running: signal it to immediately pop open the Shop / Linh Thú / PK Hub!
+                    try
+                    {
+                        using (EventWaitHandle ev = new EventWaitHandle(false, EventResetMode.AutoReset, ShowHubEventName))
+                        {
+                            ev.Set();
+                        }
+                    }
+                    catch { }
+                    return;
+                }
 
                 NativeMethods.SetProcessDPIAware();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new Dragon3DApplicationContext());
+
+                EventWaitHandle hubEvent = null;
+                if (!allowMultiInstance)
+                {
+                    try { hubEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowHubEventName); }
+                    catch { hubEvent = null; }
+                }
+                using (hubEvent)
+                {
+                    bool openHubOnLaunch = !startInBackground && !allowMultiInstance;
+                    Application.Run(new Dragon3DApplicationContext(openHubOnLaunch, hubEvent));
+                }
             }
         }
     }

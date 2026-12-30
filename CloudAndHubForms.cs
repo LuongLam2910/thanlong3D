@@ -31,6 +31,8 @@ namespace DesktopDragon3D
         private Point _dragStartWin;
 
         private RectangleF _rectShopBtn;
+        private RectangleF _rectMascotBtn;
+        private RectangleF _rectArenaBtn;
         private RectangleF _rectHideNestBtn;
         private RectangleF _rectToggleScoreBtn;
 
@@ -47,6 +49,8 @@ namespace DesktopDragon3D
 
         public event Action StateChanged;
         public event Action<bool> OpenShopRequested; // bool compact
+        public event Action OpenMascotRequested;
+        public event Action OpenArenaRequested;
         public event Action ToggleQuickMenuRequested;
         public event Action<bool, Point> GlobalInputDetected;
 
@@ -357,6 +361,16 @@ namespace DesktopDragon3D
                 }
 
                 PointF localPt = new PointF(e.X, e.Y);
+                if (_rectMascotBtn.Contains(localPt))
+                {
+                    if (OpenMascotRequested != null) OpenMascotRequested();
+                    return;
+                }
+                if (_rectArenaBtn.Contains(localPt))
+                {
+                    if (OpenArenaRequested != null) OpenArenaRequested();
+                    return;
+                }
                 if (_rectHideNestBtn.Contains(localPt))
                 {
                     _state.NestHidden = true;
@@ -442,9 +456,17 @@ namespace DesktopDragon3D
 
                 g.DrawImage(_cloudBitmap, cloudX, cloudY, cloudW, cloudH);
 
-                // Hover mini-pills at top-right of cloud: [Ẩn/Hiện Điểm] and [Ẩn Tổ]
+                // Hover mini-pills at top of cloud: [★ Linh Thú] [⚔ PK • Chat] ... [Ẩn/Hiện Điểm] [✕ Ẩn ổ]
                 if (_isHovered)
                 {
+                    RectangleF mascotBase = new RectangleF(8f, 5f, 64f, 19f);
+                    _rectMascotBtn = new RectangleF(mascotBase.X * sc, mascotBase.Y * sc, mascotBase.Width * sc, mascotBase.Height * sc);
+                    DrawMiniPill(g, mascotBase, "★ Linh Thú", Color.FromArgb(228, 118, 72, 16), Color.FromArgb(245, 255, 218, 95));
+
+                    RectangleF arenaBase = new RectangleF(76f, 5f, 66f, 19f);
+                    _rectArenaBtn = new RectangleF(arenaBase.X * sc, arenaBase.Y * sc, arenaBase.Width * sc, arenaBase.Height * sc);
+                    DrawMiniPill(g, arenaBase, "⚔ PK • Chat", Color.FromArgb(228, 132, 34, 42), Color.FromArgb(245, 255, 165, 135));
+
                     RectangleF scoreToggleBase = new RectangleF(BaseW - 122f, 5f, 62f, 19f);
                     _rectToggleScoreBtn = new RectangleF(scoreToggleBase.X * sc, scoreToggleBase.Y * sc, scoreToggleBase.Width * sc, scoreToggleBase.Height * sc);
                     DrawMiniPill(g, scoreToggleBase, _state.ShowHudAlways ? "Ẩn điểm" : "Hiện điểm", Color.FromArgb(215, 36, 30, 52), Color.FromArgb(210, 255, 215, 110));
@@ -455,6 +477,8 @@ namespace DesktopDragon3D
                 }
                 else
                 {
+                    _rectMascotBtn = RectangleF.Empty;
+                    _rectArenaBtn = RectangleF.Empty;
                     _rectToggleScoreBtn = RectangleF.Empty;
                     _rectHideNestBtn = RectangleF.Empty;
                 }
@@ -1182,7 +1206,7 @@ namespace DesktopDragon3D
                 {
                     if (key != null)
                     {
-                        if (enable) key.SetValue(StartupValueName, "\"" + Application.ExecutablePath + "\"");
+                        if (enable) key.SetValue(StartupValueName, "\"" + Application.ExecutablePath + "\" --background");
                         else key.DeleteValue(StartupValueName, false);
                     }
                 }

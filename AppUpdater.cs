@@ -421,7 +421,7 @@ namespace DesktopDragon3D
             try
             {
                 File.Move(downloaded, exe);
-                ProcessStartInfo psi = new ProcessStartInfo(exe, AfterUpdateArg + " " + Process.GetCurrentProcess().Id);
+                ProcessStartInfo psi = new ProcessStartInfo(exe, AfterUpdateArg + " " + Process.GetCurrentProcess().Id + " --background");
                 psi.UseShellExecute = false;
                 psi.WorkingDirectory = Path.GetDirectoryName(exe);
                 using (Process p = Process.Start(psi))

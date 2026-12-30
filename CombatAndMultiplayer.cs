@@ -144,7 +144,7 @@ namespace DesktopDragon3D
             int lv = state != null ? state.GetCurrentLevel() : 1;
             Dictionary<EquipCategory, string> eq = state != null ? state.Equipped : null;
             DragonCombatStats s = Compute(lv, eq, star);
-            return string.Format("⚔ PvP {0}★: LC {1:N0} • ❤ {2:N0} HP • ⚔ {3:N0} Công • ★ Niết Bàn hồi {4}% HP (CD {5}s)",
+            return string.Format("⚔ PvP {0}★: LC {1:N0} • ♥ {2:N0} HP • ⚔ {3:N0} Công • ★ Niết Bàn hồi {4}% HP (CD {5}s)",
                 star, s.CombatPower, s.MaxHp, s.AttackPower,
                 (int)Math.Round(s.NirvanaHealRatio * 100f), (int)Math.Round(s.NirvanaCooldownSec));
         }
@@ -323,9 +323,9 @@ namespace DesktopDragon3D
                 // Breath
                 case "breath_ember":     return "⚔ 100% Hỏa lực cơ bản";
                 case "breath_crimson":   return "⚔ 124% Hỏa lực • +10% Công";
-                case "breath_frost":     return "❄ 140% Hỏa lực • Chậm địch 28%";
+                case "breath_frost":     return "★ 140% Hỏa lực • Chậm địch 28%";
                 case "breath_jade":      return "⚔ 158% Hỏa lực • Hút 12% Máu";
-                case "breath_lightning": return "⚡ 182% Hỏa lực • +18% Xuyên giáp";
+                case "breath_lightning": return "⚔ 182% Hỏa lực • +18% Xuyên giáp";
                 case "breath_cosmic":    return "★ 218% Hỏa lực • Nổ lan +22% Xuyên";
                 // Armor
                 case "armor_none":    return "★ Giáp tự nhiên (+0 Giáp)";
@@ -335,10 +335,10 @@ namespace DesktopDragon3D
                 case "armor_supreme": return "★ +1080 Giáp • +2450 HP • +18% Giáp";
                 // Robe
                 case "robe_none":    return "★ Thân rồng tự nhiên";
-                case "robe_red":     return "❤ +280 HP • +95 Giáp";
-                case "robe_emperor": return "❤ +680 HP • +230 Giáp";
-                case "robe_jade":    return "❤ +1180 HP • +360 Giáp • +35 Hồi/s";
-                case "robe_astral":  return "❤ +1950 HP • +560 Giáp • +14% Giáp";
+                case "robe_red":     return "♥ +280 HP • +95 Giáp";
+                case "robe_emperor": return "♥ +680 HP • +230 Giáp";
+                case "robe_jade":    return "♥ +1180 HP • +360 Giáp • +35 Hồi/s";
+                case "robe_astral":  return "♥ +1950 HP • +560 Giáp • +14% Giáp";
                 // Hat
                 case "hat_none":    return "★ Sừng rồng tự nhiên";
                 case "hat_circlet": return "★ +220 HP • +8% Công";
@@ -352,11 +352,11 @@ namespace DesktopDragon3D
                 case "eye_thunder": return "★ +24% Bạo kích • +22% ST Bạo";
                 case "eye_divine":  return "★ +34% Bạo kích • +40% ST Bạo";
                 // Whiskers
-                case "whisker_default":   return "⚡ Linh hoạt tự nhiên";
-                case "whisker_flame":     return "⚡ +8% Xuyên giáp • +6% Công";
-                case "whisker_jade":      return "⚡ +320 HP • Hồi 26 HP/s";
-                case "whisker_lightning": return "⚡ +18% Xuyên giáp • +6% Bạo";
-                case "whisker_galaxy":    return "⚡ +28% Xuyên giáp • +20% Công";
+                case "whisker_default":   return "★ Linh hoạt tự nhiên";
+                case "whisker_flame":     return "⚔ +8% Xuyên giáp • +6% Công";
+                case "whisker_jade":      return "♥ +320 HP • Hồi 26 HP/s";
+                case "whisker_lightning": return "⚔ +18% Xuyên giáp • +6% Bạo";
+                case "whisker_galaxy":    return "⚔ +28% Xuyên giáp • +20% Công";
                 // Claws
                 case "claw_default":   return "⚔ Móng vuốt cơ bản";
                 case "claw_flame":     return "⚔ +18% Công kích";

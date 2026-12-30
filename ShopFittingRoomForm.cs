@@ -41,6 +41,14 @@ namespace DesktopDragon3D
 
             ResetToActualEquipped();
             InitGracefulStagePose(200f, 145f, 0.70f);
+            Resize += delegate
+            {
+                if (Width > 40 && Height > 40)
+                {
+                    if (_mascot == MascotKind.Phoenix) _previewRenderer.ResetPose(Width * 0.5f, Height * 0.5f);
+                    else InitGracefulStagePose(Width * 0.44f + 36f * StageScale, Height * 0.54f, StageScale);
+                }
+            };
 
             MouseDown += delegate(object s, MouseEventArgs e)
             {
@@ -854,7 +862,8 @@ namespace DesktopDragon3D
             _lblTitle.MouseUp += OnHeaderMouseUp;
             _headerPanel.Controls.Add(_lblTitle);
 
-            _btnOpenArena = MakeFlatBtn("⚔ Đấu Trường & Chat", new Point(0, 5), new Size(148, 28), Color.FromArgb(142, 40, 46));
+            _btnOpenArena = MakeFlatBtn("⚔ Đấu Trường & Chat", new Point(0, 5), new Size(156, 28), Color.FromArgb(176, 38, 46));
+            _btnOpenArena.FlatAppearance.BorderColor = Color.FromArgb(255, 225, 105);
             _btnOpenArena.Click += delegate
             {
                 if (OpenMultiplayerRequested != null) OpenMultiplayerRequested();
@@ -944,8 +953,8 @@ namespace DesktopDragon3D
             }
             Controls.Add(_tabsPanel);
 
-            _cardDragon = MakeMascotCard(MascotKind.Dragon, "Rồng phương Đông, lớn dần theo cấp tu luyện. Mặc được mọi trang bị trong cửa hàng.");
-            _cardPhoenix = MakeMascotCard(MascotKind.Phoenix, "Chim lửa đuôi dài, tiến hóa từ 1★ đến 5★. Khi đang xuất chiến, mỗi phím hoặc click được 1 EXP.");
+            _cardDragon = MakeMascotCard(MascotKind.Dragon, "Rồng thần lớn dần theo cấp tu luyện. Mặc được mọi trang bị cửa hàng.");
+            _cardPhoenix = MakeMascotCard(MascotKind.Phoenix, "Thần điểu tiến hóa 1★ → 5★, có Niết Bàn PvP. Xuất chiến gõ/click +1 EXP.");
             _growth = new MascotGrowthControl(_state, _assets);
             _growth.Margin = new Padding(5);
             _growth.StarClicked += delegate(int star) { ShowMascot(MascotKind.Phoenix, star); };
@@ -1077,63 +1086,63 @@ namespace DesktopDragon3D
             if (_state.ShopCompactMode)
             {
                 // =============================================================
-                // MODE B: Ô NHỎ BÊN CẠNH (COMPACT SIDE-DOCKED DRAWER: 448 x 668)
+                // MODE B: Ô NHỎ BÊN CẠNH (COMPACT SIDE-DOCKED DRAWER: 472 x 740)
                 // =============================================================
-                int W = 448;
-                int H = Math.Min(668, wa.Height - 24);
+                int W = 472;
+                int H = Math.Min(740, wa.Height - 20);
                 Size = new Size(W, H);
                 if (repositionWindow)
                 {
-                    Location = new Point(wa.Right - W - 56, Math.Max(wa.Top + 12, wa.Bottom - H - 14));
+                    Location = new Point(wa.Right - W - 64, Math.Max(wa.Top + 10, wa.Bottom - H - 12));
                 }
 
-                _lblTitle.Text = "★ BẢO CÁC • MẶC THỬ 3D";
-                _btnSwitchCompact.Text = "» Mở Rộng Lớn";
+                _lblTitle.Text = "★ BẢO CÁC 3D";
+                _btnSwitchCompact.Text = "» Mở Rộng";
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
                 _btnClose.Location = new Point(W - 42, 5);
-                _btnSwitchCompact.Size = new Size(112, 28);
-                _btnSwitchCompact.Location = new Point(W - 158, 5);
-                _btnOpenArena.Text = "⚔ PK & Chat";
-                _btnOpenArena.Size = new Size(94, 28);
-                _btnOpenArena.Location = new Point(W - 256, 5);
+                _btnSwitchCompact.Size = new Size(104, 28);
+                _btnSwitchCompact.Location = new Point(W - 150, 5);
+                _btnOpenArena.Text = "⚔ Đấu Trường & Chat";
+                _btnOpenArena.Size = new Size(152, 28);
+                _btnOpenArena.Location = new Point(W - 306, 5);
 
-                _statsBar.Bounds = new Rectangle(2, 40, W - 4, 48);
-                _lblLevelRealm.Location = new Point(12, 5);
-                _lblUnifiedTotal.Location = new Point(12, 26);
-                _lblPoints.Location = new Point(W - 135, 6);
-                _expTrack.Bounds = new Rectangle(W - 180, 30, 166, 8);
+                _statsBar.Bounds = new Rectangle(2, 40, W - 4, 46);
+                _lblLevelRealm.Location = new Point(12, 4);
+                _lblUnifiedTotal.Location = new Point(12, 25);
+                _lblPoints.Location = new Point(W - 140, 5);
+                _expTrack.Bounds = new Rectangle(W - 184, 29, 170, 8);
                 _expFill.Height = 8;
 
                 // Top 3D Fitting Room Stage in Compact Mode!
-                _stageContainer.Bounds = new Rectangle(8, 92, W - 16, 194);
-                _fittingStage.Bounds = new Rectangle(0, 0, W - 16, 160);
-                _btnTestFire.Bounds = new Rectangle(4, 164, 132, 27);
-                _btnTestSleep.Bounds = new Rectangle(142, 164, 130, 27);
-                _btnResetPreview.Bounds = new Rectangle(278, 164, W - 298, 27);
+                _stageContainer.Bounds = new Rectangle(8, 88, W - 16, 168);
+                _fittingStage.Bounds = new Rectangle(0, 0, W - 16, 136);
+                _btnTestFire.Bounds = new Rectangle(4, 139, 138, 26);
+                _btnTestSleep.Bounds = new Rectangle(148, 139, 134, 26);
+                _btnResetPreview.Bounds = new Rectangle(288, 139, W - 308, 26);
 
                 // Compact Sliders Strip
-                _slidersPanel.Bounds = new Rectangle(8, 290, W - 16, 64);
-                _sldDragon.Bounds = new Rectangle(80, 6, 120, 22);
-                _lblDragonPct.Location = new Point(202, 9);
-                _sldNest.Bounds = new Rectangle(80, 34, 120, 22);
-                _lblNestPct.Location = new Point(202, 37);
-                _btnHideNest.Bounds = new Rectangle(250, 6, W - 274, 25);
-                _btnFollowToggle.Bounds = new Rectangle(250, 34, W - 274, 25);
+                _slidersPanel.Bounds = new Rectangle(8, 259, W - 16, 60);
+                _sldDragon.Bounds = new Rectangle(80, 5, 132, 22);
+                _lblDragonPct.Location = new Point(214, 8);
+                _sldNest.Bounds = new Rectangle(80, 32, 132, 22);
+                _lblNestPct.Location = new Point(214, 35);
+                _btnHideNest.Bounds = new Rectangle(262, 5, W - 286, 24);
+                _btnFollowToggle.Bounds = new Rectangle(262, 32, W - 286, 24);
 
                 // Mascot tab across the top, then 2 Rows x 4 Columns Category Tabs
-                _tabsPanel.Bounds = new Rectangle(6, 358, W - 12, 97);
+                _tabsPanel.Bounds = new Rectangle(6, 322, W - 12, 95);
                 int tw = (W - 28) / 4;
-                _btnMascotTab.Text = "Linh Thú: Thần Long / Phượng Hoàng Lửa";
+                _btnMascotTab.Text = "   Linh Thú (Thần Long & Phượng Hoàng 1★→5★)";
                 _btnMascotTab.Bounds = new Rectangle(4, 3, tw * 4 + 6, 28);
                 for (int i = 0; i < _tabBtns.Count; i++)
                 {
                     int r = i / 4;
                     int c = i % 4;
-                    _tabBtns[i].Bounds = new Rectangle(4 + c * (tw + 2), 34 + r * 31, tw, 28);
+                    _tabBtns[i].Bounds = new Rectangle(4 + c * (tw + 2), 33 + r * 30, tw, 28);
                 }
 
                 // 1-Column Wide Visual Cards
-                int cardsTop = 457;
+                int cardsTop = 419;
                 _cardsFlow.Bounds = new Rectangle(6, cardsTop, W - 12, H - cardsTop - 6);
                 foreach (VisualShopCardControl card in _activeCards)
                     card.Width = W - 44;
@@ -1218,6 +1227,7 @@ namespace DesktopDragon3D
         private Button MakeTabButton(string title, Bitmap thumb)
         {
             Button tb = new Button();
+            tb.UseMnemonic = false;
             tb.Text = "   " + title;
             tb.FlatStyle = FlatStyle.Flat;
             tb.FlatAppearance.BorderSize = 1;
@@ -1328,12 +1338,24 @@ namespace DesktopDragon3D
 
             if (_mascotTab)
             {
-                int wide = _state.ShopCompactMode ? (Width - 44) : 646;
-                _cardDragon.Width = wide;
-                _cardPhoenix.Width = wide;
-                _growth.Size = new Size(wide, _state.ShopCompactMode ? 176 : 250);
-                _cardsFlow.Controls.AddRange(new Control[] { _cardPhoenix, _cardDragon, _growth });
+                if (_state.ShopCompactMode)
+                {
+                    int wide = Width - 44;
+                    _cardDragon.Width = wide;
+                    _cardPhoenix.Width = wide;
+                    _growth.Size = new Size(wide, 192);
+                }
+                else
+                {
+                    // Full View: Show Thần Long & Phượng Hoàng Lửa SIDE-BY-SIDE on Row 1,
+                    // and the full 1★ -> 5★ Phoenix Evolution & Niết Bàn PvP Showcase right below on Row 2 (zero scrolling needed)!
+                    _cardDragon.Width = 318;
+                    _cardPhoenix.Width = 318;
+                    _growth.Size = new Size(646, 292);
+                }
+                _cardsFlow.Controls.AddRange(new Control[] { _cardDragon, _cardPhoenix, _growth });
                 RefreshMascotTab();
+                _cardsFlow.AutoScrollPosition = new Point(0, 0);
                 _cardsFlow.ResumeLayout();
                 return;
             }
@@ -1353,6 +1375,7 @@ namespace DesktopDragon3D
             }
 
             RefreshCardStates();
+            _cardsFlow.AutoScrollPosition = new Point(0, 0);
             _cardsFlow.ResumeLayout();
         }
 
