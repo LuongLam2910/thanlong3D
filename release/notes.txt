@@ -1,5 +1,5 @@
-- Mới: PK bằng 4 chiêu Q W E R. Bấm nút PK cạnh nút MENU, linh thú chạy theo chuột; bấm PK lần nữa hoặc Esc thì mọi thứ trở lại như thường.
-- Hai nơi đấu: ngay trên màn hình, hoặc Võ đài Thiên Vân Đài rộng bằng 4 màn hình, có bản đồ nhỏ. Không có bạn thì đấu với máy tập.
-- Phượng Hoàng có bộ chiêu riêng: cầu lửa, lưới lửa trói chân, khiên và luồng lửa cực đại. Thần Long, Xích Dương và Pikachu đang dùng chiêu tạm.
-- Linh thú mới: Pikachu, 5 cấp sao, đứng yên khi dừng và chạy bốn chân khi di chuyển. Vào Cửa hàng, chọn thẻ Pikachu rồi bấm Xuất chiến.
-- Muốn PK với nhau, cả hai cần cập nhật lên 1.8.0, vào cùng phòng và chọn cùng nơi đấu.
+- PK giờ là đánh bạn bè ngay trong phòng đấu. Vào phòng, bấm MENU → PK, thanh chiêu Q W E R hiện ngay trên màn hình; bấm Tắt PK hoặc Esc thì trở lại như thường.
+- Chiêu trúng ai trong phòng thì người đó mất máu, bị trói, kể cả khi họ chưa bấm PK. Khiên đỡ được cả chiêu lẫn lửa thường.
+- Bật PK thì phím và chuột không lọt vào cửa sổ phía sau. Giữ chuột trái để phun lửa.
+- Bỏ nút PK riêng và máy tập. Võ đài lớn vẫn còn: bấm Nơi đấu cạnh thanh chiêu.
+- Muốn đánh nhau bằng chiêu, mọi người trong phòng cần cập nhật lên 1.8.1.
