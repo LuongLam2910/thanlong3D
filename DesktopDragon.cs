@@ -206,6 +206,28 @@ namespace DesktopDragon3D
             return GetVisualHeadAngleDeg() + 30.5f * FacingSign;
         }
 
+        public virtual MascotKind Kind { get { return MascotKind.Dragon; } }
+
+        // The 1★..5★ form being drawn, whatever the mascot is.
+        public virtual int FormStar
+        {
+            get { return DragonStar; }
+            set { DragonStar = value; }
+        }
+
+        // Space the mascot needs while moving to the right, around its head joint, in pixels at scale 1.
+        // Empty for the dragon, whose body goes wherever its head has been.
+        public virtual RectangleF GetFlightBox()
+        {
+            return RectangleF.Empty;
+        }
+
+        // How much higher than usual the name, health bar and banners go above the head joint.
+        public virtual float GetHudLift(float scale)
+        {
+            return 0f;
+        }
+
         // Side of the square window the mascot is drawn in, in pixels.
         public virtual int GetCanvasSize(float scale)
         {
@@ -2327,24 +2349,20 @@ namespace DesktopDragon3D
             Rectangle scr = DisplayMonitorHelper.BattleBounds;
             float sx = scr.Left + (initialPeer != null ? initialPeer.SmoothNormX : 0.5f) * scr.Width;
             float sy = scr.Top + (initialPeer != null ? initialPeer.SmoothNormY : 0.5f) * scr.Height;
-            SelectRenderer(initialPeer != null ? initialPeer.PhoenixStar : 0, initialPeer != null ? initialPeer.DragonStar : 1, sx, sy);
+            SelectRenderer(initialPeer != null ? initialPeer.Kind : MascotKind.Dragon, initialPeer != null ? initialPeer.FormStar : 1, sx, sy);
             EnsureCanvas(initialPeer != null ? initialPeer.DragonScale : 0.8f);
         }
 
-        private void SelectRenderer(int phoenixStar, int dragonStar, float x, float y)
+        private void SelectRenderer(MascotKind kind, int star, float x, float y)
         {
-            PhoenixRenderer phoenix = _renderer as PhoenixRenderer;
-            if (_renderer == null || (phoenix != null) != (phoenixStar > 0))
+            bool isNew = _renderer == null || _renderer.Kind != kind;
+            if (isNew)
             {
                 if (_renderer != null) _renderer.Dispose();
-                phoenix = phoenixStar > 0 ? new PhoenixRenderer(_assets) : null;
-                _renderer = phoenix != null ? phoenix : new Dragon3DRenderer(_assets);
-                if (phoenix != null) phoenix.Star = phoenixStar;
-                else _renderer.DragonStar = Math.Max(1, dragonStar);
-                _renderer.ResetPose(x, y);
+                _renderer = MascotCatalog.CreateRenderer(kind, _assets);
             }
-            if (phoenix != null) phoenix.Star = phoenixStar;
-            else _renderer.DragonStar = Math.Max(1, dragonStar);
+            _renderer.FormStar = Math.Max(1, star);
+            if (isNew) _renderer.ResetPose(x, y);
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -2393,9 +2411,9 @@ namespace DesktopDragon3D
             float speed = (float)Math.Sqrt(vx * vx + vy * vy);
 
             int peerDStar = peer.DragonStar > 0 ? peer.DragonStar : DragonCatalog.StarForLevel(peer.Level);
-            SelectRenderer(peer.PhoenixStar, peerDStar, hx, hy);
+            SelectRenderer(peer.Kind, peer.FormStar, hx, hy);
             EnsureCanvas(scale);
-            RealmInfo realm = peer.PhoenixStar > 0 ? PhoenixCatalog.Get(peer.PhoenixStar).Look : CombatStatsCalculator.GetRealmForLevel(peer.Level, peerDStar);
+            RealmInfo realm = peer.Look;
             int jointCount = realm.SpineCount;
 
             _renderer.FacingSign = (peer.FacingSign >= 0f) ? 1f : -1f;
@@ -2445,7 +2463,7 @@ namespace DesktopDragon3D
 
                 DragonOverheadHudRenderer.DrawDragonOverheadHud(
                     g,
-                    hx - winX, hy - winY, scale,
+                    hx - winX, hy - winY - _renderer.GetHudLift(scale), scale,
                     peer.Nickname, peer.Level, peer.Stats.CombatPower,
                     false, pvpEnabled,
                     peer.CurrentHp, peer.MaxHp, peer.RespawnTimer, peer.HitFlashTimer, peer.InvulnTimer,
@@ -2479,6 +2497,7 @@ namespace DesktopDragon3D
         private readonly DragonRoomManager _room;
         private readonly Dragon3DRenderer _dragonRenderer;
         private readonly PhoenixRenderer _phoenixRenderer;
+        private readonly GoatRenderer _goatRenderer;
         private Dragon3DRenderer _renderer;     // the one of the active mascot
 
         private LayeredCanvas _canvas;
@@ -2501,9 +2520,9 @@ namespace DesktopDragon3D
         private float _middleHoldSeconds = 0.0f;
         private bool _manualFlameDragging = false;
 
-        private int _lastLevel = 1;
-        private int _lastDragonStar = 1;
-        private int _lastPhoenixStar = 1;
+        private int _lastLevel = 1;             // of the mascot on the desktop
+        private int _lastPlayerLevel = 1;
+        private int _lastStar = 1;              // of the mascot on the desktop
         private float _comboHeat = 0.0f;
         private float _bannerTimer = 0.0f;
         private string _bannerText = "";
@@ -2521,6 +2540,7 @@ namespace DesktopDragon3D
             _room = room;
             _dragonRenderer = new Dragon3DRenderer(assets);
             _phoenixRenderer = new PhoenixRenderer(assets);
+            _goatRenderer = new GoatRenderer(assets);
             SelectActiveRenderer();
 
             if (_room != null)
@@ -2554,15 +2574,15 @@ namespace DesktopDragon3D
 
         private void SelectActiveRenderer()
         {
-            _lastLevel = _state.GetCurrentLevel();
-            _lastDragonStar = _state.GetDragonStar();
-            _lastPhoenixStar = _state.GetPhoenixStar();
-            _dragonRenderer.DragonStar = _lastDragonStar;
-            _phoenixRenderer.Star = _lastPhoenixStar;
-            _renderer = _state.ActiveMascot == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
+            _lastPlayerLevel = _state.GetCurrentLevel();
+            _lastLevel = _state.GetMascotLevel(_state.ActiveMascot);
+            _lastStar = _state.GetMascotStar(_state.ActiveMascot);
+            _renderer = _state.ActiveMascot == MascotKind.Goat ? _goatRenderer
+                : _state.ActiveMascot == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
+            _renderer.FormStar = _state.GetFormStar(_state.ActiveMascot);
         }
 
-        // Swaps dragon <-> phoenix in place, at the spot where the previous mascot was flying.
+        // Swaps one mascot for another in place, at the spot where the previous one was flying.
         public void OnMascotChanged()
         {
             float facing = _renderer.FacingSign;
@@ -2678,6 +2698,7 @@ namespace DesktopDragon3D
 
         public void ShowcaseNewlyEquipped(ShopItemDef item)
         {
+            if (!ShopCatalog.IsWornBy(item.Category, _state.ActiveMascot)) return;     // gear of the mascot that is resting
             _renderer.SleepBlend = 0f;
             _offScreenVisibility = 1.0f;
             DragonVisualLoadout gear = _state.GetActiveLoadout();
@@ -2693,43 +2714,30 @@ namespace DesktopDragon3D
 
         private void CheckLevelAndRealmProgress()
         {
-            int curLv = _state.GetCurrentLevel();
-            int curDragonStar = _state.GetDragonStar();
+            MascotKind kind = _state.ActiveMascot;
+            int playerLevel = _state.GetCurrentLevel();
+            int level = _state.GetMascotLevel(kind);
+            int star = _state.GetMascotStar(kind);
+            bool evolved = star > _lastStar;
+            bool levelUp = level > _lastLevel;
 
-            if (_state.ActiveMascot == MascotKind.Phoenix)
-            {
-                _lastLevel = curLv;
-                _lastDragonStar = curDragonStar;
-                _dragonRenderer.DragonStar = curDragonStar;
-                int star = _state.GetPhoenixStar();
-                if (star > _lastPhoenixStar)
-                {
-                    _lastPhoenixStar = star;
-                    _phoenixRenderer.Star = star;
-                    if (_room != null) _room.RecalculateLocalCombatStats(false);
-                    RealmInfo look = _state.GetActiveLook();
-                    TriggerBreakthroughBanner(new string('★', star) + " TIẾN HÓA: " + look.Name.ToUpper() + "!", look.PrimaryColor, true);
-                    if (_offScreenVisibility >= 0.2f) _phoenixRenderer.PlayEvolution(_state.GetActiveScale());
-                }
-                return;
-            }
+            // PvP strength grows with the player's level as well as with the mascot's star.
+            if ((evolved || playerLevel > _lastPlayerLevel) && _room != null) _room.RecalculateLocalCombatStats(false);
+            _lastPlayerLevel = playerLevel;
+            _lastLevel = level;
+            if (evolved) _state.FollowEvolution(kind, _lastStar, star);
+            _lastStar = star;
+            _renderer.FormStar = _state.GetFormStar(kind);
 
-            if (curDragonStar > _lastDragonStar)
+            RealmInfo look = _state.GetMascotLookAt(kind, star);
+            if (evolved)
             {
-                _lastDragonStar = curDragonStar;
-                _lastLevel = curLv;
-                _dragonRenderer.DragonStar = curDragonStar;
-                if (_room != null) _room.RecalculateLocalCombatStats(false);
-                RealmInfo dLook = DragonCatalog.Get(curDragonStar).Look;
-                TriggerBreakthroughBanner(new string('★', curDragonStar) + " TIẾN HÓA: " + dLook.Name.ToUpper() + "!", dLook.PrimaryColor, true);
-                if (_offScreenVisibility >= 0.2f) _dragonRenderer.PlayEvolution(_state.GetActiveScale());
+                TriggerBreakthroughBanner(new string('★', star) + " TIẾN HÓA: " + look.Name.ToUpper() + "!", look.PrimaryColor, true);
+                if (_offScreenVisibility >= 0.2f) _renderer.PlayEvolution(_state.GetActiveScale());
             }
-            else if (curLv > _lastLevel)
+            else if (levelUp)
             {
-                _lastLevel = curLv;
-                if (_room != null) _room.RecalculateLocalCombatStats(false);
-                RealmInfo dLook = _state.GetCurrentRealm();
-                TriggerBreakthroughBanner("★ THĂNG CẤP Lv." + curLv + " — " + dLook.Name + "!", dLook.PrimaryColor, false);
+                TriggerBreakthroughBanner("★ THĂNG CẤP Lv." + level + " — " + look.Name + "!", look.PrimaryColor, false);
             }
         }
 
@@ -2791,7 +2799,7 @@ namespace DesktopDragon3D
             int jointCount = realm.SpineCount;
             DragonVisualLoadout gear = _state.GetActiveLoadout();
             if (_state.ActiveMascot == MascotKind.Dragon)
-                _dragonRenderer.DragonStar = _state.GetDragonStar();
+                _dragonRenderer.DragonStar = _state.GetFormStar(MascotKind.Dragon);
 
             // Check Middle-Mouse-Button (Scroll Wheel Button) Hold & Drag for Manual 3D Flamethrower!
             bool midDown = _state.MiddleDragFireEnabled && ((NativeMethods.GetAsyncKeyState(0x04) & 0x8000) != 0);
@@ -3107,13 +3115,13 @@ namespace DesktopDragon3D
                     int localPStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;
                     DragonOverheadHudRenderer.DrawDragonOverheadHud(
                         g,
-                        _headX - winX, _headY - winY, scale,
+                        _headX - winX, _headY - winY - _renderer.GetHudLift(scale), scale,
                         _state.PlayerNickname, _state.GetCurrentLevel(), _room.LocalStats.CombatPower,
                         true, _room.InRoom && _room.PvpEnabled,
                         _room.LocalHp, _room.LocalMaxHp, _room.LocalRespawnTimer, _room.LocalHitFlashTimer, _room.LocalInvulnTimer,
                         _room.LocalSpeechBubble, _room.LocalSpeechTimer,
                         localPStar, _room.LocalNirvanaReady, _room.LocalNirvanaCooldown,
-                        _state.GetDragonStar());
+                        _state.GetBattleDragonStar());
 
                     DragonOverheadHudRenderer.DrawFloatingDamageNumbers(g, _room.FloatingTexts, winX, winY, _canvasSize);
                 }
@@ -3123,7 +3131,7 @@ namespace DesktopDragon3D
                     float bt = Math.Min(1f, _bannerTimer * 0.9f);
                     int ba = (int)(245 * bt);
                     float bx = (_headX - winX);
-                    float by = (_headY - winY) - 76f * scale - (3.5f - Math.Min(3.5f, _bannerTimer)) * 8f;
+                    float by = (_headY - winY) - _renderer.GetHudLift(scale) - 76f * scale - (3.5f - Math.Min(3.5f, _bannerTimer)) * 8f;
                     using (Font fBan = new Font("Segoe UI", 10.5f, FontStyle.Bold))
                     using (SolidBrush bBack = new SolidBrush(Color.FromArgb(ba * 4 / 5, 18, 12, 28)))
                     using (SolidBrush bText = new SolidBrush(Color.FromArgb(ba, 255, 235, 115)))
@@ -3160,6 +3168,7 @@ namespace DesktopDragon3D
             {
                 _dragonRenderer.Dispose();
                 _phoenixRenderer.Dispose();
+                _goatRenderer.Dispose();
                 if (_canvas != null) _canvas.Dispose();
             }
             base.Dispose(disposing);
@@ -3306,9 +3315,11 @@ namespace DesktopDragon3D
 
         private void RefreshOrbIcon()
         {
-            _edgeOrbForm.SetIcon(_state.ActiveMascot == MascotKind.Phoenix
-                ? _assets.GetPhoenixArt(_state.GetPhoenixStar()).Head
-                : _assets.Palettes[_state.GetActiveLoadout().PaletteIdx].HeadAwake);
+            DragonVisualLoadout gear = _state.GetActiveLoadout();
+            _edgeOrbForm.SetIcon(
+                _state.ActiveMascot == MascotKind.Phoenix ? _assets.GetPhoenixArt(_state.GetFormStar(MascotKind.Phoenix), gear.Phoenix).Head
+                : _state.ActiveMascot == MascotKind.Goat ? _assets.GetGoatArt(_state.GetFormStar(MascotKind.Goat)).Head
+                : _assets.Palettes[gear.PaletteIdx].HeadAwake);
         }
 
         public void OpenShopWindow(bool compactMode)

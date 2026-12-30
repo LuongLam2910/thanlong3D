@@ -659,7 +659,10 @@ namespace DesktopDragon3D
         Hat = 4,
         Eyes = 5,
         Whiskers = 6,
-        Claws = 7
+        Claws = 7,
+        PhoenixPlumage = 8,
+        PhoenixArmor = 9,
+        PhoenixCrown = 10
     }
 
     internal sealed class ShopItemDef
@@ -752,6 +755,52 @@ namespace DesktopDragon3D
             Items.Add(new ShopItemDef(idx++, "claw_frost",     EquipCategory.Claws, "Vuốt Hàn Băng",        "Móng vuốt bọc tinh thể băng giá phát sáng.", 2600, 2, Color.FromArgb(95, 230, 255)));
             Items.Add(new ShopItemDef(idx++, "claw_thunder",   EquipCategory.Claws, "Vuốt Lôi Châu",        "4 chân quắp Lôi Châu phát tia sét uy mãnh!", 11000, 3, Color.FromArgb(200, 120, 255)));
             Items.Add(new ShopItemDef(idx++, "claw_sovereign", EquipCategory.Claws, "Vuốt Long Châu Đế Tôn","Tứ chi quắp Long Châu Hoàng Kim thần quang!", 42000, 4, Color.FromArgb(255, 225, 85)));
+
+            // PHOENIX GEAR: drawn by PhoenixGear, so these have no picture in shop_icons_atlas.png.
+            Items.Add(new ShopItemDef(-1, "plume_natural",  EquipCategory.PhoenixPlumage, "Hỏa Vũ Nguyên Bản",   "Bộ lông lửa tự nhiên, đổi dáng theo từng sao.", 0, 0, Color.FromArgb(255, 160, 80)));
+            Items.Add(new ShopItemDef(-1, "plume_gold",     EquipCategory.PhoenixPlumage, "Hoàng Kim Phượng",    "Lông vàng ròng rực rỡ như nắng sớm.", 400, 1, Color.FromArgb(255, 215, 80)));
+            Items.Add(new ShopItemDef(-1, "plume_jade",     EquipCategory.PhoenixPlumage, "Thanh Loan",          "Loan điểu lông xanh ngọc, chót lông lục non.", 2500, 2, Color.FromArgb(80, 232, 180)));
+            Items.Add(new ShopItemDef(-1, "plume_ice",      EquipCategory.PhoenixPlumage, "Băng Phượng",         "Lông băng lam lạnh giá, viền sáng như pha lê.", 6500, 3, Color.FromArgb(110, 210, 255)));
+            Items.Add(new ShopItemDef(-1, "plume_violet",   EquipCategory.PhoenixPlumage, "Tử Vân Phượng",       "Lông tím mây chiều ngả sang hồng phấn.", 15000, 4, Color.FromArgb(205, 135, 255)));
+            Items.Add(new ShopItemDef(-1, "plume_snow",     EquipCategory.PhoenixPlumage, "Bạch Phượng",         "Lông trắng bạc, chót lông ánh kim nhạt.", 35000, 5, Color.FromArgb(232, 238, 250)));
+            Items.Add(new ShopItemDef(-1, "plume_obsidian", EquipCategory.PhoenixPlumage, "Hắc Kim Phượng",      "Lông đen huyền viền vàng nóng chảy.", 75000, 6, Color.FromArgb(255, 190, 75)));
+            Items.Add(new ShopItemDef(-1, "plume_rainbow",  EquipCategory.PhoenixPlumage, "Thất Sắc Phượng",     "Bảy sắc cầu vồng trải dọc đôi cánh và đuôi.", 160000, 7, Color.FromArgb(255, 145, 215)));
+
+            Items.Add(new ShopItemDef(-1, "wingarmor_none",   EquipCategory.PhoenixArmor, "Không Mặc Giáp",      "Để lộ bộ lông tự nhiên.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(-1, "wingarmor_silver", EquipCategory.PhoenixArmor, "Ngân Vũ Giáp",        "Giáp vảy bạc che ngực, vai cánh và chân.", 500, 1, Color.FromArgb(205, 218, 240)));
+            Items.Add(new ShopItemDef(-1, "wingarmor_gold",   EquipCategory.PhoenixArmor, "Kim Vũ Giáp",         "Giáp lông vàng ròng nạm hồng ngọc.", 3500, 2, Color.FromArgb(255, 208, 75)));
+            Items.Add(new ShopItemDef(-1, "wingarmor_azure",  EquipCategory.PhoenixArmor, "Lam Tinh Vũ Giáp",    "Giáp tinh thạch lam nạm ngọc tím.", 14000, 3, Color.FromArgb(115, 210, 255)));
+            Items.Add(new ShopItemDef(-1, "wingarmor_ember",  EquipCategory.PhoenixArmor, "Hắc Diệm Thần Giáp",  "Giáp đen rực than hồng, viền vàng chí tôn.", 50000, 4, Color.FromArgb(255, 140, 70)));
+
+            Items.Add(new ShopItemDef(-1, "plumecrown_none",   EquipCategory.PhoenixCrown, "Mào Tự Nhiên",       "Mào lông của chính phượng hoàng.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(-1, "plumecrown_silver", EquipCategory.PhoenixCrown, "Ngân Linh Quan",     "Vương miện lông bạc nạm lam ngọc.", 350, 1, Color.FromArgb(205, 218, 240)));
+            Items.Add(new ShopItemDef(-1, "plumecrown_gold",   EquipCategory.PhoenixCrown, "Kim Phượng Quan",    "Vương miện lông vàng nạm hồng ngọc.", 2800, 2, Color.FromArgb(255, 208, 75)));
+            Items.Add(new ShopItemDef(-1, "plumecrown_azure",  EquipCategory.PhoenixCrown, "Băng Tinh Quan",     "Vương miện tinh thạch lam nạm ngọc tím.", 12000, 3, Color.FromArgb(115, 210, 255)));
+            Items.Add(new ShopItemDef(-1, "plumecrown_ember",  EquipCategory.PhoenixCrown, "Niết Bàn Thần Quan", "Bảy lông lửa đỏ rực, viền vàng chí tôn.", 45000, 4, Color.FromArgb(255, 140, 70)));
+        }
+
+        private static readonly EquipCategory[] DragonCategories = new EquipCategory[]
+        {
+            EquipCategory.Skin, EquipCategory.Breath, EquipCategory.Armor, EquipCategory.Robe,
+            EquipCategory.Hat, EquipCategory.Eyes, EquipCategory.Whiskers, EquipCategory.Claws
+        };
+
+        private static readonly EquipCategory[] PhoenixCategories = new EquipCategory[]
+        {
+            EquipCategory.PhoenixPlumage, EquipCategory.Breath, EquipCategory.PhoenixArmor, EquipCategory.PhoenixCrown
+        };
+
+        private static readonly EquipCategory[] GoatCategories = new EquipCategory[] { EquipCategory.Breath };
+
+        // What a mascot can wear. Every mascot has gear of its own; only the breath is shared.
+        public static EquipCategory[] GetCategories(MascotKind kind)
+        {
+            return kind == MascotKind.Phoenix ? PhoenixCategories : kind == MascotKind.Goat ? GoatCategories : DragonCategories;
+        }
+
+        public static bool IsWornBy(EquipCategory cat, MascotKind kind)
+        {
+            return Array.IndexOf(GetCategories(kind), cat) >= 0;
         }
 
         public static ShopItemDef Find(string id)
@@ -773,19 +822,22 @@ namespace DesktopDragon3D
             return res;
         }
 
-        public static int GetCategoryRepresentativeAtlasIndex(EquipCategory cat)
+        // The item whose picture stands on the category's tab.
+        public static string GetCategoryRepresentativeId(EquipCategory cat)
         {
             switch (cat)
             {
-                case EquipCategory.Skin:     return 2;  // Golden Dragon skin icon
-                case EquipCategory.Breath:   return 9;  // Blazing fire breath icon
-                case EquipCategory.Armor:    return 16; // Golden armor pauldron icon
-                case EquipCategory.Robe:     return 21; // Imperial robe icon
-                case EquipCategory.Hat:      return 27; // Emperor crown icon
-                case EquipCategory.Eyes:     return 30; // Fire eyes icon
-                case EquipCategory.Whiskers: return 35; // Flame whiskers icon
-                case EquipCategory.Claws:    return 43; // Sovereign claw orb icon
-                default: return 0;
+                case EquipCategory.Skin:           return "skin_gold";
+                case EquipCategory.Breath:         return "breath_crimson";
+                case EquipCategory.Armor:          return "armor_gold";
+                case EquipCategory.Robe:           return "robe_emperor";
+                case EquipCategory.Hat:            return "hat_emperor";
+                case EquipCategory.Eyes:           return "eye_fire";
+                case EquipCategory.Whiskers:       return "whisker_flame";
+                case EquipCategory.Claws:          return "claw_sovereign";
+                case EquipCategory.PhoenixPlumage: return "plume_ice";
+                case EquipCategory.PhoenixArmor:   return "wingarmor_gold";
+                default:                           return "plumecrown_gold";
             }
         }
 
@@ -801,6 +853,9 @@ namespace DesktopDragon3D
                 case EquipCategory.Eyes:     return "Mắt Rồng";
                 case EquipCategory.Whiskers: return "Râu Rồng";
                 case EquipCategory.Claws:    return "Móng Vuốt";
+                case EquipCategory.PhoenixPlumage: return "Bộ Lông";
+                case EquipCategory.PhoenixArmor:   return "Vũ Giáp";
+                case EquipCategory.PhoenixCrown:   return "Vương Miện";
                 default: return cat.ToString();
             }
         }
@@ -816,6 +871,7 @@ namespace DesktopDragon3D
         public int EyeCode;
         public int WhiskerCode;
         public int ClawCode;
+        public PhoenixOutfit Phoenix;
 
         public static DragonVisualLoadout FromDictionary(Dictionary<EquipCategory, string> map, RealmInfo realm)
         {
@@ -845,6 +901,14 @@ namespace DesktopDragon3D
 
             ShopItemDef sClaw = GetFromMap(map, EquipCategory.Claws);
             l.ClawCode = (sClaw != null) ? sClaw.VisualCode : 0;
+
+            ShopItemDef sPlumage = GetFromMap(map, EquipCategory.PhoenixPlumage);
+            ShopItemDef sWingArmor = GetFromMap(map, EquipCategory.PhoenixArmor);
+            ShopItemDef sCrown = GetFromMap(map, EquipCategory.PhoenixCrown);
+            l.Phoenix = new PhoenixOutfit(
+                sPlumage != null ? sPlumage.VisualCode : 0,
+                sWingArmor != null ? sWingArmor.VisualCode : 0,
+                sCrown != null ? sCrown.VisualCode : 0);
 
             return l;
         }
@@ -994,6 +1058,11 @@ namespace DesktopDragon3D
 
         public MascotKind ActiveMascot = MascotKind.Dragon;
         public long PhoenixExp = 0;             // grows only while the phoenix is the active mascot
+        public long GoatExp = 0;                // the same for the goat
+
+        // The star form each mascot rides out in, indexed by MascotKind. Off: always the highest star it has reached.
+        public readonly bool[] PickStarOn = new bool[MascotCatalog.All.Length];
+        public readonly int[] PickedStar = new int[MascotCatalog.All.Length];       // 0 = nothing picked yet
 
         public bool FollowMouseMode = true;
         public bool MiddleDragFireEnabled = true;
@@ -1060,14 +1129,14 @@ namespace DesktopDragon3D
             get { return Math.Max(0L, TotalClicks + TotalKeys); }
         }
 
-        // Dragon EXP grows while Dragon is deployed; Phoenix EXP grows while Phoenix is deployed.
-        // 100% of historical inputs before Phoenix was used automatically count toward DragonExp!
+        // Every mascot earns EXP while it is deployed; the dragon owns all inputs the others did not earn,
+        // so everything typed before they existed counts for it.
         public long DragonExp
         {
             get
             {
-                long pExp = Math.Max(0L, Math.Min(TotalExp, PhoenixExp));
-                return Math.Max(0L, TotalExp - pExp);
+                long others = Math.Max(0L, PhoenixExp) + Math.Max(0L, GoatExp);
+                return Math.Max(0L, TotalExp - others);
             }
         }
 
@@ -1087,26 +1156,45 @@ namespace DesktopDragon3D
             return (long)Math.Round(300.0 * Math.Pow(level - 1, 1.85));
         }
 
-        public int GetCurrentLevel()
+        public const int MaxLevel = 200;
+
+        public static int GetLevelForExp(long exp)
         {
-            long exp = TotalExp;
             int lv = 1;
-            while (lv < 200 && exp >= GetRequiredExpForLevel(lv + 1)) lv++;
+            while (lv < MaxLevel && exp >= GetRequiredExpForLevel(lv + 1)) lv++;
             return lv;
         }
 
-        public float GetLevelProgress01()
+        // The player's level from everything ever typed and clicked: used for PvP strength.
+        public int GetCurrentLevel()
         {
-            int lv = GetCurrentLevel();
-            long curReq = GetRequiredExpForLevel(lv);
-            long nextReq = GetRequiredExpForLevel(lv + 1);
-            long span = Math.Max(1L, nextReq - curReq);
-            return Math.Max(0f, Math.Min(1f, (float)(TotalExp - curReq) / (float)span));
+            return GetLevelForExp(TotalExp);
+        }
+
+        // Every mascot has its own EXP, and with it its own level.
+        public long GetMascotExp(MascotKind kind)
+        {
+            return kind == MascotKind.Phoenix ? PhoenixExp : kind == MascotKind.Goat ? GoatExp : DragonExp;
+        }
+
+        public int GetMascotLevel(MascotKind kind)
+        {
+            return GetLevelForExp(GetMascotExp(kind));
+        }
+
+        public float GetMascotLevelProgress01(MascotKind kind)
+        {
+            long exp = GetMascotExp(kind);
+            int lv = GetLevelForExp(exp);
+            if (lv >= MaxLevel) return 1f;
+            long from = GetRequiredExpForLevel(lv);
+            long span = Math.Max(1L, GetRequiredExpForLevel(lv + 1) - from);
+            return Math.Max(0f, Math.Min(1f, (float)(exp - from) / (float)span));
         }
 
         public RealmInfo GetCurrentRealm()
         {
-            return DragonCatalog.Get(GetDragonStar()).Look;
+            return DragonCatalog.Get(GetFormStar(MascotKind.Dragon)).Look;
         }
 
         public float GetNaturalLevelScale()
@@ -1119,10 +1207,11 @@ namespace DesktopDragon3D
             return Math.Max(0.22f, Math.Min(2.40f, GetNaturalLevelScale() * UserDragonScale));
         }
 
-        // ---- Active mascot (dragon or phoenix): name, colors, progress and size used by the desktop windows ----
+        // ---- Active mascot: name, colors, progress and size used by the desktop windows ----
         public void AddMascotExp()
         {
             if (ActiveMascot == MascotKind.Phoenix) PhoenixExp++;
+            else if (ActiveMascot == MascotKind.Goat) GoatExp++;
         }
 
         public int GetDragonStar()
@@ -1137,34 +1226,78 @@ namespace DesktopDragon3D
 
         public int GetMascotStar(MascotKind kind)
         {
-            return kind == MascotKind.Phoenix ? GetPhoenixStar() : GetDragonStar();
+            return MascotCatalog.StarForExp(kind, GetMascotExp(kind));
+        }
+
+        // The form shown on the desktop: the picked star, but never above the one it has reached.
+        // It changes looks and size only; strength in the arena follows GetMascotStar.
+        public int GetFormStar(MascotKind kind)
+        {
+            int reached = GetMascotStar(kind), picked = PickedStar[(int)kind];
+            return PickStarOn[(int)kind] && picked >= 1 ? Math.Min(picked, reached) : reached;
+        }
+
+        public void SetPickStarOn(MascotKind kind, bool on)
+        {
+            if (on && PickedStar[(int)kind] < 1) PickedStar[(int)kind] = GetMascotStar(kind);
+            PickStarOn[(int)kind] = on;
+        }
+
+        // Someone who rides out in the highest form wants the new one after an evolution.
+        public void FollowEvolution(MascotKind kind, int oldStar, int newStar)
+        {
+            if (PickedStar[(int)kind] == oldStar) PickedStar[(int)kind] = newStar;
+        }
+
+        // "5★", or "3★/5★" while a lower form is out.
+        public string GetStarText(MascotKind kind)
+        {
+            int form = GetFormStar(kind), reached = GetMascotStar(kind);
+            return form == reached ? reached + "★" : form + "★/" + reached + "★";
+        }
+
+        // In the arena the goat has the strength of a dragon of its own star.
+        public int GetBattleDragonStar()
+        {
+            return GetMascotStar(ActiveMascot == MascotKind.Goat ? MascotKind.Goat : MascotKind.Dragon);
+        }
+
+        // Name and colors of a mascot in the form it rides out in.
+        public RealmInfo GetMascotLook(MascotKind kind)
+        {
+            return GetMascotLookAt(kind, GetFormStar(kind));
+        }
+
+        // The same for any star, in the feathers it wears.
+        public RealmInfo GetMascotLookAt(MascotKind kind, int star)
+        {
+            return kind == MascotKind.Phoenix
+                ? PhoenixGear.GetLook(star, GetEquippedItem(EquipCategory.PhoenixPlumage).VisualCode)
+                : MascotCatalog.GetLook(kind, star);
         }
 
         public RealmInfo GetActiveLook()
         {
-            return ActiveMascot == MascotKind.Phoenix
-                ? PhoenixCatalog.Get(GetPhoenixStar()).Look
-                : DragonCatalog.Get(GetDragonStar()).Look;
+            return GetMascotLook(ActiveMascot);
         }
 
         public string GetActiveTitle()
         {
-            return ActiveMascot == MascotKind.Phoenix
-                ? string.Format("{0}★ {1}", GetPhoenixStar(), GetActiveLook().Name)
-                : string.Format("{0}★ {1} • Lv.{2}", GetDragonStar(), GetActiveLook().Name, GetCurrentLevel());
+            return string.Format("{0}★ {1} • Lv.{2}", GetFormStar(ActiveMascot), GetActiveLook().Name, GetMascotLevel(ActiveMascot));
         }
 
         public float GetActiveProgress01()
         {
-            return ActiveMascot == MascotKind.Phoenix
-                ? PhoenixCatalog.Progress01(PhoenixExp)
-                : DragonCatalog.Progress01(DragonExp);
+            return MascotCatalog.Progress01(ActiveMascot, GetMascotExp(ActiveMascot));
         }
 
         public float GetActiveScale()
         {
-            if (ActiveMascot != MascotKind.Phoenix) return GetEffectiveDragonScale();
-            return Math.Max(0.22f, Math.Min(2.40f, PhoenixCatalog.ScaleForExp(PhoenixExp) * UserDragonScale));
+            // A lower form is shown fully grown, as it was right before it evolved.
+            long exp = GetMascotExp(ActiveMascot);
+            int form = GetFormStar(ActiveMascot);
+            if (form < GetMascotStar(ActiveMascot)) exp = MascotCatalog.GetRequiredExp(ActiveMascot, form + 1) - 1;
+            return Math.Max(0.22f, Math.Min(2.40f, MascotCatalog.ScaleForExp(ActiveMascot, exp) * UserDragonScale));
         }
 
         public ShopItemDef GetEquippedItem(EquipCategory cat)
@@ -1391,9 +1524,12 @@ namespace DesktopDragon3D
         public readonly Bitmap[] ItemCardThumbs = new Bitmap[48];
         public readonly Bitmap[] ItemTabThumbs = new Bitmap[48];
         public readonly Bitmap[] BreathSprites = new Bitmap[8];
-        private readonly PhoenixStageArt[] _phoenix = new PhoenixStageArt[PhoenixCatalog.MaxStar];
-        private readonly Bitmap[] _phoenixPortraits = new Bitmap[PhoenixCatalog.MaxStar];
+        private readonly Dictionary<int, PhoenixStageArt> _phoenix = new Dictionary<int, PhoenixStageArt>();
+        private readonly Dictionary<string, Bitmap> _phoenixThumbs = new Dictionary<string, Bitmap>();
+        private readonly Dictionary<int, Bitmap> _phoenixPortraits = new Dictionary<int, Bitmap>();
         private readonly Bitmap[] _dragonPortraits = new Bitmap[DragonCatalog.MaxStar];
+        private readonly Dictionary<int, GoatStageArt> _goat = new Dictionary<int, GoatStageArt>();
+        private readonly Bitmap[] _goatPortraits = new Bitmap[GoatCatalog.MaxStar];
 
         // Small full-body picture of the dragon at a given star (1★..5★), for cards and star tiles.
         public Bitmap GetDragonPortrait(int star)
@@ -1407,19 +1543,114 @@ namespace DesktopDragon3D
             return _dragonPortraits[idx];
         }
 
-        // Small picture of the whole bird, for cards and star tiles.
-        public Bitmap GetPhoenixPortrait(int star)
+        // Small picture of the whole bird in the given feathers, for cards and star tiles.
+        public Bitmap GetPhoenixPortrait(int star, int plumage)
         {
-            int idx = Math.Max(1, Math.Min(PhoenixCatalog.MaxStar, star)) - 1;
-            if (_phoenixPortraits[idx] == null) _phoenixPortraits[idx] = AssetLoader.LoadPng("phoenix_portrait_" + (idx + 1) + ".png");
-            return _phoenixPortraits[idx];
+            star = Math.Max(1, Math.Min(PhoenixCatalog.MaxStar, star));
+            int key = star * 100 + plumage;
+            Bitmap portrait;
+            if (!_phoenixPortraits.TryGetValue(key, out portrait))
+            {
+                using (Bitmap natural = AssetLoader.LoadPng("phoenix_portrait_" + star + ".png"))
+                    portrait = PhoenixGear.Dress(natural, PhoenixPart.Tail, star, new PhoenixOutfit(plumage, 0, 0));
+                _phoenixPortraits[key] = portrait;
+            }
+            return portrait;
         }
 
-        // Body parts of one star. Loaded on first use, so dragon-only users pay nothing for them.
-        public PhoenixStageArt GetPhoenixArt(int star)
+        // The user's own mascot at any star. The phoenix keeps the feathers it wears.
+        public Bitmap GetPortrait(DragonStateData state, MascotKind kind, int star)
         {
-            if (_phoenix[star - 1] == null) _phoenix[star - 1] = new PhoenixStageArt(star);
-            return _phoenix[star - 1];
+            if (kind == MascotKind.Goat) return GetGoatPortrait(star);
+            return kind == MascotKind.Phoenix
+                ? GetPhoenixPortrait(star, state.GetEquippedItem(EquipCategory.PhoenixPlumage).VisualCode)
+                : GetDragonPortrait(star);
+        }
+
+        public Bitmap GetGoatPortrait(int star)
+        {
+            int idx = Math.Max(1, Math.Min(GoatCatalog.MaxStar, star)) - 1;
+            if (_goatPortraits[idx] == null) _goatPortraits[idx] = AssetLoader.LoadPng("goat_portrait_" + (idx + 1) + ".png");
+            return _goatPortraits[idx];
+        }
+
+        // Body parts of one star of the goat, loaded on first use. Ask again for every frame instead of keeping
+        // the result: a star nobody asked for lately is thrown away when others are needed.
+        public GoatStageArt GetGoatArt(int star)
+        {
+            GoatStageArt art;
+            if (!_goat.TryGetValue(star, out art))
+            {
+                if (_goat.Count >= 3)
+                {
+                    int now = Environment.TickCount;
+                    foreach (int old in new List<int>(_goat.Keys))
+                    {
+                        if (unchecked(now - _goat[old].LastUsed) < 5000) continue;
+                        _goat[old].Dispose();
+                        _goat.Remove(old);
+                    }
+                }
+                _goat[star] = art = new GoatStageArt(star);
+            }
+            art.LastUsed = Environment.TickCount;
+            return art;
+        }
+
+        // Body parts of one star in one outfit. Loaded on first use, so dragon-only users pay nothing for them.
+        // Ask again for every frame instead of keeping the result: sets nobody asked for lately are thrown away.
+        public PhoenixStageArt GetPhoenixArt(int star, PhoenixOutfit outfit)
+        {
+            int key = (star << 16) | outfit.Key;
+            PhoenixStageArt art;
+            if (!_phoenix.TryGetValue(key, out art))
+            {
+                if (_phoenix.Count >= 5) DropUnusedPhoenixArt();
+                art = new PhoenixStageArt(star, outfit);
+                _phoenix[key] = art;
+            }
+            art.LastUsed = Environment.TickCount;
+            return art;
+        }
+
+        private void DropUnusedPhoenixArt()
+        {
+            int now = Environment.TickCount;
+            foreach (int key in new List<int>(_phoenix.Keys))
+            {
+                if (unchecked(now - _phoenix[key].LastUsed) < 5000) continue;
+                DropPhoenixArt(key);
+            }
+        }
+
+        private void DropPhoenixArt(int key)
+        {
+            _phoenix[key].Dispose();
+            _phoenix.Remove(key);
+        }
+
+        // The 80x80 picture on an item's card.
+        public Bitmap GetItemThumb(ShopItemDef item)
+        {
+            if (item.AtlasIndex >= 0) return ItemCardThumbs[item.AtlasIndex] ?? ItemThumbnails[item.AtlasIndex];
+            Bitmap thumb;
+            if (!_phoenixThumbs.TryGetValue(item.Id, out thumb))
+            {
+                List<int> inUse = new List<int>(_phoenix.Keys);
+                using (Bitmap large = PhoenixRenderer.PaintItemPicture(this, item, 240))
+                    thumb = ScaledSpriteCache.ResizeAndSharpenArgb(large, 80, 80, 0.20f);
+                _phoenixThumbs[item.Id] = thumb;
+                foreach (int key in new List<int>(_phoenix.Keys))
+                    if (!inUse.Contains(key)) DropPhoenixArt(key);      // loaded for this picture only
+            }
+            return thumb;
+        }
+
+        // The small picture on a category's tab.
+        public Bitmap GetCategoryThumb(EquipCategory cat)
+        {
+            ShopItemDef item = ShopCatalog.Find(ShopCatalog.GetCategoryRepresentativeId(cat));
+            return item.AtlasIndex >= 0 ? ItemTabThumbs[item.AtlasIndex] : GetItemThumb(item);
         }
 
         public void LoadAll()
@@ -1499,11 +1730,12 @@ namespace DesktopDragon3D
             }
             for (int i = 0; i < BreathSprites.Length; i++)
                 if (BreathSprites[i] != null) BreathSprites[i].Dispose();
-            for (int i = 0; i < _phoenix.Length; i++)
-            {
-                if (_phoenix[i] != null) _phoenix[i].Dispose();
-                if (_phoenixPortraits[i] != null) _phoenixPortraits[i].Dispose();
-            }
+            foreach (GoatStageArt art in _goat.Values) art.Dispose();
+            foreach (Bitmap b in _goatPortraits)
+                if (b != null) b.Dispose();
+            foreach (PhoenixStageArt art in _phoenix.Values) art.Dispose();
+            foreach (Bitmap b in _phoenixThumbs.Values) b.Dispose();
+            foreach (Bitmap b in _phoenixPortraits.Values) b.Dispose();
             for (int i = 0; i < _dragonPortraits.Length; i++)
             {
                 if (_dragonPortraits[i] != null)

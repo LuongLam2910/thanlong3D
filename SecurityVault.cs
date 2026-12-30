@@ -296,8 +296,9 @@ namespace DesktopDragon3D
             if (st.TodayClicks < 0) st.TodayClicks = 0;
             if (st.TodayKeys < 0) st.TodayKeys = 0;
             if (st.SpentPoints < 0) st.SpentPoints = 0;
-            // One phoenix EXP per counted key/click, so it can never exceed the total.
+            // One mascot EXP per counted key/click, so together they can never exceed the total.
             st.PhoenixExp = Math.Max(0L, Math.Min(st.TotalExp, st.PhoenixExp));
+            st.GoatExp = Math.Max(0L, Math.Min(st.TotalExp - st.PhoenixExp, st.GoatExp));
 
             if (string.IsNullOrEmpty(st.PlayerUid))
             {
@@ -362,6 +363,25 @@ namespace DesktopDragon3D
             }
         }
 
+        // Four bits per mascot, so there is room for eight of them: the picked star, and 8 while picking is on.
+        private static int PackStarPicks(DragonStateData st)
+        {
+            int packed = 0;
+            for (int i = 0; i < st.PickedStar.Length; i++)
+                packed |= ((st.PickedStar[i] & 7) | (st.PickStarOn[i] ? 8 : 0)) << (i * 4);
+            return packed;
+        }
+
+        private static void UnpackStarPicks(int packed, DragonStateData st)
+        {
+            for (int i = 0; i < st.PickedStar.Length; i++)
+            {
+                int bits = packed >> (i * 4);
+                st.PickedStar[i] = Math.Min(MascotCatalog.MaxStar, bits & 7);
+                st.PickStarOn[i] = (bits & 8) != 0 && st.PickedStar[i] >= 1;
+            }
+        }
+
         private static byte[] SerializeStateBinary(DragonStateData st)
         {
             EnforceAntiCheatInvariants(st);
@@ -409,6 +429,8 @@ namespace DesktopDragon3D
                 bw.Write((int)st.ActiveMascot);
                 bw.Write(st.PhoenixExp);
                 bw.Write(st.TargetFpsMode);
+                bw.Write(st.GoatExp);
+                bw.Write(PackStarPicks(st));
 
                 bw.Flush();
                 return ms.ToArray();
@@ -470,13 +492,15 @@ namespace DesktopDragon3D
 
                     if (ms.Length - ms.Position >= 12)
                     {
-                        st.ActiveMascot = br.ReadInt32() == (int)MascotKind.Phoenix ? MascotKind.Phoenix : MascotKind.Dragon;
+                        st.ActiveMascot = MascotCatalog.FromSaved(br.ReadInt32());
                         st.PhoenixExp = br.ReadInt64();
                     }
                     if (ms.Length - ms.Position >= 4)
                     {
                         st.TargetFpsMode = Math.Max(0, Math.Min(3, br.ReadInt32()));
                     }
+                    if (ms.Length - ms.Position >= 8) st.GoatExp = br.ReadInt64();
+                    if (ms.Length - ms.Position >= 4) UnpackStarPicks(br.ReadInt32(), st);
 
                     st.EnsureTodayDate();
                     EnforceAntiCheatInvariants(st);
@@ -772,6 +796,12 @@ namespace DesktopDragon3D
             orig.OwnedItems.Add("skin_crimson"); // 400
             orig.OwnedItems.Add("skin_gold");    // 2500
             orig.OwnedItems.Add("skin_rainbow"); // Injected unpurchased 160,000 item -> should be stripped!
+            orig.ActiveMascot = MascotKind.Goat;
+            orig.PhoenixExp = 1200;
+            orig.GoatExp = 3400;
+            orig.PickStarOn[(int)MascotKind.Goat] = true;
+            orig.PickedStar[(int)MascotKind.Goat] = 1;
+            orig.PickedStar[(int)MascotKind.Dragon] = 2;
 
             byte[] raw = SerializeStateBinary(orig);
             byte[] enc = SealBytesForCurrentMachine(raw);
@@ -789,6 +819,26 @@ namespace DesktopDragon3D
                 return "FAIL: Unpurchased injected item was NOT stripped!";
             if (!loaded.OwnedItems.Contains("skin_gold"))
                 return "FAIL: Legitimate purchased item was lost!";
+            if (loaded.ActiveMascot != MascotKind.Goat || loaded.PhoenixExp != 1200 || loaded.GoatExp != 3400 || loaded.DragonExp != 5400)
+                return "FAIL: Mascot EXP was not kept!";
+            if (loaded.GetMascotStar(MascotKind.Goat) != 2 || loaded.GetFormStar(MascotKind.Goat) != 1
+                || loaded.PickStarOn[(int)MascotKind.Dragon] || loaded.PickedStar[(int)MascotKind.Dragon] != 2 || loaded.PickStarOn[(int)MascotKind.Phoenix])
+                return "FAIL: Picked star forms were not kept!";
+
+            // A vault from before star forms could be picked ends 4 bytes earlier, one from before the goat 12 bytes.
+            byte[] unpicked = new byte[raw.Length - 4];
+            Array.Copy(raw, unpicked, unpicked.Length);
+            DragonStateData automatic = new DragonStateData();
+            automatic.EphemeralQaMode = true;
+            if (!TryDeserializeStateBinary(unpicked, automatic) || automatic.GoatExp != 3400 || automatic.GetFormStar(MascotKind.Goat) != 2)
+                return "FAIL: Vault without picked star forms was not read correctly!";
+
+            byte[] older = new byte[raw.Length - 12];
+            Array.Copy(raw, older, older.Length);
+            DragonStateData upgraded = new DragonStateData();
+            upgraded.EphemeralQaMode = true;
+            if (!TryDeserializeStateBinary(older, upgraded) || upgraded.GoatExp != 0 || upgraded.PhoenixExp != 1200 || upgraded.DragonExp != 8800)
+                return "FAIL: Vault without goat EXP was not read correctly!";
 
             // 2. Verify 1-bit tamper detection across body & MAC tag
             byte[] tamperedBody = (byte[])enc.Clone();

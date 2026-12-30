@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -6,7 +7,7 @@ using System.Windows.Forms;
 namespace DesktopDragon3D
 {
     // =========================================================================
-    // MASCOT PICKER CARD (DRAGON / PHOENIX)
+    // MASCOT PICKER CARD
     // =========================================================================
     internal sealed class MascotCardControl : Control
     {
@@ -18,10 +19,16 @@ namespace DesktopDragon3D
         private bool _active;
         private bool _viewed;
         private bool _hovered;
+        private readonly bool _hasDeployButton;
+        private bool _deployHovered;
 
-        public MascotCardControl(MascotKind kind)
+        public event Action Chosen;
+        public event Action DeployClicked;
+
+        public MascotCardControl(MascotKind kind, bool hasDeployButton)
         {
             Kind = kind;
+            _hasDeployButton = hasDeployButton;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             BackColor = Color.FromArgb(18, 15, 26);
             Cursor = Cursors.Hand;
@@ -29,6 +36,7 @@ namespace DesktopDragon3D
 
         public void UpdateCard(Bitmap portrait, string title, string subtitle, Color accent, bool active, bool viewed)
         {
+            if (portrait == _portrait && title == _title && subtitle == _subtitle && accent == _accent && active == _active && viewed == _viewed) return;
             _portrait = portrait;
             _title = title;
             _subtitle = subtitle;
@@ -38,8 +46,39 @@ namespace DesktopDragon3D
             Invalidate();
         }
 
+        // Three of them side by side in the small shop: only room for the name and the button.
+        public bool IsTiny { get { return Width < 180; } }
+
+        // To the right of the text on a wide card, below the name on a narrow one.
+        private RectangleF DeployButton
+        {
+            get
+            {
+                if (!_hasDeployButton) return RectangleF.Empty;
+                if (IsTiny) return new RectangleF(48f, Height - 24f, Width - 55f, 19f);
+                return Width >= 280
+                    ? new RectangleF(Width - 106f, (Height - 28f) * 0.5f, 96f, 28f)
+                    : new RectangleF(Width - 89f, Height - 26f, 82f, 20f);
+            }
+        }
+
         protected override void OnMouseEnter(EventArgs e) { _hovered = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { _hovered = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hovered = false; _deployHovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool over = DeployButton.Contains(e.Location);
+            if (over != _deployHovered) { _deployHovered = over; Invalidate(); }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            if (e.Button != MouseButtons.Left) return;
+            Action clicked = DeployButton.Contains(e.Location) ? DeployClicked : Chosen;
+            if (clicked != null) clicked();
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -47,6 +86,8 @@ namespace DesktopDragon3D
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+
+            if (_hasDeployButton) { PaintWithDeployButton(g); return; }
 
             using (GraphicsPath p = UiDraw.RoundRect(1, 1, Width - 3, Height - 3, 10f))
             using (SolidBrush bg = new SolidBrush(_viewed ? Color.FromArgb(46, 37, 66) : (_hovered ? Color.FromArgb(38, 32, 54) : Color.FromArgb(28, 23, 40))))
@@ -70,23 +111,72 @@ namespace DesktopDragon3D
                 if (_active) g.DrawString("✓ Đang xuất chiến", f3, b3, new RectangleF(tx, Height - 25f, tw, 18f));
             }
         }
+
+        private void PaintWithDeployButton(Graphics g)
+        {
+            using (GraphicsPath p = UiDraw.RoundRect(1, 1, Width - 3, Height - 3, 9f))
+            using (SolidBrush bg = new SolidBrush(_viewed ? Color.FromArgb(58, 44, 78) : (_hovered ? Color.FromArgb(38, 32, 54) : Color.FromArgb(26, 21, 38))))
+            using (Pen pen = new Pen(_viewed ? Color.FromArgb(245, 255, 218, 90) : Color.FromArgb(85, 78, 110), _viewed ? 1.8f : 1.1f))
+            {
+                g.FillPath(bg, p);
+                g.DrawPath(pen, p);
+            }
+            float side = Height - 10f;
+            if (_portrait != null) MascotRoomForm.DrawFitted(g, _portrait, new RectangleF(IsTiny ? 4f : 7f, 5f, side, side));
+
+            float tx = IsTiny ? side + 6f : side + 12f;
+            using (Font f1 = new Font("Segoe UI", IsTiny ? 8.4f : 9.4f, FontStyle.Bold))
+            using (Font f2 = new Font("Segoe UI", 8.2f, FontStyle.Regular))
+            using (SolidBrush b1 = new SolidBrush(_accent))
+            using (SolidBrush b2 = new SolidBrush(Color.FromArgb(218, 213, 234)))
+            {
+                g.DrawString(_title, f1, b1, tx, Height * 0.5f - 20f);
+                if (!IsTiny)
+                {
+                    using (StringFormat oneLine = new StringFormat(StringFormatFlags.NoWrap))
+                    {
+                        oneLine.Trimming = StringTrimming.EllipsisCharacter;
+                        g.DrawString(_subtitle, f2, b2, new RectangleF(tx, Height * 0.5f + 2f, DeployButton.X - tx, 17f), oneLine);
+                    }
+                }
+            }
+
+            RectangleF rc = DeployButton;
+            Color fill = _active ? Color.FromArgb(30, 112, 76) : (_deployHovered ? Color.FromArgb(172, 112, 22) : Color.FromArgb(142, 90, 18));
+            using (GraphicsPath p = UiDraw.RoundRect(rc.X, rc.Y, rc.Width, rc.Height, 6f))
+            using (SolidBrush bg = new SolidBrush(fill))
+            using (Pen pen = new Pen(_active ? Color.FromArgb(95, 245, 175) : Color.FromArgb(255, 222, 95), 1.1f))
+            using (Font f = new Font("Segoe UI", 7.8f, FontStyle.Bold))
+            using (SolidBrush text = new SolidBrush(_active ? Color.FromArgb(220, 255, 235) : Color.FromArgb(255, 248, 205)))
+            using (StringFormat center = new StringFormat(StringFormatFlags.NoWrap))
+            {
+                center.Alignment = StringAlignment.Center;
+                center.LineAlignment = StringAlignment.Center;
+                g.FillPath(bg, p);
+                g.DrawPath(pen, p);
+                g.DrawString(_active ? "✓ Đang Dùng" : "Xuất Chiến", f, text, rc, center);
+            }
+        }
     }
 
     // =========================================================================
     // UNIFIED GROWTH PANEL: EXP BAR + FIVE STAR FORMS (1★ -> 5★ SMALL TO LARGE)
-    // FOR BOTH CELESTIAL DRAGON AND FIRE PHOENIX!
+    // FOR EVERY KIND OF MASCOT
     // =========================================================================
     internal sealed class MascotGrowthControl : Control
     {
         private readonly DragonStateData _state;
         private readonly DragonAssetBundle _assets;
-        private readonly Bitmap[] _dimmedPhoenix = new Bitmap[PhoenixCatalog.MaxStar];
-        private readonly Bitmap[] _dimmedDragon = new Bitmap[DragonCatalog.MaxStar];
+        private readonly Dictionary<Bitmap, Bitmap> _dimmed = new Dictionary<Bitmap, Bitmap>();     // forms not reached yet
         private MascotKind _kind;
         private int _viewStar = 1;
         private int _hoverStar = 0;
+        private bool _hoverSwitch = false;
+        private long _paintedExp = -1L;
+        private int _paintedForm = 0;
 
         public event Action<int> StarClicked;
+        public event Action FormPicked;     // the state already holds the new choice
 
         public MascotGrowthControl(DragonStateData state, DragonAssetBundle assets)
         {
@@ -103,11 +193,27 @@ namespace DesktopDragon3D
             Invalidate();
         }
 
+        // A tall panel has room to say where the EXP comes from.
+        private bool HasHint { get { return Height >= 266; } }
+
+        public void RefreshExp()
+        {
+            if (_state.GetMascotExp(_kind) != _paintedExp || _state.GetFormStar(_kind) != _paintedForm) Invalidate();
+        }
+
+        private bool PickingOn { get { return _state.PickStarOn[(int)_kind]; } }
+
+        // With one star there is nothing to choose from.
+        private bool CanPick { get { return _state.GetMascotStar(_kind) > 1; } }
+
+        // The switch and the text next to it.
+        private RectangleF SwitchRow { get { return new RectangleF(10f, 72f, Width - 20f, 21f); } }
+
         private RectangleF GetTile(int star)
         {
-            const float gap = 6f, left = 10f, top = 74f;
-            float w = (Width - left * 2f - gap * (PhoenixCatalog.MaxStar - 1)) / PhoenixCatalog.MaxStar;
-            return new RectangleF(left + (star - 1) * (w + gap), top, w, Height - top - 9f);
+            const float gap = 6f, left = 10f, top = 100f;
+            float w = (Width - left * 2f - gap * (MascotCatalog.MaxStar - 1)) / MascotCatalog.MaxStar;
+            return new RectangleF(left + (star - 1) * (w + gap), top, w, Height - top - (HasHint ? 27f : 9f));
         }
 
         private int HitStar(Point p)
@@ -120,17 +226,47 @@ namespace DesktopDragon3D
         protected override void OnMouseMove(MouseEventArgs e)
         {
             int s = HitStar(e.Location);
-            if (s != _hoverStar) { _hoverStar = s; Cursor = s > 0 ? Cursors.Hand : Cursors.Default; Invalidate(); }
+            bool onSwitch = CanPick && SwitchRow.Contains(e.Location);
+            if (s != _hoverStar || onSwitch != _hoverSwitch)
+            {
+                _hoverStar = s;
+                _hoverSwitch = onSwitch;
+                Cursor = s > 0 || onSwitch ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
             base.OnMouseMove(e);
         }
 
-        protected override void OnMouseLeave(EventArgs e) { _hoverStar = 0; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hoverStar = 0; _hoverSwitch = false; Invalidate(); base.OnMouseLeave(e); }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
-            int s = HitStar(e.Location);
-            if (e.Button == MouseButtons.Left && s > 0 && StarClicked != null) StarClicked(s);
+            if (e.Button == MouseButtons.Left)
+            {
+                int s = HitStar(e.Location);
+                if (s > 0) ClickStar(s);
+                else if (SwitchRow.Contains(e.Location)) ClickSwitch();
+            }
             base.OnMouseClick(e);
+        }
+
+        // Every star can be looked at; while picking is on, a star that was reached is also the one to ride out in.
+        public void ClickStar(int star)
+        {
+            if (PickingOn && star <= _state.GetMascotStar(_kind) && star != _state.PickedStar[(int)_kind])
+            {
+                _state.PickedStar[(int)_kind] = star;
+                if (FormPicked != null) FormPicked();
+            }
+            if (StarClicked != null) StarClicked(star);
+        }
+
+        public void ClickSwitch()
+        {
+            if (!CanPick) return;
+            _state.SetPickStarOn(_kind, !PickingOn);
+            if (FormPicked != null) FormPicked();
+            if (StarClicked != null) StarClicked(_state.GetFormStar(_kind));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -140,15 +276,13 @@ namespace DesktopDragon3D
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
-            bool isPhoenix = (_kind == MascotKind.Phoenix);
-            int curStar = isPhoenix ? _state.GetPhoenixStar() : _state.GetDragonStar();
-            long curExp = isPhoenix ? _state.PhoenixExp : _state.DragonExp;
-            int maxStar = isPhoenix ? PhoenixCatalog.MaxStar : DragonCatalog.MaxStar;
-            RealmInfo look = isPhoenix ? PhoenixCatalog.Get(curStar).Look : DragonCatalog.Get(curStar).Look;
-            float progress = isPhoenix ? PhoenixCatalog.Progress01(curExp) : DragonCatalog.Progress01(curExp);
-            long nextReq = (curStar >= maxStar)
-                ? 0L
-                : (isPhoenix ? PhoenixCatalog.Get(curStar + 1).RequiredExp : DragonCatalog.Get(curStar + 1).RequiredExp);
+            int curStar = _state.GetMascotStar(_kind);
+            long curExp = _paintedExp = _state.GetMascotExp(_kind);
+            const int maxStar = MascotCatalog.MaxStar;
+            _paintedForm = _state.GetFormStar(_kind);
+            RealmInfo look = _state.GetMascotLookAt(_kind, curStar);
+            float progress = MascotCatalog.Progress01(_kind, curExp);
+            long nextReq = (curStar >= maxStar) ? 0L : MascotCatalog.GetRequiredExp(_kind, curStar + 1);
 
             string title = new string('★', curStar) + new string('☆', maxStar - curStar) + "  " + look.Name;
             string progressText = curStar >= maxStar
@@ -174,10 +308,9 @@ namespace DesktopDragon3D
                 g.FillPath(bf, fill);
             }
 
-            int badgeStar = _viewStar > 0 ? _viewStar : curStar;
-            string pvpInfo = isPhoenix
-                ? CombatStatsCalculator.GetPhoenixStarPvpBadge(Math.Max(1, badgeStar), _state)
-                : CombatStatsCalculator.GetDragonStarPvpBadge(Math.Max(1, badgeStar), _state);
+            // A mascot that rides out in a lower form keeps the strength of its highest star.
+            int badgeStar = PickingOn && _viewStar <= curStar ? curStar : _viewStar;
+            string pvpInfo = CombatStatsCalculator.GetStarPvpBadge(_kind, badgeStar, _state);
 
             float pvpFontSz = 7.6f;
             while (pvpFontSz > 6.1f)
@@ -194,20 +327,57 @@ namespace DesktopDragon3D
                 g.DrawString(pvpInfo, fPvp, bPvp, 10f, 52f);
             }
 
-            for (int s = 1; s <= maxStar; s++) DrawStarTile(g, s, curStar, isPhoenix);
+            DrawSwitch(g, curStar);
+            for (int s = 1; s <= maxStar; s++) DrawStarTile(g, s, curStar);
+            if (!HasHint) return;
+            using (Font fHint = new Font("Segoe UI", 7.8f, FontStyle.Regular))
+            using (SolidBrush bHint = new SolidBrush(Color.FromArgb(190, 184, 210)))
+                g.DrawString("Linh thú đang xuất chiến nhận +1 EXP cho mỗi phím gõ hoặc click chuột.", fHint, bHint, 9f, Height - 21f);
         }
 
-        private void DrawStarTile(Graphics g, int star, int current, bool isPhoenix)
+        private void DrawSwitch(Graphics g, int reached)
         {
+            RectangleF row = SwitchRow;
+            const float w = 34f, h = 17f;
+            float y = row.Y + (row.Height - h) * 0.5f;
+            bool on = PickingOn && CanPick;
+            Color track = on ? Color.FromArgb(38, 150, 98) : Color.FromArgb(62, 55, 84);
+            if (_hoverSwitch) track = Color.FromArgb(track.R + 16, track.G + 16, track.B + 16);
+            using (GraphicsPath p = UiDraw.RoundRect(row.X, y, w, h, h * 0.5f))
+            using (SolidBrush b = new SolidBrush(track))
+            using (Pen pen = new Pen(on ? Color.FromArgb(110, 245, 180) : Color.FromArgb(112, 104, 142), 1.1f))
+            using (SolidBrush knob = new SolidBrush(CanPick ? Color.White : Color.FromArgb(128, 122, 150)))
+            {
+                g.FillPath(b, p);
+                g.DrawPath(pen, p);
+                g.FillEllipse(knob, on ? row.X + w - h + 2.5f : row.X + 2.5f, y + 2.5f, h - 5f, h - 5f);
+            }
+
+            string text = !CanPick ? "Chọn cấp xuất chiến: mở khi đạt 2★"
+                : on ? string.Format("Chọn cấp xuất chiến: BẬT • bấm một sao từ 1★ đến {0}★", reached)
+                : "Chọn cấp xuất chiến: TẮT • luôn ra cấp cao nhất";
+            using (Font f = new Font("Segoe UI", 8.0f, FontStyle.Bold))
+            using (SolidBrush b = new SolidBrush(on ? Color.FromArgb(130, 245, 188) : Color.FromArgb(200, 195, 218)))
+            using (StringFormat sf = new StringFormat(StringFormatFlags.NoWrap))
+            {
+                sf.LineAlignment = StringAlignment.Center;
+                sf.Trimming = StringTrimming.EllipsisCharacter;
+                g.DrawString(text, f, b, new RectangleF(row.X + w + 7f, row.Y, row.Width - w - 7f, row.Height), sf);
+            }
+        }
+
+        private void DrawStarTile(Graphics g, int star, int current)
+        {
+            bool isOut = star == _paintedForm;      // the form this mascot rides out in
             RectangleF rc = GetTile(star);
-            RealmInfo stageLook = isPhoenix ? PhoenixCatalog.Get(star).Look : DragonCatalog.Get(star).Look;
-            long reqExp = isPhoenix ? PhoenixCatalog.Get(star).RequiredExp : DragonCatalog.Get(star).RequiredExp;
+            RealmInfo stageLook = MascotCatalog.GetLook(_kind, star);
+            long reqExp = MascotCatalog.GetRequiredExp(_kind, star);
             bool reached = star <= current;
             bool viewed = star == _viewStar;
 
             using (GraphicsPath p = UiDraw.RoundRect(rc.X, rc.Y, rc.Width, rc.Height, 8f))
-            using (SolidBrush bg = new SolidBrush(star == current ? Color.FromArgb(34, 54, 43) : (star == _hoverStar ? Color.FromArgb(44, 37, 62) : Color.FromArgb(30, 25, 43))))
-            using (Pen pen = new Pen(viewed ? Color.FromArgb(245, 255, 218, 90) : (star == current ? Color.FromArgb(210, 85, 240, 165) : Color.FromArgb(80, 74, 104)), viewed ? 1.8f : 1.1f))
+            using (SolidBrush bg = new SolidBrush(isOut ? Color.FromArgb(34, 54, 43) : (star == _hoverStar ? Color.FromArgb(44, 37, 62) : Color.FromArgb(30, 25, 43))))
+            using (Pen pen = new Pen(viewed ? Color.FromArgb(245, 255, 218, 90) : (isOut ? Color.FromArgb(210, 85, 240, 165) : Color.FromArgb(80, 74, 104)), viewed ? 1.8f : 1.1f))
             {
                 g.FillPath(bg, p);
                 g.DrawPath(pen, p);
@@ -226,7 +396,7 @@ namespace DesktopDragon3D
                 availY + (availH - ph) * 0.58f,
                 pw, ph);
 
-            DrawPicture(g, star, reached, isPhoenix, picBox);
+            DrawPicture(g, star, reached, picBox);
 
             using (Font f1 = new Font("Segoe UI", 7.6f, FontStyle.Bold))
             using (Font f2 = new Font("Segoe UI", 7.2f, FontStyle.Regular))
@@ -235,20 +405,22 @@ namespace DesktopDragon3D
             using (StringFormat sf = new StringFormat())
             {
                 sf.Alignment = StringAlignment.Center;
-                string need = star == current ? "Hiện tại" : (reached ? "Đã đạt" : string.Format("{0:N0} EXP", reqExp));
+                string need = !reached ? string.Format("{0:N0} EXP", reqExp)
+                    : PickingOn && CanPick ? (isOut ? "✓ Đang chọn" : "Bấm để chọn")
+                    : isOut ? "Hiện tại" : "Đã đạt";
                 g.DrawString(new string('★', star), f1, b1, new RectangleF(rc.X, rc.Bottom - 36f, rc.Width, 16f), sf);
                 g.DrawString(need, f2, b2, new RectangleF(rc.X, rc.Bottom - 19f, rc.Width, 16f), sf);
             }
         }
 
-        private void DrawPicture(Graphics g, int star, bool reached, bool isPhoenix, RectangleF box)
+        private void DrawPicture(Graphics g, int star, bool reached, RectangleF box)
         {
-            Bitmap b = isPhoenix ? _assets.GetPhoenixPortrait(star) : _assets.GetDragonPortrait(star);
-            Bitmap[] dimArr = isPhoenix ? _dimmedPhoenix : _dimmedDragon;
+            Bitmap b = _assets.GetPortrait(_state, _kind, star);
             if (!reached)
             {
-                if (dimArr[star - 1] == null) dimArr[star - 1] = AssetLoader.CreateTintedCopy(b, 0.42f, 0.90f);
-                b = dimArr[star - 1]; // silhouette of a form not reached yet
+                Bitmap dim;
+                if (!_dimmed.TryGetValue(b, out dim)) _dimmed[b] = dim = AssetLoader.CreateTintedCopy(b, 0.42f, 0.90f);
+                b = dim;
             }
             MascotRoomForm.DrawFitted(g, b, box);
         }
@@ -257,31 +429,28 @@ namespace DesktopDragon3D
         {
             if (disposing)
             {
-                foreach (Bitmap b in _dimmedPhoenix) if (b != null) b.Dispose();
-                foreach (Bitmap b in _dimmedDragon) if (b != null) b.Dispose();
+                foreach (Bitmap b in _dimmed.Values) b.Dispose();
             }
             base.Dispose(disposing);
         }
     }
 
     // =========================================================================
-    // MASCOT ROOM: CHOOSE DRAGON OR PHOENIX, WATCH THE PHOENIX GROW 1★ -> 5★
+    // MASCOT ROOM: CHOOSE A MASCOT AND WATCH IT GROW 1★ -> 5★
     // =========================================================================
     internal sealed class MascotRoomForm : Form
     {
         private readonly DragonStateData _state;
         private readonly DragonAssetBundle _assets;
 
-        private readonly MascotCardControl _cardDragon = new MascotCardControl(MascotKind.Dragon);
-        private readonly MascotCardControl _cardPhoenix = new MascotCardControl(MascotKind.Phoenix);
+        private readonly List<MascotCardControl> _cards = new List<MascotCardControl>();
         private readonly DragonFittingStageControl _stage;
         private readonly MascotGrowthControl _growth;
         private readonly Button _btnDeploy;
 
         private MascotKind _viewKind;
         private int _viewStar;
-        private int _knownDragonStar;
-        private int _knownPhoenixStar;
+        private int _knownStar;         // form the mascot being looked at rides out in
 
         private bool _draggingHeader = false;
         private Point _dragStartScreen;
@@ -302,7 +471,7 @@ namespace DesktopDragon3D
             ForeColor = Color.FromArgb(242, 238, 248);
             Font = new Font("Segoe UI", 9f, FontStyle.Regular);
             DoubleBuffered = true;
-            Size = new Size(700, 506);
+            Size = new Size(700, 602);
 
             Panel header = new Panel();
             header.BackColor = Color.FromArgb(28, 22, 40);
@@ -325,56 +494,57 @@ namespace DesktopDragon3D
             header.Controls.Add(close);
             Controls.Add(header);
 
-            _cardDragon.Bounds = new Rectangle(12, 50, 214, 98);
-            _cardPhoenix.Bounds = new Rectangle(12, 154, 214, 98);
-            _cardDragon.Click += delegate { SetView(MascotKind.Dragon, _state.GetDragonStar()); };
-            _cardPhoenix.Click += delegate { SetView(MascotKind.Phoenix, _state.GetPhoenixStar()); };
-            Controls.Add(_cardDragon);
-            Controls.Add(_cardPhoenix);
+            foreach (MascotKind kind in MascotCatalog.All)
+            {
+                MascotKind captured = kind;
+                MascotCardControl card = new MascotCardControl(kind, false);
+                card.Bounds = new Rectangle(12, 50 + _cards.Count * 96, 214, 90);
+                card.Chosen += delegate { SetView(captured, _state.GetFormStar(captured)); };
+                _cards.Add(card);
+                Controls.Add(card);
+            }
 
-            _btnDeploy = DragonShopForm.MakeFlatBtn("", new Point(12, 262), new Size(214, 42), Color.FromArgb(142, 90, 18));
+            _btnDeploy = DragonShopForm.MakeFlatBtn("", new Point(12, 340), new Size(214, 36), Color.FromArgb(142, 90, 18));
             _btnDeploy.Font = new Font("Segoe UI", 9.6f, FontStyle.Bold);
             _btnDeploy.Click += delegate { Deploy(); };
             Controls.Add(_btnDeploy);
 
             _stage = new DragonFittingStageControl(_state, _assets);
-            _stage.Bounds = new Rectangle(236, 50, Width - 248, 254);
+            _stage.Bounds = new Rectangle(236, 50, Width - 248, 326);
             Controls.Add(_stage);
 
-            Button fire = DragonShopForm.MakeFlatBtn("Phun Lửa Thử", new Point(12, 312), new Size(104, 30), Color.FromArgb(128, 52, 24));
+            Button fire = DragonShopForm.MakeFlatBtn("Phun Lửa Thử", new Point(12, 384), new Size(104, 30), Color.FromArgb(128, 52, 24));
             fire.Click += delegate { _stage.TriggerPreviewBreath(); };
             Controls.Add(fire);
-            Button sleep = DragonShopForm.MakeFlatBtn("Ngủ / Thức", new Point(122, 312), new Size(104, 30), Color.FromArgb(64, 48, 102));
+            Button sleep = DragonShopForm.MakeFlatBtn("Ngủ / Thức", new Point(122, 384), new Size(104, 30), Color.FromArgb(64, 48, 102));
             sleep.Click += delegate { _stage.PreviewSleeping = !_stage.PreviewSleeping; };
             Controls.Add(sleep);
 
             Label hint = new Label();
-            hint.Text = "Linh thú đang xuất chiến nhận +1 EXP cho mỗi phím gõ hoặc click chuột (+1 Điểm Đổi Quà).\n\nBấm vào từng mốc 1★ → 5★ bên phải để xem thử hình dáng tiến hóa từ nhỏ đến lớn!";
+            hint.Text = "Linh thú đang xuất chiến nhận +1 EXP cho mỗi phím gõ hoặc click chuột (+1 Điểm Đổi Quà).\n\nBấm vào từng mốc 1★ → 5★ bên phải để xem thử hình dáng tiến hóa từ nhỏ đến lớn!\n\nBật “Chọn cấp xuất chiến” để cho linh thú ra với bất kỳ sao nào đã đạt. PvP vẫn tính theo sao cao nhất.";
             hint.ForeColor = Color.FromArgb(190, 184, 210);
             hint.Font = new Font("Segoe UI", 8.2f, FontStyle.Regular);
-            hint.Bounds = new Rectangle(12, 352, 214, 140);
+            hint.Bounds = new Rectangle(12, 424, 214, 166);
             Controls.Add(hint);
 
             _growth = new MascotGrowthControl(_state, _assets);
-            _growth.Bounds = new Rectangle(236, 312, Width - 248, 182);
+            _growth.Bounds = new Rectangle(236, 382, Width - 248, 208);
             _growth.StarClicked += delegate(int star) { SetView(_viewKind, star); };
+            _growth.FormPicked += OnFormPicked;
             Controls.Add(_growth);
 
             Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
             Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
-            SetView(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot));
+            SetView(_state.ActiveMascot, _state.GetFormStar(_state.ActiveMascot));
         }
 
         private void SetView(MascotKind kind, int star)
         {
             _viewKind = kind;
             _viewStar = Math.Max(1, Math.Min(5, star));
-            _knownDragonStar = _state.GetDragonStar();
-            _knownPhoenixStar = _state.GetPhoenixStar();
+            _knownStar = _state.GetFormStar(kind);
             _stage.PreviewMascotStar(kind, _viewStar);
-            _stage.Caption = kind == MascotKind.Phoenix
-                ? string.Format("Phượng Hoàng {0}★ • {1}", _viewStar, PhoenixCatalog.Get(_viewStar).Look.Name)
-                : string.Format("Thần Long {0}★ • {1}", _viewStar, DragonCatalog.Get(_viewStar).Look.Name);
+            _stage.Caption = string.Format("{0} {1}★ • {2}", MascotCatalog.GetName(kind), _viewStar, MascotCatalog.GetLook(kind, _viewStar).Name);
             _growth.SetView(kind, _viewStar);
             RefreshRoom();
         }
@@ -384,31 +554,37 @@ namespace DesktopDragon3D
             if (_state.ActiveMascot == _viewKind) return;
             _state.ActiveMascot = _viewKind;
             _state.Save();
-            SetView(_viewKind, _state.GetMascotStar(_viewKind));
+            SetView(_viewKind, _state.GetFormStar(_viewKind));
             if (MascotChanged != null) MascotChanged();
+        }
+
+        // Another star form was picked, or picking was turned on or off.
+        private void OnFormPicked()
+        {
+            _knownStar = _state.GetFormStar(_viewKind);
+            _state.SaveInBackground();
+            RefreshRoom();
+            if (_viewKind == _state.ActiveMascot && MascotChanged != null) MascotChanged();
         }
 
         public void RefreshRoom()
         {
-            int dStar = _state.GetDragonStar();
-            int pStar = _state.GetPhoenixStar();
-            if (dStar != _knownDragonStar || pStar != _knownPhoenixStar)
+            // The mascot may evolve while it is being looked at.
+            int nowStar = _state.GetFormStar(_viewKind);
+            if (nowStar != _knownStar)
             {
-                bool followingDragon = _viewKind == MascotKind.Dragon && _viewStar == _knownDragonStar && dStar != _knownDragonStar;
-                bool followingPhoenix = _viewKind == MascotKind.Phoenix && _viewStar == _knownPhoenixStar && pStar != _knownPhoenixStar;
-                _knownDragonStar = dStar;
-                _knownPhoenixStar = pStar;
-                if (followingDragon) { SetView(MascotKind.Dragon, dStar); return; }
-                if (followingPhoenix) { SetView(MascotKind.Phoenix, pStar); return; }
+                bool following = _viewStar == _knownStar;
+                _knownStar = nowStar;
+                if (following) { SetView(_viewKind, nowStar); return; }
             }
 
-            RealmInfo dLook = DragonCatalog.Get(dStar).Look;
-            RealmInfo pLook = PhoenixCatalog.Get(pStar).Look;
-            bool phoenixOut = _state.ActiveMascot == MascotKind.Phoenix;
-            _cardDragon.UpdateCard(_assets.GetDragonPortrait(dStar), "Thần Long",
-                string.Format("{0}★ {1}", dStar, dLook.Name), dLook.PrimaryColor, !phoenixOut, _viewKind == MascotKind.Dragon);
-            _cardPhoenix.UpdateCard(_assets.GetPhoenixPortrait(pStar), "Phượng Hoàng Lửa",
-                string.Format("{0}★ {1}", pStar, pLook.Name), pLook.PrimaryColor, phoenixOut, _viewKind == MascotKind.Phoenix);
+            foreach (MascotCardControl card in _cards)
+            {
+                RealmInfo look = _state.GetMascotLook(card.Kind);
+                card.UpdateCard(_assets.GetPortrait(_state, card.Kind, _state.GetFormStar(card.Kind)), MascotCatalog.GetName(card.Kind),
+                    string.Format("{0} Lv.{1} {2}", _state.GetStarText(card.Kind), _state.GetMascotLevel(card.Kind), look.Name),
+                    look.PrimaryColor, _state.ActiveMascot == card.Kind, _viewKind == card.Kind);
+            }
 
             bool active = _state.ActiveMascot == _viewKind;
             _btnDeploy.Text = active ? "✓ Đang Xuất Chiến" : "Xuất Chiến";

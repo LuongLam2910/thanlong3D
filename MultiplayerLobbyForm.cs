@@ -362,7 +362,7 @@ namespace DesktopDragon3D
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            RealmInfo realm = _state.GetCurrentRealm();
+            RealmInfo realm = _state.GetActiveLook();
             using (Pen outer = new Pen(Color.FromArgb(220, realm.PrimaryColor), 2f))
             {
                 e.Graphics.DrawRectangle(outer, 1, 1, Width - 3, Height - 3);
@@ -408,7 +408,8 @@ namespace DesktopDragon3D
             _btnSwitchMascot = MakeBtn("", new Point(0, 5), new Size(128, 28), Color.FromArgb(136, 62, 22));
             _btnSwitchMascot.Click += delegate
             {
-                _state.ActiveMascot = (_state.ActiveMascot == MascotKind.Phoenix) ? MascotKind.Dragon : MascotKind.Phoenix;
+                int next = Array.IndexOf(MascotCatalog.All, _state.ActiveMascot) + 1;
+                _state.ActiveMascot = MascotCatalog.All[next % MascotCatalog.All.Length];
                 _state.Save();
                 _room.RecalculateLocalCombatStats(false);
                 if (SwitchMascotRequested != null) SwitchMascotRequested();
@@ -875,11 +876,9 @@ namespace DesktopDragon3D
 
             _btnCopyCode.Text = "Copy Mã";
             _btnLeaveRoom.Enabled = _room.InRoom;
-            _btnSwitchMascot.Text = (_state.ActiveMascot == MascotKind.Phoenix)
-                ? ("Đang: Phượng " + _state.GetPhoenixStar() + "★")
-                : ("Đang: Long " + _state.GetDragonStar() + "★");
-            _btnSwitchMascot.BackColor = (_state.ActiveMascot == MascotKind.Phoenix)
-                ? Color.FromArgb(156, 68, 18)
+            _btnSwitchMascot.Text = "Đang: " + MascotCatalog.GetShortName(_state.ActiveMascot) + " " + _state.GetMascotStar(_state.ActiveMascot) + "★";
+            _btnSwitchMascot.BackColor = _state.ActiveMascot == MascotKind.Phoenix ? Color.FromArgb(156, 68, 18)
+                : _state.ActiveMascot == MascotKind.Goat ? Color.FromArgb(150, 38, 38)
                 : Color.FromArgb(38, 88, 72);
 
             int totalDragons = _room.InRoom ? (1 + _room.Peers.Count) : 1;
@@ -923,21 +922,20 @@ namespace DesktopDragon3D
                 ? (_room.LocalNirvanaReady
                     ? " • ★Niết Bàn"
                     : string.Format(" • NB {0:F0}s", Math.Ceiling(_room.LocalNirvanaCooldown)))
-                : string.Format(" • ★Long Lân -{0}%", (int)Math.Round(s.DamageReduction * 100f));
+                : string.Format(" • ★{1} -{0}%", (int)Math.Round(s.DamageReduction * 100f), _state.ActiveMascot == MascotKind.Goat ? "Da Lửa" : "Long Lân");
             _lblMyCombatStats.Text = string.Format(
                 "★ LC {0:N0} • ♥ {1:N0} HP • ⚔ {2:N0} Công • ★ {3:N0} Giáp • {4}% Bạo{5}",
                 s.CombatPower, s.MaxHp, s.AttackPower, s.Defense, (int)Math.Round(s.CritChance * 100f), passiveSuffix);
 
             int myPStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;
-            int myDStar = _state.GetDragonStar();
             List<RosterRowData> rows = new List<RosterRowData>();
             rows.Add(new RosterRowData
             {
                 IsSelf = true,
                 Name = _state.PlayerNickname + " (Bạn)",
                 Level = _state.GetCurrentLevel(),
-                DragonStar = myDStar,
-                PhoenixStar = myPStar,
+                Kind = _state.ActiveMascot,
+                Star = _state.GetMascotStar(_state.ActiveMascot),
                 NirvanaReady = _room.LocalNirvanaReady,
                 CombatPower = s.CombatPower,
                 CurHp = _room.LocalHp,
@@ -954,17 +952,15 @@ namespace DesktopDragon3D
                     IsSelf = false,
                     Name = p.Nickname,
                     Level = p.Level,
-                    DragonStar = p.DragonStar > 0 ? p.DragonStar : DragonCatalog.StarForLevel(p.Level),
-                    PhoenixStar = p.PhoenixStar,
+                    Kind = p.Kind,
+                    Star = p.BattleStar,
                     NirvanaReady = p.NirvanaReady,
                     CombatPower = p.Stats.CombatPower,
                     CurHp = p.CurrentHp,
                     MaxHp = Math.Max(1, p.MaxHp),
                     Kills = p.Kills,
                     Deaths = p.Deaths,
-                    Accent = p.PhoenixStar > 0
-                        ? PhoenixCatalog.Get(p.PhoenixStar).Look.PrimaryColor
-                        : CombatStatsCalculator.GetRealmForLevel(p.Level, p.DragonStar).PrimaryColor
+                    Accent = MascotCatalog.GetLook(p.Kind, p.FormStar).PrimaryColor
                 });
             }
 
@@ -983,8 +979,8 @@ namespace DesktopDragon3D
             public bool IsSelf;
             public string Name;
             public int Level;
-            public int DragonStar;
-            public int PhoenixStar;
+            public MascotKind Kind;
+            public int Star;
             public bool NirvanaReady;
             public int CombatPower;
             public int CurHp;
@@ -1022,9 +1018,8 @@ namespace DesktopDragon3D
                 float kdLeft = rc.Right - ksz.Width - 8f;
                 g.DrawString(kd, fSub, bScore, kdLeft, rc.Top + 5);
 
-                string rankTag = (r.PhoenixStar > 0)
-                    ? ("Phượng " + r.PhoenixStar + "★" + (r.NirvanaReady ? "•NB" : ""))
-                    : ("Long " + Math.Max(1, r.DragonStar) + "★•Lv." + r.Level);
+                string rankTag = MascotCatalog.GetShortName(r.Kind) + " " + r.Star + "★"
+                    + (r.Kind != MascotKind.Phoenix ? "•Lv." + r.Level : r.NirvanaReady ? "•NB" : "");
                 StringFormat sfClip = new StringFormat(StringFormatFlags.NoWrap);
                 sfClip.Trimming = StringTrimming.EllipsisCharacter;
                 g.DrawString(string.Format("[{0}] {1} • LC {2:N0}", rankTag, r.Name, r.CombatPower),

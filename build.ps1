@@ -50,12 +50,22 @@ for ($s = 1; $s -le 5; $s++) {
     }
 }
 
+for ($s = 1; $s -le 5; $s++) {
+    foreach ($part in "head", "body", "tail", "leg_front", "leg_back", "portrait") {
+        $resArgs += "/resource:$dir\assets\goat_${part}_$s.png,goat_${part}_$s.png"
+    }
+}
+$resArgs += "/resource:$dir\assets\goat_armor_5.png,goat_armor_5.png"
+
 $resArgs += "$dir\AppVersion.cs"
 $resArgs += "$dir\UpdateKey.cs"
 $resArgs += "$dir\AppUpdater.cs"
 $resArgs += "$dir\DragonModels.cs"
 $resArgs += "$dir\FrameEngine.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
+$resArgs += "$dir\PhoenixGear.cs"
+$resArgs += "$dir\GoatMascot.cs"
+$resArgs += "$dir\MascotCatalog.cs"
 $resArgs += "$dir\SecurityVault.cs"
 $resArgs += "$dir\CombatAndMultiplayer.cs"
 $resArgs += "$dir\MultiplayerLobbyForm.cs"

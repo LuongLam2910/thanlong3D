@@ -2,15 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 
 namespace DesktopDragon3D
 {
-    internal enum MascotKind
-    {
-        Dragon = 0,
-        Phoenix = 1
-    }
-
     // =========================================================================
     // FIRE PHOENIX GROWTH TABLE (1 STAR -> 5 STARS)
     // =========================================================================
@@ -102,15 +97,17 @@ namespace DesktopDragon3D
         public readonly Bitmap Leg;
         public readonly Bitmap LegFar;
 
-        public PhoenixStageArt(int star)
+        public int LastUsed;    // Environment.TickCount
+
+        public PhoenixStageArt(int star, PhoenixOutfit outfit)
         {
-            Head = Load("head", star);
+            Head = Load(PhoenixPart.Head, star, outfit);
             HeadAsleep = CloseEye(Head, PhoenixCatalog.Get(star).Eye);
-            Body = Load("body", star);
-            Wing = Load("wing", star);
+            Body = Load(PhoenixPart.Body, star, outfit);
+            Wing = Load(PhoenixPart.Wing, star, outfit);
             WingFar = AssetLoader.CreateTintedCopy(Wing, 0.70f, 1f);
-            Tail = Load("tail", star);
-            Leg = Load("leg", star);
+            Tail = Load(PhoenixPart.Tail, star, outfit);
+            Leg = Load(PhoenixPart.Leg, star, outfit);
             LegFar = AssetLoader.CreateTintedCopy(Leg, 0.70f, 1f);
         }
 
@@ -120,9 +117,12 @@ namespace DesktopDragon3D
                 b.Dispose();
         }
 
-        private static Bitmap Load(string part, int star)
+        private static Bitmap Load(PhoenixPart part, int star, PhoenixOutfit outfit)
         {
-            return AssetLoader.LoadPng("phoenix_" + part + "_" + star + ".png");
+            string file = "phoenix_" + part.ToString().ToLowerInvariant() + "_" + star + ".png";
+            if (outfit.Key == 0) return AssetLoader.LoadPng(file);
+            using (Bitmap natural = AssetLoader.LoadPng(file))
+                return PhoenixGear.Dress(natural, part, star, outfit);
         }
 
         // The art has no sleeping head: paint a lid in the color of the feathers above the eye.
@@ -208,6 +208,7 @@ namespace DesktopDragon3D
 
         private int _star = 1;
         private PhoenixStage _stage = PhoenixCatalog.Get(1);
+        private int _outfitKey = 0;
         private float _yaw = 1f;                // eased FacingSign, so turning looks like a 3D spin
         private float _bodyX, _bodyY;           // middle of the body on screen
         private float _bodyPitch = 0f;
@@ -235,10 +236,18 @@ namespace DesktopDragon3D
             }
         }
 
+        public override MascotKind Kind { get { return MascotKind.Phoenix; } }
+
+        public override int FormStar
+        {
+            get { return Star; }
+            set { Star = value; }
+        }
+
         // ---------------------------------------------------------------- placement used by the windows
 
         // Space the bird needs while flying to the right, around its head joint, in pixels at scale 1.
-        public RectangleF GetFlightBox()
+        public override RectangleF GetFlightBox()
         {
             float left = -HeadJoint.X - 80f - 0.89f * _stage.TailW;
             float right = (_stage.Beak.X - HeadPivot.X) * _stage.HeadSize / Tex + 14f;
@@ -475,7 +484,12 @@ namespace DesktopDragon3D
         {
             g.SmoothingMode = SmoothingMode.HighQuality;
 
-            PhoenixStageArt art = _assets.GetPhoenixArt(_star);
+            PhoenixStageArt art = _assets.GetPhoenixArt(_star, gear.Phoenix);
+            if (gear.Phoenix.Key != _outfitKey)
+            {
+                _outfitKey = gear.Phoenix.Key;
+                _mips.Clear();
+            }
             float k = UnitPx * scale;
             float bx = _bodyX - winX, by = _bodyY - winY;
             float beat = (float)_flap;
@@ -509,6 +523,44 @@ namespace DesktopDragon3D
             CompositeMeshLayer(g);
 
             RenderHdrVolumetricBreathAndParticles(g, winX, winY, clipW, clipH, gear.BreathCode, scale);
+        }
+
+        // Shop picture of one piece of phoenix gear: the grown bird wearing just that, close up on what it covers.
+        public static Bitmap PaintItemPicture(DragonAssetBundle assets, ShopItemDef item, int size)
+        {
+            const int star = 5;
+            DragonVisualLoadout gear = new DragonVisualLoadout();
+            if (item.Category == EquipCategory.PhoenixPlumage) gear.Phoenix.Plumage = item.VisualCode;
+            else if (item.Category == EquipCategory.PhoenixArmor) gear.Phoenix.Armor = item.VisualCode;
+            else gear.Phoenix.Crown = item.VisualCode;
+
+            Bitmap picture = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                if (item.Category == EquipCategory.PhoenixCrown)
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    float cut = size / 0.82f;
+                    g.DrawImage(assets.GetPhoenixArt(star, gear.Phoenix).Head, size - cut * 0.99f, 0f, cut, cut);
+                    return picture;
+                }
+                using (PhoenixRenderer bird = new PhoenixRenderer(assets))
+                {
+                    bird.Star = star;
+                    RectangleF box = bird.GetFlightBox();
+                    float zoom = item.Category == EquipCategory.PhoenixArmor ? 1.45f : 1.02f;
+                    float scale = size * zoom / Math.Max(box.Width, box.Height);
+                    float x = size * 0.5f - (box.Left + box.Right) * 0.5f * scale;
+                    float y = size * 0.5f - (box.Top + box.Bottom) * 0.5f * scale;
+                    if (item.Category == EquipCategory.PhoenixArmor) x -= size * 0.17f;
+                    bird.ResetPose(x, y);
+                    for (int i = 0; i < 30; i++)
+                        bird.StepKinematics(0.02f, x, y, -4f, scale, BodyPoints, 0f, 0, PointF.Empty, PhoenixCatalog.Get(star).Look);
+                    bird.Particles.Clear();
+                    bird.RenderDragon(g, 0, 0, size, size, PhoenixCatalog.Get(star).Look, gear, scale, BodyPoints, 0f, false, 0f);
+                }
+            }
+            return picture;
         }
 
         private float HeadAngle()

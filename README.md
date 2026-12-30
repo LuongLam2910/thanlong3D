@@ -36,21 +36,25 @@
   - Có thể **ẩn riêng bảng điểm** dưới tổ để chỉ giữ lại đám mây 3D thuần khiết, hoặc **ẩn hẳn Tổ Mây** (khi ẩn tổ, lúc rảnh chuột Rồng sẽ tự bay khuất ra ngoài mép màn hình và bay trở lại ngay khi bạn dùng chuột!).
 
 ### 4. 🛒 Nút `MENU` Nổi Cạnh Màn Hình, Cày Chay & Phòng Mặc Thử 3D
-- **Cày chay thực lực (`Lv.1 → Lv.100+`, 8 Đại Cảnh Giới)**: Mọi lượt gõ bàn phím và click chuột được gộp thành **Tổng Tích Lũy** để lên cấp và nhận **Điểm Đổi Quà**.
-- **44 Thần Trang có hình ảnh 3D qua 8 nhóm**: *Skin Rồng, Phun Lửa, Áo Giáp, Long Bào, Mũ Miện, Mắt Rồng, Râu Rồng, Móng Vuốt*.
-- **Phòng Mặc Thử Rồng 3D**: Hỗ trợ cả chế độ **`◧ Ô Nhỏ Bên Cạnh`** và **`⛶ Mở Rộng Lớn`**, cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên chú Rồng 3D bên cạnh trước khi đổi điểm.
+- **Cày chay thực lực (`Lv.1 → Lv.100+`, 8 Đại Cảnh Giới)**: Mỗi lượt gõ phím hoặc click cho linh thú đang xuất chiến 1 EXP để lên cấp, và cho bạn 1 **Điểm Đổi Quà**. Mỗi linh thú có cấp và thanh kinh nghiệm riêng.
+- **Chọn linh thú trước, chọn đồ sau**: cửa hàng có ba thẻ *Thần Long*, *Phượng Hoàng Lửa* và *Xích Dương* ở trên cùng; bấm vào con nào thì hiện các mục của con đó.
+  - **Thần Long**: *Tiến Hóa, Skin Rồng, Phun Lửa, Áo Giáp, Long Bào, Mũ Miện, Mắt Rồng, Râu Rồng, Móng Vuốt*.
+  - **Phượng Hoàng Lửa**: *Tiến Hóa, Bộ Lông* (8 màu)*, Phun Lửa, Vũ Giáp, Vương Miện*.
+  - **Xích Dương**: *Tiến Hóa, Phun Lửa*. Phun Lửa dùng chung cho cả ba con.
+- **Chọn cấp xuất chiến**: trong mục *Tiến Hóa* (hoặc `MENU` → **Linh Thú**), mỗi linh thú có công tắc riêng. Bật lên rồi bấm sao muốn dùng trong các sao đã đạt: con 3★ chọn được 1★, 2★, 3★; con 5★ chọn được cả năm. Chỉ đổi hình dáng và kích cỡ, sức mạnh PvP vẫn theo sao cao nhất. Tắt đi thì luôn ra sao cao nhất.
+- **Phòng Mặc Thử 3D**: Hỗ trợ cả chế độ **`◧ Ô Nhỏ Bên Cạnh`** và **`⛶ Mở Rộng Lớn`**, cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên linh thú bên cạnh trước khi đổi điểm.
 
 ### 5. ⚔ Phòng Bạn Bè Xuyên Internet (Mã 6 Số) & LAN + Chiến Đấu PvP & Phòng Chat
 - **Kết nối mọi nơi không cần mở Port**: Tạo **Mã Phòng 6 Số** gửi bạn bè qua Internet (kênh MQTT-TLS 1.2 mã hóa đầu-cuối `AES-256`), hoặc tự động tìm phòng trong cùng **mạng Wi-Fi / LAN (`< 2ms`)**.
 - **Hiển thị Rồng bạn bè trực tiếp trên Desktop**: Thấy toàn bộ Rồng của bạn bè bay lượn mượt mà với đúng Skin, Giáp, Long Bào, Mũ Miện, Thanh Máu 3D và Lực Chiến.
-- **Chiến Đấu PvP Theo Sức Mạnh Skin & Giáp**: Toàn bộ 44 trang bị đều cộng **Máu (`HP`), Công (`ATK`), Giáp (`DEF`), Bạo Kích, Xuyên Giáp, Hút Máu, Làm Chậm**. Hỗ trợ cả **tự tay dí con lăn ngắm bắn né đòn** lẫn chế độ **Tự Động Đánh (`Auto-PK`)**.
+- **Chiến Đấu PvP Theo Sức Mạnh Skin & Giáp**: Trang bị của cả hai linh thú đều cộng **Máu (`HP`), Công (`ATK`), Giáp (`DEF`), Bạo Kích, Xuyên Giáp, Hút Máu, Làm Chậm**. Hỗ trợ cả **tự tay dí con lăn ngắm bắn né đòn** lẫn chế độ **Tự Động Đánh (`Auto-PK`)**.
 - **Phòng Chat Trực Tiếp**: Chat tiếng Việt thời gian thực trong phòng kèm **bong bóng lời thoại nổi trực tiếp trên đầu Rồng**.
 
 ### 6. 🔒 Kho Lưu Trữ Mã Hóa Kép Chống Hack (`DPAPI + AES-256 + HMAC-SHA256`)
 - Không dùng file `.cfg` dạng chữ: Toàn bộ dữ liệu cày điểm được niêm phong nhị phân bằng **Windows OS DPAPI khóa theo phần cứng máy & tài khoản Windows** kết hợp **AES-256-CBC + chữ ký HMAC-SHA256** và **chốt chống tua ngược trong Registry**, cùng bộ lọc chống Auto-Clicker / gói tin sát thương giả mạo.
 
 ### 7. 🔥 Linh Thú Thứ Hai: Phượng Hoàng Lửa (`1★ → 5★`)
-- **Đổi linh thú bất cứ lúc nào**: mở Cửa Hàng → tab **Linh Thú** → *Phượng Hoàng Lửa* → **Xuất Chiến** (hoặc `MENU` → **Linh Thú**). Có sẵn từ đầu, không cần đổi điểm.
+- **Đổi linh thú bất cứ lúc nào**: mở Cửa Hàng → thẻ *Phượng Hoàng Lửa* → **Xuất Chiến** (hoặc `MENU` → **Linh Thú**). Có sẵn từ đầu, không cần đổi điểm.
 - **Nuôi lớn như pet**: khi phượng hoàng đang xuất chiến, mỗi phím gõ hoặc click cho nó 1 EXP. Đủ EXP thì tiến hóa, to hơn và đổi hình dáng.
 
 | Sao | Tên | EXP cần |
@@ -63,9 +67,23 @@
 
 - **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tới đuôi.
 - **Chiến Đấu PvP Long – Phượng Tranh Bá & Tuyệt Kỹ Niết Bàn Trùng Sinh**:
-  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với hệ **Phun Lửa** đang trang bị và cộng hưởng từ tu luyện Rồng.
-  - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long ⇄ Phượng Hoàng** ngay trong Sảnh Đấu Trường.
+  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với **Bộ Lông, Vũ Giáp, Vương Miện, Phun Lửa** đang trang bị và cộng hưởng từ tu luyện Rồng.
+  - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long → Phượng Hoàng → Xích Dương** ngay trong Sảnh Đấu Trường.
   - **Nội tại Niết Bàn Trùng Sinh**: Khi bị đánh cạn máu trong PvP mà ấn `★Niết Bàn` đang sẵn sàng, Phượng Hoàng **không bị hạ gục** mà lập tức hóa **Đại Hỏa Hoàn Niết Bàn 3D**, hồi lại **`32% → 70% Máu`** (tùy bậc sao, hồi chiêu `44s → 28s`), nhận Khiên Lửa Bất Tử `2.5 giây` và nổ sát thương diện rộng ra xung quanh!
+
+### 8. 🐐 Linh Thú Thứ Ba: Xích Dương, Dê Lửa (`1★ → 5★`)
+- **Nuôi giống phượng hoàng**: Cửa Hàng → thẻ *Xích Dương* → **Xuất Chiến**. Có sẵn từ đầu; đang xuất chiến thì mỗi phím gõ hoặc click cho nó 1 EXP.
+
+| Sao | Tên | EXP cần |
+|---|---|---|
+| 1★ | Dê Lửa Non | 0 |
+| 2★ | Tiểu Xích Dương | 1.500 |
+| 3★ | Liệt Hỏa Xích Dương | 8.000 |
+| 4★ | Kim Giác Xích Dương | 30.000 |
+| 5★ | Thần Dương Liệt Diễm | 90.000 |
+
+- **Chạy trên không**: đứng cạnh chuột thì chạy nước kiệu, bay nhanh thì phi nước đại, móng bắn tia lửa. Về tổ thì gập chân nằm ngủ.
+- **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Xích Dương sẽ thấy một con rồng cùng sao.
 
 ---
 
@@ -99,11 +117,14 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 ## 📂 Cấu trúc mã nguồn
 - `DragonModels.cs`: Quản lý dữ liệu tu luyện, lưu trữ, bộ icon vector, thanh trượt vàng RPG và nạp tài nguyên 3D.
 - `CloudAndHubForms.cs`: Tổ Mây Vân Đài 3D, bộ đếm Raw Input toàn cục (Phím + Chuột), Nút `MENU` nổi ở cạnh màn hình.
-- `ShopFittingRoomForm.cs`: Cửa hàng trang bị có ảnh 3D (chế độ Ô Nhỏ / Mở To) và Phòng Mặc Thử Rồng 3D trực tiếp.
+- `ShopFittingRoomForm.cs`: Cửa hàng trang bị có ảnh 3D (chế độ Ô Nhỏ / Mở To) và Phòng Mặc Thử 3D: chọn linh thú, rồi xem tiến hóa hoặc đổi đồ của con đó.
 - `PhoenixMascot.cs`: Bảng sao của Phượng Hoàng Lửa (EXP, kích cỡ) và bộ dựng hình theo khớp: cánh, thân, đuôi.
+- `PhoenixGear.cs`: Đồ của Phượng Hoàng, vẽ thẳng lên ảnh các bộ phận: nhuộm màu lông, đúc giáp, đội vương miện.
+- `GoatMascot.cs`: Bảng sao của Xích Dương và bộ dựng hình theo khớp: đầu, thân, đuôi, bốn chân biết gập khi chạy.
+- `MascotCatalog.cs`: Danh sách linh thú dùng chung (tên, EXP, kích cỡ, bộ dựng hình). Thêm linh thú mới thì bắt đầu từ đây.
 - `FrameEngine.cs`: Đồng hồ khung hình chạy theo tần số quét của màn hình (60/75/144 Hz…), mặt vẽ trong suốt dùng chung bộ nhớ với Windows và chia việc vẽ cho mọi nhân CPU.
-- `MascotRoomForm.cs`: Phòng Linh Thú để chọn Rồng hoặc Phượng Hoàng và xem trước 5 sao.
+- `MascotRoomForm.cs`: Phòng Linh Thú để chọn Rồng, Phượng Hoàng hoặc Xích Dương và xem trước 5 sao.
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
 - `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
 - `release.ps1`, `release/`: Phát hành và ký bản mới.
-- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`.
+- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`.

@@ -581,11 +581,14 @@ namespace DesktopDragon3D
                 }
             }
 
-            // Line 1: Lv.X • Realm + [Cửa Hàng] + [Theo chuột / Ngủ ở tổ]
+            // Line 1: star, level and name of the mascot + [Cửa Hàng] + [Theo chuột / Ngủ ở tổ]
             using (Font fTitle = new Font("Segoe UI", 7.8f, FontStyle.Bold))
             using (SolidBrush bRealm = new SolidBrush(realm.PrimaryColor))
+            using (StringFormat oneLine = new StringFormat(StringFormatFlags.NoWrap))
             {
-                g.DrawString(_state.GetActiveTitle(), fTitle, bRealm, cardX + 9f, cardY + 5f);
+                oneLine.Trimming = StringTrimming.EllipsisCharacter;
+                string title = string.Format("{0}★ Lv.{1} • {2}", _state.GetFormStar(_state.ActiveMascot), _state.GetMascotLevel(_state.ActiveMascot), realm.Name);
+                g.DrawString(title, fTitle, bRealm, new RectangleF(cardX + 9f, cardY + 5f, cardW - 146f, 16f), oneLine);
             }
 
             RectangleF shopBase = new RectangleF(cardX + cardW - 135f, cardY + 4f, 60f, 17f);
@@ -1100,7 +1103,8 @@ namespace DesktopDragon3D
 
             // Two Shop Open Modes: Compact Side Box vs Expanded Window!
             Label lShopHdr = new Label();
-            lShopHdr.Text = "MỞ CỬA HÀNG ĐỔI ĐIỂM & XEM THỬ RỒNG 3D:";
+            lShopHdr.UseMnemonic = false;
+            lShopHdr.Text = "MỞ CỬA HÀNG ĐỔI ĐIỂM & XEM THỬ ĐỒ 3D:";
             lShopHdr.Font = new Font("Segoe UI", 7.6f, FontStyle.Bold);
             lShopHdr.ForeColor = Color.FromArgb(190, 182, 212);
             lShopHdr.Location = new Point(14, 376);
@@ -1170,6 +1174,7 @@ namespace DesktopDragon3D
         private static Button MakeMenuBtn(string text, Point loc, Size sz, Color bg)
         {
             Button b = new Button();
+            b.UseMnemonic = false;
             b.Text = text;
             b.Location = loc;
             b.Size = sz;
@@ -1211,8 +1216,8 @@ namespace DesktopDragon3D
         public void RefreshMenuState()
         {
             _syncing = true;
-            bool phoenix = _state.ActiveMascot == MascotKind.Phoenix;
-            _lblTitle.Text = (phoenix ? "" : "★ ") + _state.GetActiveTitle();
+            MascotKind mascot = _state.ActiveMascot;
+            _lblTitle.Text = (mascot == MascotKind.Dragon ? "★ " : "") + _state.GetActiveTitle();
             _lblTitle.ForeColor = _state.GetActiveLook().PrimaryColor;
 
             _lblUnifiedStats.Text = string.Format("Tổng cày: {0:N0} lượt  •  {1:N0} điểm", _state.TotalExp, _state.AvailablePoints);
@@ -1224,9 +1229,7 @@ namespace DesktopDragon3D
             _sldNest.Value = nPct;
             _lblNestPct.Text = nPct + "%";
 
-            _btnMascot.Text = phoenix
-                ? string.Format("Linh Thú: Phượng Hoàng {0}★ (Click để Đổi)", _state.GetPhoenixStar())
-                : string.Format("Linh Thú: Thần Long {0}★ (Click để Đổi)", _state.GetDragonStar());
+            _btnMascot.Text = string.Format("Linh Thú: {0} {1} (Click để Đổi)", MascotCatalog.GetName(mascot), _state.GetStarText(mascot));
 
             _btnMode.Text = _state.FollowMouseMode
                 ? "✓ Chế độ: Đang Bay Theo Chuột"
