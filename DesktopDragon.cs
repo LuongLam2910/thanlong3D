@@ -2932,7 +2932,7 @@ namespace DesktopDragon3D
                 _state.EndTrial();
                 _state.SaveInBackground();
                 OnTrialChanged();
-                _trayIcon.ShowBalloonTip(5000, "Thần Long 3D", "Đã hết giờ dùng thử skin. Linh thú đã mặc lại đồ của bạn.", ToolTipIcon.Info);
+                _trayIcon.ShowBalloonTip(5000, "Thần Long 3D", "Đã hết giờ dùng thử. Linh thú đã mặc lại đồ của bạn.", ToolTipIcon.Info);
             }
             if (_giftForm != null && !_giftForm.IsDisposed) _giftForm.RefreshTimeLeft();
         }

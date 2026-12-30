@@ -912,8 +912,7 @@ namespace DesktopDragon3D
             if (st.CanWear(rainbow) || st.Redeem("DATFREE3h", now) != GiftResult.Unknown || st.CanWear(rainbow)) return "A wrong gift code unlocked something!";
             if (st.Redeem("  datfree2H ", now) != GiftResult.Accepted || st.TrialLeft != TimeSpan.FromHours(2)) return "The gift code was not accepted for two hours!";
             foreach (ShopItemDef item in ShopCatalog.Items)
-                if (st.CanWear(item) != (st.Owns(item) || item.Category == EquipCategory.Skin || item.Category == EquipCategory.PhoenixPlumage))
-                    return "The trial lends the wrong gear: " + item.Id;
+                if (!st.CanWear(item)) return "The trial does not lend " + item.Id + "!";
             st.Wear(rainbow);
             st.Wear(ice);
 

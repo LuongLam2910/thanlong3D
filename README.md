@@ -44,7 +44,7 @@
   - *Bộ Lông, Vũ Giáp, Vương Miện* là đồ riêng của phượng hoàng. *Vũ Y, Mắt, Mào, Móng Vuốt* dùng chung với *Long Bào, Mắt, Râu, Móng Vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả ba con.
 - **Trang bị là mô hình 3D thật**: giáp, vương miện, hào quang, long châu là khối kim loại và đá quý có ánh sáng, phản chiếu; dải lụa bay theo chuyển động; vảy và lông vũ được chiếu sáng theo hướng quay của thân.
 - **Chọn cấp xuất chiến**: trong mục *Tiến Hóa* (hoặc `MENU` → **Linh Thú**), mỗi linh thú có công tắc riêng. Bật lên rồi bấm sao muốn dùng trong các sao đã đạt: con 3★ chọn được 1★, 2★, 3★; con 5★ chọn được cả năm. Chỉ đổi hình dáng và kích cỡ, sức mạnh PvP vẫn theo sao cao nhất. Tắt đi thì luôn ra sao cao nhất.
-- **Phòng Mặc Thử 3D**: Hỗ trợ cả chế độ **`◧ Ô Nhỏ Bên Cạnh`** và **`⛶ Mở Rộng Lớn`**, cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên linh thú bên cạnh trước khi đổi điểm.
+- **Phòng Mặc Thử 3D**: Hỗ trợ cả chế độ **`◧ Ô Nhỏ Bên Cạnh`** và **`⛶ Mở Rộng Lớn`**, cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên linh thú bên cạnh trước khi đổi điểm. Nút **Mang Ra Màn Hình** cho linh thú đang bay mặc nguyên bộ đang thử (cần đã sở hữu đồ, hoặc đang trong giờ dùng thử của mã quà tặng).
 
 ### 5. ⚔ Phòng Bạn Bè Xuyên Internet (Mã 6 Số) & LAN + Chiến Đấu PvP & Phòng Chat
 - **Kết nối mọi nơi không cần mở Port**: Tạo **Mã Phòng 6 Số** gửi bạn bè qua Internet (kênh MQTT-TLS 1.2 mã hóa đầu-cuối `AES-256`), hoặc tự động tìm phòng trong cùng **mạng Wi-Fi / LAN (`< 2ms`)**.

@@ -819,6 +819,7 @@ namespace DesktopDragon3D
         private Button _btnTestFire;
         private Button _btnTestSleep;
         private Button _btnResetPreview;
+        private Button _btnBringOut;
 
         private Panel _slidersPanel;
         private GoldenSliderControl _sldDragon;
@@ -882,6 +883,88 @@ namespace DesktopDragon3D
             ShopItemDef tried = _lastTriedItemId == "" ? null : ShopCatalog.Find(_lastTriedItemId);
             if (tried != null) _fittingStage.SetPreviewLoadout(_previewMap, ShopCatalog.NameFor(tried, _viewKind));
             else _fittingStage.ResetToActualEquipped();
+            RefreshBringOutButton();
+        }
+
+        // Gear on the stage that the chosen mascot does not wear yet. The evolution tab shows it in its own gear.
+        private List<ShopItemDef> GetTriedGear()
+        {
+            List<ShopItemDef> tried = new List<ShopItemDef>();
+            if (_growthTab) return tried;
+            foreach (EquipCategory cat in ShopCatalog.GetCategories(_viewKind))
+            {
+                string id;
+                ShopItemDef item = _previewMap.TryGetValue(cat, out id) ? ShopCatalog.Find(id) : null;
+                if (item != null && item != _state.GetEquippedItem(cat)) tried.Add(item);
+            }
+            return tried;
+        }
+
+        private bool IsStarOutOfReach { get { return _growthTab && _viewStar > _state.GetMascotStar(_viewKind); } }
+
+        private bool IsLocked(List<ShopItemDef> gear)
+        {
+            return gear.Exists(delegate(ShopItemDef item) { return !_state.CanWear(item); });
+        }
+
+        private bool IsStageOnDesktop(List<ShopItemDef> tried)
+        {
+            return tried.Count == 0 && _viewKind == _state.ActiveMascot && (!_growthTab || _viewStar == _state.GetFormStar(_viewKind));
+        }
+
+        private void RefreshBringOutButton()
+        {
+            List<ShopItemDef> tried = GetTriedGear();
+            string text = "★ Mang Ra Màn Hình";
+            Color color = Color.FromArgb(150, 98, 20);
+            if (IsStarOutOfReach)
+            {
+                text = "Chưa Đạt " + _viewStar + "★";
+                color = Color.FromArgb(46, 42, 64);
+            }
+            else if (IsLocked(tried))
+            {
+                text = "Nhập Mã Để Mang Ra";
+                color = Color.FromArgb(28, 104, 78);
+            }
+            else if (IsStageOnDesktop(tried))
+            {
+                text = "✓ Đang Trên Màn Hình";
+                color = Color.FromArgb(46, 42, 64);
+            }
+            if (_btnBringOut.Text != text) _btnBringOut.Text = text;
+            _btnBringOut.BackColor = color;
+        }
+
+        // The mascot on the desktop becomes what the stage shows: the mascot, its star form and all gear being tried on.
+        private void BringOut()
+        {
+            List<ShopItemDef> tried = GetTriedGear();
+            if (IsStarOutOfReach || IsStageOnDesktop(tried)) return;
+            if (IsLocked(tried))
+            {
+                if (GiftCodeRequested != null) GiftCodeRequested();
+                return;
+            }
+
+            foreach (ShopItemDef item in tried) _state.Wear(item);
+            bool otherForm = _growthTab && _viewStar != _state.GetFormStar(_viewKind);
+            if (otherForm)
+            {
+                _state.SetPickStarOn(_viewKind, true);
+                _state.PickedStar[(int)_viewKind] = _viewStar;
+            }
+            _state.Save();
+
+            if (_viewKind != _state.ActiveMascot) DeployMascot(_viewKind);
+            else if (otherForm) OnFormPicked();
+            if (_growthTab) ShowStar(_viewStar);
+            else PutGearOnStage();
+            RefreshHeaderStats();
+            RefreshCardStates();
+            if (tried.Count == 0) return;
+            if (SettingsOrEquipChanged != null) SettingsOrEquipChanged();
+            if (RealItemEquipped != null) RealItemEquipped(tried.Find(delegate(ShopItemDef item) { return item.Id == _lastTriedItemId; }) ?? tried[0]);
         }
 
         // Shows the chosen mascot's 1★..5★ form on the stage.
@@ -891,6 +974,7 @@ namespace DesktopDragon3D
             _fittingStage.PreviewMascotStar(_viewKind, _viewStar);
             _fittingStage.Caption = string.Format("{0} {1}★ • {2}", GetMascotName(_viewKind), _viewStar, MascotCatalog.GetLook(_viewKind, _viewStar).Name);
             _growth.SetView(_viewKind, _viewStar);
+            RefreshBringOutButton();
         }
 
         // Opens a tab of the chosen mascot: a kind of gear, or null for its evolution.
@@ -1162,6 +1246,10 @@ namespace DesktopDragon3D
                 RefreshCardStates();
             };
             _stageContainer.Controls.Add(_btnResetPreview);
+
+            _btnBringOut = MakeFlatBtn("", new Point(0, 0), new Size(144, 28), Color.FromArgb(150, 98, 20));
+            _btnBringOut.Click += delegate { BringOut(); };
+            _stageContainer.Controls.Add(_btnBringOut);
             Controls.Add(_stageContainer);
 
             // 6. Custom Golden Sliders & Quick Toggles Panel
@@ -1285,9 +1373,10 @@ namespace DesktopDragon3D
                 // Top 3D Fitting Room Stage in Compact Mode!
                 _stageContainer.Bounds = new Rectangle(8, 88, W - 16, 168);
                 _fittingStage.Bounds = new Rectangle(0, 0, W - 16, 136);
-                _btnTestFire.Bounds = new Rectangle(4, 139, 138, 26);
-                _btnTestSleep.Bounds = new Rectangle(148, 139, 134, 26);
-                _btnResetPreview.Bounds = new Rectangle(288, 139, W - 308, 26);
+                _btnTestFire.Bounds = new Rectangle(4, 139, 94, 26);
+                _btnTestSleep.Bounds = new Rectangle(102, 139, 78, 26);
+                _btnResetPreview.Bounds = new Rectangle(184, 139, 112, 26);
+                _btnBringOut.Bounds = new Rectangle(300, 139, W - 320, 26);
 
                 // Compact Sliders Strip
                 _slidersPanel.Bounds = new Rectangle(8, 259, W - 16, 60);
@@ -1341,7 +1430,8 @@ namespace DesktopDragon3D
                 int stageH = H - contentTop - slidersH - 16;
 
                 _stageContainer.Bounds = new Rectangle(rightX, contentTop, rightW, stageH);
-                _fittingStage.Bounds = new Rectangle(0, 0, rightW, stageH - 36);
+                _fittingStage.Bounds = new Rectangle(0, 0, rightW, stageH - 72);
+                _btnBringOut.Bounds = new Rectangle(2, stageH - 68, rightW - 4, 32);
                 int bw = (rightW - 12) / 3;
                 _btnTestFire.Bounds = new Rectangle(2, stageH - 32, bw, 30);
                 _btnTestSleep.Bounds = new Rectangle(6 + bw, stageH - 32, bw, 30);
@@ -1516,6 +1606,7 @@ namespace DesktopDragon3D
             _statsBar.Invalidate();
             RefreshMascotCards();
             FollowEvolution();
+            RefreshBringOutButton();
         }
 
         public void PopulateCategoryCards()
@@ -1590,7 +1681,7 @@ namespace DesktopDragon3D
         // A gift code was used, or its time is over.
         public void OnTrialChanged()
         {
-            CopyEquippedToPreview();
+            if (!_state.IsTrialActive) CopyEquippedToPreview();      // a code that was just used keeps what is being tried on
             if (_growthTab) ShowStar(_viewStar);
             else PutGearOnStage();
             RefreshHeaderStats();

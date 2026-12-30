@@ -1242,7 +1242,7 @@ namespace DesktopDragon3D
             _btnMascot.Text = string.Format("Linh Thú: {0} {1} (Click để Đổi)", MascotCatalog.GetName(mascot), _state.GetStarText(mascot));
 
             _btnGiftCode.Text = _state.IsTrialActive
-                ? "Đang Dùng Thử Skin: còn " + GiftCodes.FormatLeft(_state.TrialLeft)
+                ? "Đang Dùng Thử: còn " + GiftCodes.FormatLeft(_state.TrialLeft)
                 : "★ Nhập Mã Quà Tặng";
 
             _btnMode.Text = _state.FollowMouseMode

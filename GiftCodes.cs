@@ -27,13 +27,12 @@ namespace DesktopDragon3D
 
     internal static class GiftCodes
     {
-        // The skins of every mascot that has any: the scales of the dragon and the feathers of the phoenix.
-        private static readonly EquipCategory[] AllSkins = new EquipCategory[] { EquipCategory.Skin, EquipCategory.PhoenixPlumage };
+        private static readonly EquipCategory[] AllGear = (EquipCategory[])Enum.GetValues(typeof(EquipCategory));
 
         // To add a code, add a line here.
         private static readonly GiftCode[] All = new GiftCode[]
         {
-            new GiftCode("DATFREE2h", "Dùng thử 2 tiếng skin của tất cả linh thú", TimeSpan.FromHours(2), AllSkins)
+            new GiftCode("DATFREE2h", "Dùng thử 2 tiếng mọi skin và trang bị", TimeSpan.FromHours(2), AllGear)
         };
 
         // Upper and lower case do not matter, nor do spaces around the code.
@@ -147,7 +146,7 @@ namespace DesktopDragon3D
             {
                 _state.Save();
                 _code.Clear();
-                Say("Nhận mã thành công: " + GiftCodes.Find(_state.TrialCode).Title + ".\nMở Cửa Hàng, vào mục Skin Rồng hoặc Bộ Lông của Phượng Hoàng rồi bấm Mặc Ngay.", Good);
+                Say("Nhận mã thành công: " + GiftCodes.Find(_state.TrialCode).Title + ".\nMở Cửa Hàng, bấm Xem Thử những món bạn thích rồi bấm Mang Ra Màn Hình.", Good);
                 if (Redeemed != null) Redeemed();
             }
             else
