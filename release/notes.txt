@@ -1,4 +1,5 @@
-- Ngộ Không làm lại hoàn toàn: thân 3D có khớp xương, xoay người, múa gậy, lộn nhào lên mây, giáp và lông trĩ bay theo chuyển động.
-- Ngộ Không không phun lửa nữa mà đánh liên hoàn côn. Bốn chiêu PK có hình ảnh riêng: côn khí, gậy khổng lồ từ trời giáng xuống, cú lướt cân đẩu vân.
-- Cửa hàng có đồ riêng cho Ngộ Không: 8 chiến giáp, 6 thiết bổng, 5 kim cô và mũ, 6 loại mây. Chiến giáp, mũ và mây chỉ đổi hình dáng, không cộng sức mạnh.
-- Bạn bè cần cập nhật lên 1.12.0 thì mới thấy Ngộ Không mới và đồ bạn đang mặc.
+- Ngộ Không có bộ chiêu PK mới. Q bấm 3 lần: nện một vệt dài, quét hình nón, rồi dựng vòng cột quanh mình. Đứng ở rìa hai cú đầu hoặc ở trong vòng cột thì bị hất tung.
+- W tàn hình: lướt đi để lại vệt bóng vàng, phân thân mặc y như bạn đứng lại chỗ cũ đánh lừa đối thủ rồi quét gậy trước khi tan.
+- R xoay tròn cùng cây gậy trong 2 giây, vừa xoay vừa chạy nhanh hơn, ai ở trong vòng thì mất máu liên tục.
+- E vẫn là cú lướt Cân Đẩu Vân. Màu chiêu đổi theo thiết bổng đang cầm.
+- Bạn bè trong phòng cần cùng cập nhật lên 1.13.0 thì mới đánh nhau bằng chiêu mới được.
