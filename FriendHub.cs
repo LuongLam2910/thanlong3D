@@ -47,7 +47,7 @@ namespace DesktopDragon3D
         }
     }
 
-    internal enum ChatLineKind { Text = 0, RoomInvite = 1, Note = 2 }
+    internal enum ChatLineKind { Text = 0, RoomInvite = 1, Note = 2, Sticker = 3, Image = 4 }
 
     internal sealed class ChatLine
     {
@@ -122,8 +122,9 @@ namespace DesktopDragon3D
         private const int KeepDays = 14;
 
         private enum Say : byte { Accept = 1, Ack = 2, Hello = 3, Here = 4, Beat = 5, Bye = 6, Unfriend = 7, Chat = 8, GroupInfo = 9, GroupLeave = 10,
-            Locked = 11,                    // one of 7 to 10, locked with a key of its own (since 1.7.0)
-            Keys = 12                       // the two agree on where those keys start
+            Locked = 11,                    // one of 7 to 10 (or 13), locked with a key of its own (since 1.7.0)
+            Keys = 12,                      // the two agree on where those keys start
+            ImageChunk = 13                 // encrypted photo part
         }
 
         private enum KeyStep : byte { Ask = 0, Offer = 1, Answer = 2 }
@@ -184,6 +185,7 @@ namespace DesktopDragon3D
         private readonly Dictionary<string, FriendKeys> _boxes = new Dictionary<string, FriendKeys>();
 
         private readonly Dictionary<string, PersonKeys> _people = new Dictionary<string, PersonKeys>();
+        private readonly ChatImageAssembler _imageAssembler = new ChatImageAssembler();
 
         private readonly Queue<byte[]> _arrived = new Queue<byte[]>();
         private readonly Queue<Guid> _taken = new Queue<Guid>();
@@ -370,24 +372,85 @@ namespace DesktopDragon3D
         {
             string clean = CleanText(text);
             if (clean.Length == 0) return false;
-            return SendLine(thread, ChatLineKind.Text, clean);
+            DragonStickerDef sticker;
+            if (DragonStickerBook.TryParse(clean, out sticker)) return SendSticker(thread, sticker);
+            return SendLine(thread, ChatLineKind.Text, clean, clean);
+        }
+
+        public bool SendOnlineGif(ChatThread thread, OnlineGifItem item)
+        {
+            if (thread == null || item == null || !OnlineGifService.IsSafeHttpsGifUrl(item.GifUrl)) return false;
+            string wire = OnlineGifService.EncodeWire(item.GifUrl, item.Title, item.IsSticker);
+            return SendLine(thread, ChatLineKind.Text, wire, wire);
+        }
+
+        public bool SendSticker(ChatThread thread, DragonStickerDef sticker)
+        {
+            if (sticker == null) return false;
+            return SendLine(thread, ChatLineKind.Sticker, sticker.Id, DragonStickerBook.EncodeWire(sticker));
+        }
+
+        public bool SendImage(ChatThread thread, byte[] jpegBytes)
+        {
+            if (thread == null || !thread.CanWrite || jpegBytes == null || jpegBytes.Length == 0 || jpegBytes.Length > 64000)
+                return false;
+
+            Guid imgId = Guid.NewGuid();
+            string base64 = Convert.ToBase64String(jpegBytes);
+            ChatLine line = new ChatLine { Id = imgId, Kind = ChatLineKind.Image, FromName = MyName, Text = base64, Utc = DateTime.UtcNow };
+            Guid group = thread.Group == null ? Guid.Empty : thread.Group.Id;
+
+            int chunkSize = ChatImageCodec.ChunkBytes;
+            int total = (jpegBytes.Length + chunkSize - 1) / chunkSize;
+            if (total <= 0 || total > 8) return false;
+
+            List<GroupMember> readers = thread.Group == null ? null : OthersIn(thread.Group);
+            line.Wanted = thread.Group == null ? 1 : readers.Count;
+            AddLine(thread, line);
+
+            for (int idx = 0; idx < total; idx++)
+            {
+                int offset = idx * chunkSize;
+                int len = Math.Min(chunkSize, jpegBytes.Length - offset);
+                byte[] part = new byte[len];
+                Buffer.BlockCopy(jpegBytes, offset, part, 0, len);
+                int capturedIdx = idx;
+                // The last chunk carries line.Id so delivery & read receipts mark the photo line automatically!
+                Guid letterId = (idx == total - 1) ? imgId : Guid.NewGuid();
+                Action<BinaryWriter> body = delegate(BinaryWriter bw)
+                {
+                    WriteId(bw, group);
+                    WriteId(bw, imgId);
+                    bw.Write((byte)capturedIdx);
+                    bw.Write((byte)total);
+                    bw.Write(MyName);
+                    bw.Write((ushort)part.Length);
+                    bw.Write(part);
+                };
+                if (thread.Group == null)
+                    Post(Say.ImageChunk, letterId, thread.Friend.Public, thread.Friend.Code, group, body);
+                else
+                    foreach (GroupMember m in readers) Post(Say.ImageChunk, letterId, m.Public, m.Code, group, body);
+            }
+            Pump();
+            return true;
         }
 
         public bool SendRoomInvite(ChatThread thread, string roomCode)
         {
-            return SendLine(thread, ChatLineKind.RoomInvite, roomCode);
+            return SendLine(thread, ChatLineKind.RoomInvite, roomCode, roomCode);
         }
 
-        private bool SendLine(ChatThread thread, ChatLineKind kind, string text)
+        private bool SendLine(ChatThread thread, ChatLineKind kind, string localText, string wireText)
         {
             if (!thread.CanWrite) return false;
-            ChatLine line = new ChatLine { Id = Guid.NewGuid(), Kind = kind, FromName = MyName, Text = text, Utc = DateTime.UtcNow };
+            ChatLine line = new ChatLine { Id = Guid.NewGuid(), Kind = kind, FromName = MyName, Text = localText, Utc = DateTime.UtcNow };
             Guid group = thread.Group == null ? Guid.Empty : thread.Group.Id;
             Action<BinaryWriter> body = delegate(BinaryWriter bw)
             {
                 WriteId(bw, group);
                 bw.Write((byte)kind);
-                bw.Write(text);
+                bw.Write(wireText);
                 bw.Write(MyName);
             };
             if (thread.Group == null)
@@ -530,7 +593,7 @@ namespace DesktopDragon3D
 
         private void ForgetLetters(Guid group, string code)
         {
-            _outbox.RemoveAll(delegate(OutLetter o) { return o.Group == group && o.Type == Say.Chat && (code == null || o.ToCode == code); });
+            _outbox.RemoveAll(delegate(OutLetter o) { return o.Group == group && (o.Type == Say.Chat || o.Type == Say.ImageChunk) && (code == null || o.ToCode == code); });
         }
 
         // ---------------------------------------------------------------------
@@ -703,7 +766,7 @@ namespace DesktopDragon3D
         // Goes into the outbox until the reader confirms it.
         private void Post(Say type, Guid id, byte[] toPublic, string toCode, Guid group, Action<BinaryWriter> body)
         {
-            if (type == Say.Chat || type == Say.GroupInfo) WantSession(toCode, toPublic);
+            if (type == Say.Chat || type == Say.GroupInfo || type == Say.ImageChunk) WantSession(toCode, toPublic);
             _outbox.Add(new OutLetter { Id = id, Type = type, ToPublic = toPublic, ToCode = toCode, Body = Write(body), Group = group, Utc = DateTime.UtcNow });
             _nextPumpUtc = DateTime.MinValue;
             Touch();
@@ -821,7 +884,7 @@ namespace DesktopDragon3D
             Touch();
         }
 
-        private static bool MustLock(Say type) { return type >= Say.Unfriend && type <= Say.GroupLeave; }
+        private static bool MustLock(Say type) { return (type >= Say.Unfriend && type <= Say.GroupLeave) || type == Say.ImageChunk; }
 
         // Null when the letter goes without a lock of its own.
         private byte[] Lock(OutLetter o)
@@ -1070,12 +1133,30 @@ namespace DesktopDragon3D
             {
                 Guid groupId = ReadId(br);
                 ChatLine line = new ChatLine { Id = id, FromCode = code };
-                line.Kind = br.ReadByte() == 1 ? ChatLineKind.RoomInvite : ChatLineKind.Text;
-                line.Text = CleanText(br.ReadString());
+                byte rawKind = br.ReadByte();
+                string rawText = CleanText(br.ReadString());
                 line.FromName = CleanName(br.ReadString(), "Người chơi");
                 line.Utc = written > now || (now - written).TotalDays > KeepDays + 1 ? now : written;
-                if (line.Text.Length == 0) return true;
-                if (line.Kind == ChatLineKind.RoomInvite && (line.Text.Length > 10 || !IsLettersAndDigits(line.Text))) return true;
+                if (rawText.Length == 0) return true;
+
+                DragonStickerDef sticker;
+                if (rawKind == (byte)ChatLineKind.RoomInvite)
+                {
+                    line.Kind = ChatLineKind.RoomInvite;
+                    line.Text = rawText;
+                    if (line.Text.Length > 10 || !IsLettersAndDigits(line.Text)) return true;
+                }
+                else if (rawKind == (byte)ChatLineKind.Sticker || DragonStickerBook.TryParse(rawText, out sticker))
+                {
+                    if (!DragonStickerBook.TryParse(rawText, out sticker)) return true;
+                    line.Kind = ChatLineKind.Sticker;
+                    line.Text = sticker.Id;
+                }
+                else
+                {
+                    line.Kind = ChatLineKind.Text;
+                    line.Text = rawText;
+                }
 
                 ChatThread thread;
                 if (groupId == Guid.Empty)
@@ -1095,6 +1176,56 @@ namespace DesktopDragon3D
                 AddLine(thread, line);
                 thread.Unread++;
                 if (MessageArrived != null) MessageArrived(thread, line);
+                return true;
+            }
+            if (type == Say.ImageChunk)
+            {
+                Guid groupId = ReadId(br);
+                Guid imgId = ReadId(br);
+                int idx = br.ReadByte();
+                int total = br.ReadByte();
+                string fromName = CleanName(br.ReadString(), "Người chơi");
+                int len = br.ReadUInt16();
+                if (len <= 0 || len > 20000) return true;
+                byte[] chunk = br.ReadBytes(len);
+                if (chunk.Length != len) return true;
+
+                ChatThread thread;
+                if (groupId == Guid.Empty)
+                {
+                    if (friend == null || friend.Gone) return false;
+                    thread = ThreadOf(friend);
+                    friend.Name = fromName;
+                }
+                else
+                {
+                    thread = FindGroup(groupId);
+                    GroupMember writer = thread == null ? null : thread.Group.Find(code);
+                    if (writer == null) return false;
+                    if (thread.Group.Gone) return true;
+                    writer.Name = fromName;
+                }
+
+                byte[] full = _imageAssembler.AddChunk(code + "|" + imgId.ToString("N"), idx, total, chunk);
+                if (full != null)
+                {
+                    using (System.Drawing.Bitmap check = ChatImageCodec.DecodeSafe(full))
+                    {
+                        if (check == null) return true;
+                    }
+                    ChatLine line = new ChatLine
+                    {
+                        Id = imgId,
+                        FromCode = code,
+                        FromName = fromName,
+                        Kind = ChatLineKind.Image,
+                        Text = Convert.ToBase64String(full),
+                        Utc = written > now || (now - written).TotalDays > KeepDays + 1 ? now : written
+                    };
+                    AddLine(thread, line);
+                    thread.Unread++;
+                    if (MessageArrived != null) MessageArrived(thread, line);
+                }
                 return true;
             }
             if (type == Say.GroupInfo) return TakeGroupInfo(code, friend, br);
@@ -1273,6 +1404,20 @@ namespace DesktopDragon3D
         {
             thread.Lines.Add(line);
             if (thread.Lines.Count > MaxLines) thread.Lines.RemoveAt(0);
+            if (line.Kind == ChatLineKind.Image)
+            {
+                int images = 0;
+                for (int i = thread.Lines.Count - 1; i >= 0; i--)
+                {
+                    if (thread.Lines[i].Kind != ChatLineKind.Image) continue;
+                    images++;
+                    if (images > 32)
+                    {
+                        thread.Lines[i].Kind = ChatLineKind.Note;
+                        thread.Lines[i].Text = "[Ảnh cũ đã được dọn bộ nhớ]";
+                    }
+                }
+            }
             thread.LastUtc = DateTime.UtcNow;
             Touch();
         }

@@ -12,6 +12,8 @@ namespace DesktopDragon3D
     // =========================================================================
     internal static class DragonOverheadHudRenderer
     {
+        public static DragonAssetBundle Assets;
+
         // The bar grows as the mascot does: 10 % every ten levels.
         public static float BarWidth(int level) { return 126f * MascotCatalog.Growth(level); }
 
@@ -202,11 +204,88 @@ namespace DesktopDragon3D
                 anchorY = py - 8f;
             }
 
-            // 4. Live 3D Speech Bubble when player chats in the Room!
+            // 4. Live 3D Speech Bubble when player chats or sends a TikTok GIF / Sticker in the Room!
             if (speechTimer > 0.05f && !string.IsNullOrEmpty(speechText))
             {
                 float alphaFrac = Math.Min(1f, speechTimer * 1.4f);
                 int ba = (int)Math.Round(242 * alphaFrac);
+
+                string gifUrl;
+                bool isRemoteSticker = false;
+                DragonStickerDef stickerDef = null;
+                bool isGif = OnlineGifService.TryParseMedia(speechText, out gifUrl, out isRemoteSticker);
+                bool isSticker = !isGif && DragonStickerBook.TryParse(speechText, out stickerDef);
+
+                if (isGif || (isSticker && Assets != null))
+                {
+                    bool transparentMode = isSticker || isRemoteSticker;
+                    float bw = transparentMode ? 94f : 96f, bh = transparentMode ? 94f : 84f;
+                    float bx = headLocalX - bw * 0.5f;
+                    float by = anchorY - bh - 6f;
+
+                    if (transparentMode)
+                    {
+                        UiKit.DrawSoftGlow(g, bx - 6f, by - 6f, bw + 12f, bh + 12f, Color.FromArgb(Math.Min(110, ba / 2), 56, 226, 255));
+                        Rectangle mediaRc = new Rectangle((int)Math.Round(bx + 3f), (int)Math.Round(by + 3f), (int)Math.Round(bw - 6f), (int)Math.Round(bh - 6f));
+                        if (isGif)
+                        {
+                            AnimatedGifReel reel = OnlineGifService.GetOrLoadReel(gifUrl, 114);
+                            Bitmap frame = reel != null ? reel.FrameAt(OnlineGifService.NowTickMs) : null;
+                            if (frame != null)
+                            {
+                                float sc = Math.Min((float)mediaRc.Width / frame.Width, (float)mediaRc.Height / frame.Height);
+                                float dw = frame.Width * sc, dh = frame.Height * sc;
+                                g.DrawImage(frame, mediaRc.X + (mediaRc.Width - dw) * 0.5f, mediaRc.Y + (mediaRc.Height - dh) * 0.5f, dw, dh);
+                            }
+                        }
+                        else
+                        {
+                            DragonStickerBook.DrawAnimated(g, Assets, stickerDef, mediaRc, DragonStickerBook.CurrentTick);
+                        }
+                        return;
+                    }
+
+                    using (GraphicsPath bPath = UiDraw.RoundRect(bx, by, bw, bh, 11f))
+                    using (SolidBrush bFill = new SolidBrush(Color.FromArgb(ba, 16, 20, 38)))
+                    using (Pen bRim = new Pen(Color.FromArgb(ba, 56, 226, 255), 1.7f))
+                    {
+                        g.FillPath(bFill, bPath);
+                        g.DrawPath(bRim, bPath);
+                        PointF[] tail = new PointF[]
+                        {
+                            new PointF(headLocalX - 6f, by + bh - 1f),
+                            new PointF(headLocalX + 6f, by + bh - 1f),
+                            new PointF(headLocalX, by + bh + 7f)
+                        };
+                        g.FillPolygon(bFill, tail);
+                        g.DrawLine(bRim, tail[0], tail[2]);
+                        g.DrawLine(bRim, tail[1], tail[2]);
+
+                        Rectangle mediaRc = new Rectangle((int)Math.Round(bx + 4f), (int)Math.Round(by + 4f), (int)Math.Round(bw - 8f), (int)Math.Round(bh - 8f));
+                        AnimatedGifReel reel = OnlineGifService.GetOrLoadReel(gifUrl, 114);
+                        Bitmap frame = reel != null ? reel.FrameAt(OnlineGifService.NowTickMs) : null;
+                        if (frame != null)
+                        {
+                            GraphicsState st = g.Save();
+                            using (GraphicsPath clip = UiDraw.RoundRect(mediaRc.X, mediaRc.Y, mediaRc.Width, mediaRc.Height, 8f))
+                            {
+                                g.SetClip(clip);
+                                float sc = Math.Max((float)mediaRc.Width / frame.Width, (float)mediaRc.Height / frame.Height);
+                                float dw = frame.Width * sc, dh = frame.Height * sc;
+                                g.DrawImage(frame, mediaRc.X + (mediaRc.Width - dw) * 0.5f, mediaRc.Y + (mediaRc.Height - dh) * 0.5f, dw, dh);
+                            }
+                            g.Restore(st);
+                        }
+                        else
+                        {
+                            using (Font fg = new Font("Segoe UI", 8f, FontStyle.Bold))
+                            using (SolidBrush bg = new SolidBrush(Color.FromArgb(ba, 56, 226, 255)))
+                            using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                                g.DrawString("GIF...", fg, bg, mediaRc, sf);
+                        }
+                    }
+                    return;
+                }
 
                 using (Font fChat = new Font("Segoe UI", 8.5f, FontStyle.Bold))
                 {
@@ -304,53 +383,62 @@ namespace DesktopDragon3D
         public RoomPeopleList(MascotAvatars avatars)
         {
             _avatars = avatars;
+            BackColor = Color.FromArgb(18, 15, 29);
             AccessibleName = "Người trong phòng";
         }
 
-        private static int RowH { get { return UiKit.U(66); } }
+        private static int RowH { get { return UiKit.U(68); } }
 
         public void SetRows(List<Row> rows)
         {
             _rows = rows;
-            ContentHeight = rows.Count * RowH + UiKit.U(4);
+            ContentHeight = rows.Count * RowH + UiKit.U(6);
             Invalidate();
         }
 
         private Rectangle ActionBox(int y)
         {
-            return new Rectangle(Width - UiKit.U(94), y + UiKit.U(33), UiKit.U(80), UiKit.U(25));
+            return new Rectangle(Width - UiKit.U(96), y + UiKit.U(34), UiKit.U(82), UiKit.U(25));
         }
 
         protected override void PaintContent(Graphics g, int y)
         {
             const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-            y += UiKit.U(2);
+            y += UiKit.U(3);
             foreach (Row r in _rows)
             {
                 bool me = r.Uid == null;
-                Rectangle row = new Rectangle(UiKit.U(4), y + UiKit.U(2), Width - UiKit.U(14), RowH - UiKit.U(4));
-                UiKit.FillRound(g, row, UiKit.U(8), me ? Color.FromArgb(28, 42, 44) : UiKit.Card);
-                _avatars.Draw(g, UiKit.U(12), y + UiKit.U(12), UiKit.U(42), r.Kind, r.Star, false);
+                Rectangle row = new Rectangle(UiKit.U(5), y + UiKit.U(2), Width - UiKit.U(14), RowH - UiKit.U(4));
+                Color fill = me ? Color.FromArgb(26, 44, 46) : UiKit.Card;
+                Color rim = me ? Color.FromArgb(135, 88, 232, 164) : Color.FromArgb(95, 76, 66, 112);
+                UiKit.PaintCard(g, row, UiKit.U(9), fill, rim, 1f);
+                _avatars.Draw(g, UiKit.U(13), y + UiKit.U(13), UiKit.U(42), r.Kind, r.Star, false);
 
                 int left = UiKit.U(64), right = Width - UiKit.U(18);
                 string score = "Thắng " + r.Kills + " · Thua " + r.Deaths;
                 int sw = TextRenderer.MeasureText(g, score, UiKit.Text(11f, true), Size.Empty, TextFormatFlags.NoPadding).Width;
                 TextRenderer.DrawText(g, score, UiKit.Text(11f, true), new Point(right - sw, y + UiKit.U(9)), UiKit.Gold, TextFormatFlags.NoPadding);
-                TextRenderer.DrawText(g, r.Name, UiKit.Text(13f, true), new Rectangle(left, y + UiKit.U(6), right - sw - left - UiKit.U(8), UiKit.U(20)), UiKit.White, flags);
+                TextRenderer.DrawText(g, r.Name, UiKit.Text(13f, true), new Rectangle(left, y + UiKit.U(7), right - sw - left - UiKit.U(8), UiKit.U(20)), UiKit.White, flags);
                 int textRight = r.Action == null ? right : ActionBox(y).X - UiKit.U(8);
-                TextRenderer.DrawText(g, r.Below, UiKit.Text(11f), new Rectangle(left, y + UiKit.U(25), textRight - left, UiKit.U(16)), UiKit.Quiet, flags);
+                TextRenderer.DrawText(g, r.Below, UiKit.Text(11f), new Rectangle(left, y + UiKit.U(26), textRight - left, UiKit.U(16)), UiKit.Quiet, flags);
 
-                Rectangle bar = new Rectangle(left, y + UiKit.U(43), textRight - left, UiKit.U(14));
-                UiKit.FillRound(g, bar, bar.Height / 2f, Color.FromArgb(62, 54, 84));
+                Rectangle bar = new Rectangle(left, y + UiKit.U(44), Math.Max(40, textRight - left), UiKit.U(14));
+                UiKit.FillRound(g, bar, bar.Height / 2f, Color.FromArgb(46, 40, 68));
                 float part = Math.Max(0f, Math.Min(1f, r.Hp / (float)Math.Max(1, r.MaxHp)));
-                if (part > 0f) UiKit.FillRound(g, new Rectangle(bar.X, bar.Y, Math.Max(bar.Height, (int)(bar.Width * part)), bar.Height), bar.Height / 2f, me ? Color.FromArgb(32, 142, 96) : Color.FromArgb(190, 56, 52));
+                if (part > 0f)
+                {
+                    Rectangle hpFill = new Rectangle(bar.X, bar.Y, Math.Max(bar.Height, (int)(bar.Width * part)), bar.Height);
+                    UiKit.FillRound(g, hpFill, bar.Height / 2f, me ? Color.FromArgb(32, 152, 102) : Color.FromArgb(196, 56, 54));
+                }
+                UiKit.StrokeRound(g, bar, bar.Height / 2f, Color.FromArgb(75, 255, 255, 255), 1f);
                 TextRenderer.DrawText(g, string.Format("{0:N0} / {1:N0}", r.Hp, r.MaxHp), UiKit.Text(11f, true), bar, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
                 if (r.Action != null)
                 {
                     Rectangle a = ActionBox(y);
-                    Color back = r.ActionDone ? UiKit.Panel : a.Contains(Mouse) ? UiKit.Mix(UiKit.Go, Color.White, 0.12f) : UiKit.Go;
+                    Color back = r.ActionDone ? UiKit.Panel : a.Contains(Mouse) ? UiKit.Mix(UiKit.Go, Color.White, 0.14f) : UiKit.Go;
                     UiKit.FillRound(g, a, UiKit.U(6), back);
+                    if (!r.ActionDone) UiKit.StrokeRound(g, a, UiKit.U(6), Color.FromArgb(140, 120, 255, 190), 1f);
                     TextRenderer.DrawText(g, r.Action, UiKit.Text(11f, true), a, r.ActionDone ? UiKit.Quiet : Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
                 y += RowH;
@@ -359,10 +447,10 @@ namespace DesktopDragon3D
 
         private Row OnAction(Point p)
         {
-            int inside = p.Y + Scroll - UiKit.U(2), i = inside / RowH;
+            int inside = p.Y + Scroll - UiKit.U(3), i = inside / RowH;
             if (inside < 0 || i >= _rows.Count) return null;
             Row r = _rows[i];
-            return r.Action != null && !r.ActionDone && ActionBox(i * RowH).Contains(p.X, inside) ? r : null;
+            return r.Action != null && !r.ActionDone && ActionBox(i * RowH + UiKit.U(3)).Contains(p.X, p.Y + Scroll) ? r : null;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -379,7 +467,7 @@ namespace DesktopDragon3D
     }
 
     // =========================================================================
-    // WHAT IS SAID AND WHAT HAPPENS IN THE ROOM
+    // WHAT IS SAID AND WHAT HAPPENS IN THE ROOM (LIVE TIKTOK GIFS + PHOTOS!)
     // =========================================================================
     internal sealed class RoomChatView : DarkScroll
     {
@@ -388,18 +476,78 @@ namespace DesktopDragon3D
             public RoomChatMessage Message;
             public int Y;
             public int Height;
+            public Rectangle Card;
+            public Rectangle MediaBox;      // relative to Card
+            public string GifUrl;
+            public bool IsRemoteSticker;
+            public DragonStickerDef Sticker;
+            public bool IsImage;
+            public bool NaturalLoaded;
         }
 
         private const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl;
+        private readonly DragonAssetBundle _assets;
         private readonly List<Piece> _pieces = new List<Piece>();
+        private readonly Timer _animTimer;
         private List<RoomChatMessage> _messages = new List<RoomChatMessage>();
+        private bool _hasAnimated;
 
         public string WhenEmpty = "";
 
-        public RoomChatView() { AccessibleName = "Trò chuyện trong phòng"; }
+        public RoomChatView(DragonAssetBundle assets)
+        {
+            _assets = assets;
+            BackColor = Color.FromArgb(17, 14, 27);
+            AccessibleName = "Trò chuyện trong phòng";
 
-        private int TextLeft { get { return UiKit.U(50); } }
-        private int TextWidth { get { return Math.Max(UiKit.U(80), Width - TextLeft - UiKit.U(16)); } }
+            _animTimer = new Timer { Interval = 55 };
+            _animTimer.Tick += delegate
+            {
+                if (Visible && _hasAnimated) Invalidate();
+            };
+            VisibleChanged += delegate { _animTimer.Enabled = Visible && _hasAnimated; };
+            OnlineGifService.MediaUpdated += OnMediaUpdated;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                OnlineGifService.MediaUpdated -= OnMediaUpdated;
+                _animTimer.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        private void OnMediaUpdated()
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(OnMediaUpdated)); } catch { }
+                return;
+            }
+            bool needRelayout = false;
+            foreach (Piece p in _pieces)
+            {
+                if (p.GifUrl != null && !p.NaturalLoaded)
+                {
+                    AnimatedGifReel reel = OnlineGifService.GetOrLoadReel(p.GifUrl, 196);
+                    if (reel != null && reel.Frames != null && reel.Frames.Length > 0)
+                    {
+                        needRelayout = true;
+                        break;
+                    }
+                }
+            }
+            if (needRelayout)
+            {
+                bool follow = IsAtEnd;
+                Arrange();
+                if (follow) Scroll = MaxScroll;
+            }
+            if (Visible) Invalidate();
+        }
 
         public void Show(List<RoomChatMessage> messages)
         {
@@ -421,35 +569,204 @@ namespace DesktopDragon3D
         private void Arrange()
         {
             _pieces.Clear();
-            int y = UiKit.U(8);
+            _hasAnimated = false;
+            int y = UiKit.U(6);
+            int cardLeft = UiKit.U(6), cardW = Math.Max(UiKit.U(120), Width - UiKit.U(16));
+            int bodyW = Math.Max(UiKit.U(80), cardW - UiKit.U(20));
+
             foreach (RoomChatMessage m in _messages)
             {
-                int h = TextRenderer.MeasureText(m.Text, UiKit.Text(m.IsSystemOrKillFeed ? 12f : 13f), new Size(TextWidth, int.MaxValue), Wrap).Height;
-                if (!m.IsSystemOrKillFeed) h += UiKit.U(17);
-                _pieces.Add(new Piece { Message = m, Y = y, Height = h });
-                y += h + UiKit.U(8);
+                Piece p = new Piece { Message = m, Y = y };
+                if (m.IsSystemOrKillFeed)
+                {
+                    int th = TextRenderer.MeasureText(m.Text, UiKit.Text(12f), new Size(bodyW - UiKit.U(36), int.MaxValue), Wrap).Height;
+                    int ch = Math.Max(UiKit.U(24), th + UiKit.U(10));
+                    p.Card = new Rectangle(cardLeft, y, cardW, ch);
+                    p.Height = ch;
+                    y += ch + UiKit.U(5);
+                }
+                else
+                {
+                    int headH = UiKit.U(22);
+                    DragonStickerDef st = null;
+                    string gifUrl = null;
+
+                    if (!string.IsNullOrEmpty(m.ImageBase64))
+                    {
+                        p.IsImage = true;
+                        ChatImageCache.Entry img = ChatImageCache.Get(m.ImageId ?? "rmimg", m.ImageBase64, Math.Min(bodyW, UiKit.U(216)), UiKit.U(156));
+                        int iw = img != null ? img.ThumbSize.Width : UiKit.U(164);
+                        int ih = img != null ? img.ThumbSize.Height : UiKit.U(110);
+                        p.MediaBox = new Rectangle(UiKit.U(10), headH + UiKit.U(2), iw, ih);
+                        int ch = headH + ih + UiKit.U(10);
+                        p.Card = new Rectangle(cardLeft, y, cardW, ch);
+                        p.Height = ch;
+                    }
+                    else if (OnlineGifService.TryParseMedia(m.Text, out gifUrl, out p.IsRemoteSticker))
+                    {
+                        p.GifUrl = gifUrl;
+                        _hasAnimated = true;
+                        AnimatedGifReel reel = OnlineGifService.GetOrLoadReel(gifUrl, 210);
+                        Size gsz = ChatView.FitGifBox(gifUrl, p.IsRemoteSticker, reel, Math.Min(bodyW, UiKit.U(206)), UiKit.U(152), out p.NaturalLoaded);
+                        p.MediaBox = new Rectangle(UiKit.U(10), headH + UiKit.U(2), gsz.Width, gsz.Height);
+                        int ch = headH + gsz.Height + UiKit.U(10);
+                        p.Card = new Rectangle(cardLeft, y, cardW, ch);
+                        p.Height = ch;
+                    }
+                    else if (DragonStickerBook.TryParse(m.Text, out st))
+                    {
+                        p.Sticker = st;
+                        _hasAnimated = true;
+                        int sq = UiKit.U(98);
+                        p.MediaBox = new Rectangle(UiKit.U(10), headH + UiKit.U(1), sq, sq);
+                        int ch = headH + sq + UiKit.U(8);
+                        p.Card = new Rectangle(cardLeft, y, cardW, ch);
+                        p.Height = ch;
+                    }
+                    else
+                    {
+                        int th = TextRenderer.MeasureText(m.Text, UiKit.Text(13f), new Size(bodyW, int.MaxValue), Wrap).Height;
+                        int ch = headH + th + UiKit.U(8);
+                        p.Card = new Rectangle(cardLeft, y, cardW, ch);
+                        p.Height = ch;
+                    }
+                    y += p.Height + UiKit.U(6);
+                }
+                _pieces.Add(p);
             }
-            ContentHeight = y;
+            ContentHeight = y + UiKit.U(6);
+            _animTimer.Enabled = Visible && _hasAnimated;
         }
 
         protected override void PaintContent(Graphics g, int top)
         {
             if (_pieces.Count == 0)
-                TextRenderer.DrawText(g, WhenEmpty, UiKit.Text(13f), new Rectangle(UiKit.U(14), UiKit.U(12), Width - UiKit.U(28), Height - UiKit.U(20)), UiKit.Quiet, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            {
+                TextRenderer.DrawText(g, WhenEmpty, UiKit.Text(12.5f),
+                    new Rectangle(UiKit.U(14), UiKit.U(12), Width - UiKit.U(28), Height - UiKit.U(20)),
+                    UiKit.Quiet, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+                return;
+            }
+
+            int nowMs = OnlineGifService.NowTickMs;
+            int stickerTick = DragonStickerBook.CurrentTick;
+
             foreach (Piece p in _pieces)
             {
-                int y = top + p.Y;
-                if (y > Height) break;
-                if (y + p.Height < 0) continue;
+                Rectangle card = p.Card;
+                card.Y += top;
+                if (card.Y > Height) break;
+                if (card.Bottom < 0) continue;
+
                 RoomChatMessage m = p.Message;
-                TextRenderer.DrawText(g, m.TimeLocal.ToString("HH:mm"), UiKit.Text(11f), new Point(UiKit.U(10), y + UiKit.U(1)), Color.FromArgb(134, 126, 158), TextFormatFlags.NoPadding);
-                if (!m.IsSystemOrKillFeed)
+                string ts = m.TimeLocal.ToString("HH:mm");
+
+                if (m.IsSystemOrKillFeed)
                 {
-                    TextRenderer.DrawText(g, m.SenderName, UiKit.Text(12f, true), new Rectangle(TextLeft, y, TextWidth, UiKit.U(17)), m.NameColor, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
-                    y += UiKit.U(17);
+                    UiKit.FillRound(g, card, UiKit.U(7), Color.FromArgb(26, 22, 42));
+                    UiKit.StrokeRound(g, card, UiKit.U(7), Color.FromArgb(75, 255, 208, 92), 1f);
+                    TextRenderer.DrawText(g, ts, UiKit.Text(10.5f), new Point(card.X + UiKit.U(8), card.Y + UiKit.U(6)), UiKit.Quiet, TextFormatFlags.NoPadding);
+                    TextRenderer.DrawText(g, m.Text, UiKit.Text(12f),
+                        new Rectangle(card.X + UiKit.U(44), card.Y + UiKit.U(5), Math.Max(40, card.Width - UiKit.U(52)), card.Height - UiKit.U(8)),
+                        UiKit.Mix(UiKit.Gold, Color.White, 0.15f), Wrap);
+                    continue;
                 }
-                TextRenderer.DrawText(g, m.Text, UiKit.Text(m.IsSystemOrKillFeed ? 12f : 13f), new Rectangle(TextLeft, y, TextWidth, p.Height), m.IsSystemOrKillFeed ? UiKit.Mix(UiKit.Gold, UiKit.Panel, 0.18f) : UiKit.White, Wrap);
+
+                Color fill = m.IsMine ? Color.FromArgb(30, 38, 72) : Color.FromArgb(22, 27, 48);
+                Color rim = m.IsMine ? Color.FromArgb(135, 96, 175, 255) : Color.FromArgb(95, 72, 84, 136);
+                bool hoverMedia = (p.IsImage || p.GifUrl != null) && card.Contains(Mouse);
+                if (hoverMedia) rim = UiKit.Cyan;
+                UiKit.PaintCard(g, card, UiKit.U(10), fill, rim, hoverMedia ? 1.4f : 1f);
+
+                int tw = TextRenderer.MeasureText(g, ts, UiKit.Text(10.5f), Size.Empty, TextFormatFlags.NoPadding).Width;
+                TextRenderer.DrawText(g, ts, UiKit.Text(10.5f), new Point(card.Right - tw - UiKit.U(9), card.Y + UiKit.U(5)), UiKit.Quiet, TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, m.SenderName, UiKit.Text(12.5f, true),
+                    new Rectangle(card.X + UiKit.U(10), card.Y + UiKit.U(4), Math.Max(40, card.Width - tw - UiKit.U(26)), UiKit.U(18)),
+                    m.NameColor, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+
+                if (p.IsImage)
+                {
+                    Rectangle mrc = new Rectangle(card.X + p.MediaBox.X, card.Y + p.MediaBox.Y, p.MediaBox.Width, p.MediaBox.Height);
+                    ChatImageCache.Entry img = ChatImageCache.Get(m.ImageId ?? "rmimg", m.ImageBase64, mrc.Width, mrc.Height);
+                    if (img != null && img.Thumb != null) g.DrawImage(img.Thumb, mrc);
+                    else
+                    {
+                        UiKit.FillRound(g, mrc, UiKit.U(8), UiKit.Surface);
+                        TextRenderer.DrawText(g, "Không đọc được ảnh", UiKit.Text(11.5f), mrc, UiKit.Quiet, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    }
+                }
+                else if (p.GifUrl != null)
+                {
+                    Rectangle mrc = new Rectangle(card.X + p.MediaBox.X, card.Y + p.MediaBox.Y, p.MediaBox.Width, p.MediaBox.Height);
+                    ChatView.DrawOnlineGifBox(g, p.GifUrl, p.IsRemoteSticker, mrc, nowMs);
+                }
+                else if (p.Sticker != null)
+                {
+                    Rectangle mrc = new Rectangle(card.X + p.MediaBox.X, card.Y + p.MediaBox.Y, p.MediaBox.Width, p.MediaBox.Height);
+                    DragonStickerBook.DrawAnimated(g, _assets, p.Sticker, mrc, stickerTick);
+                }
+                else
+                {
+                    int bodyY = card.Y + UiKit.U(22);
+                    TextRenderer.DrawText(g, m.Text, UiKit.Text(13f),
+                        new Rectangle(card.X + UiKit.U(10), bodyY, Math.Max(40, card.Width - UiKit.U(20)), card.Bottom - bodyY - UiKit.U(4)),
+                        UiKit.White, Wrap);
+                }
             }
+        }
+
+        private Piece At(Point pt)
+        {
+            Point inside = new Point(pt.X, pt.Y + Scroll);
+            return _pieces.Find(delegate(Piece x) { return !x.Message.IsSystemOrKillFeed && x.Card.Contains(inside); });
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            Piece hit = At(e.Location);
+            Cursor = (hit != null && (hit.IsImage || hit.GifUrl != null)) ? Cursors.Hand : Cursors.Default;
+        }
+
+        protected override void OnPressed(MouseEventArgs e)
+        {
+            Piece hit = At(e.Location);
+            if (hit == null) return;
+            RoomChatMessage m = hit.Message;
+
+            if (e.Button == MouseButtons.Left)
+            {
+                if (hit.IsImage) ImagePreviewForm.ShowImage(FindForm(), m.ImageBase64, m.SenderName);
+                else if (hit.GifUrl != null) ImagePreviewForm.ShowOnlineGif(FindForm(), hit.GifUrl, m.SenderName);
+                return;
+            }
+
+            if (e.Button != MouseButtons.Right) return;
+            ContextMenuStrip menu = UiKit.Menu();
+            if (hit.IsImage)
+            {
+                menu.Items.Add("Xem ảnh lớn").Click += delegate { ImagePreviewForm.ShowImage(FindForm(), m.ImageBase64, m.SenderName); };
+                menu.Items.Add("Sao chép ảnh").Click += delegate
+                {
+                    ChatImageCache.Entry ent = ChatImageCache.Get(m.ImageId ?? "rmimg", m.ImageBase64, 240, 180);
+                    if (ent != null) ImagePreviewForm.CopyImage(ent.Full);
+                };
+                menu.Items.Add("Lưu ảnh...").Click += delegate
+                {
+                    ChatImageCache.Entry ent = ChatImageCache.Get(m.ImageId ?? "rmimg", m.ImageBase64, 240, 180);
+                    if (ent != null) ImagePreviewForm.SaveImage(FindForm(), ent.Full);
+                };
+            }
+            else if (hit.GifUrl != null)
+            {
+                menu.Items.Add("Phóng to GIF").Click += delegate { ImagePreviewForm.ShowOnlineGif(FindForm(), hit.GifUrl, m.SenderName); };
+                menu.Items.Add("Sao chép liên kết GIF").Click += delegate { FriendsForm.Copy(hit.GifUrl); };
+            }
+            else
+            {
+                menu.Items.Add("Sao chép tin nhắn").Click += delegate { FriendsForm.Copy(m.Text); };
+            }
+            menu.Show(this, e.Location);
         }
     }
 
@@ -462,11 +779,13 @@ namespace DesktopDragon3D
         private readonly DragonRoomManager _room;
         private readonly FriendHub _hub;
         private readonly MascotAvatars _avatars;
+        private StickerPickerPopup _gifPopup;
         private readonly HashSet<string> _asked = new HashSet<string>();     // people here who were sent a friend request
         private bool _compact;
 
         private readonly Panel _header = new Panel();
         private Label _title;
+        private Button _btnTikTok;
         private Button _btnFriends;
         private Button _btnShop;
         private Button _btnCompact;
@@ -507,11 +826,11 @@ namespace DesktopDragon3D
         private RoomPeopleList _people;
         private Label _chatTitle;
         private RoomChatView _chat;
-        private CueTextBox _input;
-        private Button _btnSend;
+        private ChatComposerBar _composer;
 
         public event Action OpenShopRequested;
         public event Action OpenFriendsRequested;
+        public event Action OpenTikTokRequested;
         public event Action SwitchMascotRequested;
         public event Action ProfileChanged;
 
@@ -548,6 +867,7 @@ namespace DesktopDragon3D
             {
                 _room.RoomUiChanged -= SafeRefreshFromRoom;
                 _room.ChatMessageAdded -= SafeShowChat;
+                if (_gifPopup != null) _gifPopup.Dispose();
                 _avatars.Dispose();
             }
             base.Dispose(disposing);
@@ -570,9 +890,9 @@ namespace DesktopDragon3D
         // ---------------------------------------------------------------------
         // Controls
         // ---------------------------------------------------------------------
-        private static Button Add(Control to, string text, Color back, Action click)
+        private static Button Add(Control to, string text, Color back, Action click, UiGlyph glyph = UiGlyph.None)
         {
-            Button b = UiKit.Button(text, back);
+            Button b = UiKit.Button(text, back, glyph);
             b.Click += delegate { click(); };
             to.Controls.Add(b);
             return b;
@@ -596,20 +916,27 @@ namespace DesktopDragon3D
 
         private void Build()
         {
-            _header.BackColor = Color.FromArgb(30, 24, 44);
-            _title = Add(_header, UiKit.Label("Phòng đấu", 15f, true, UiKit.Gold));
-            _btnFriends = Add(_header, "Bạn bè", UiKit.Plain, delegate { if (OpenFriendsRequested != null) OpenFriendsRequested(); });
-            _btnShop = Add(_header, "Cửa hàng", UiKit.Plain, delegate { if (OpenShopRequested != null) OpenShopRequested(); });
-            _btnCompact = Add(_header, "", UiKit.Plain, delegate { _compact = !_compact; Arrange(true); });
-            _btnClose = Add(_header, "✕", UiKit.End, Hide);
+            _header.BackColor = Color.FromArgb(26, 21, 40);
+            _header.Paint += delegate(object s, PaintEventArgs e) { UiKit.PaintHeaderBar(e.Graphics, _header.ClientRectangle, UiKit.Gold); };
+            _title = Add(_header, UiKit.Label("Phòng đấu & Phòng Chat", 15f, true, UiKit.Gold));
+            _btnTikTok = Add(_header, "TikTok", UiKit.TikTokTone, delegate { if (OpenTikTokRequested != null) OpenTikTokRequested(); }, UiGlyph.TikTok);
+            _btnFriends = Add(_header, "Bạn bè", UiKit.Plain, delegate { if (OpenFriendsRequested != null) OpenFriendsRequested(); }, UiGlyph.Friends);
+            _btnShop = Add(_header, "Cửa hàng", UiKit.Plain, delegate { if (OpenShopRequested != null) OpenShopRequested(); }, UiGlyph.Shop);
+            _btnCompact = Add(_header, "", UiKit.Plain, delegate { _compact = !_compact; Arrange(true); }, UiGlyph.Compact);
+            _btnClose = Add(_header, "", UiKit.End, Hide, UiGlyph.Close);
             _btnClose.AccessibleName = "Đóng";
             UiKit.DragBy(this, _header, _title);
             Controls.Add(_header);
 
             foreach (Panel p in new Panel[] { _me, _enter, _inside, _fight })
             {
-                p.BackColor = UiKit.Panel;
-                Controls.Add(p);
+                Panel card = p;
+                card.BackColor = UiKit.Panel;
+                card.Paint += delegate(object s, PaintEventArgs e)
+                {
+                    UiKit.PaintCard(e.Graphics, card.ClientRectangle, UiKit.U(10), UiKit.Panel, UiKit.Line, 1f);
+                };
+                Controls.Add(card);
             }
 
             _nameLabel = Add(_me, UiKit.Label("Tên", 13f, true, UiKit.White));
@@ -619,7 +946,7 @@ namespace DesktopDragon3D
             _me.Controls.Add(_name);
             _btnName = Add(_me, "Lưu", UiKit.Go, SaveName);
             _name.TextChanged += delegate { ShowNameButton(); };
-            _btnMascot = Add(_me, "", UiKit.Plain, ChooseMascot);
+            _btnMascot = Add(_me, "", UiKit.Plain, ChooseMascot, UiGlyph.Dragon);
             _stats = Add(_me, UiKit.Label("", 12f, false, UiKit.Quiet));
             _stats.AutoEllipsis = true;
 
@@ -628,7 +955,7 @@ namespace DesktopDragon3D
             {
                 SaveName();
                 _room.HostOrJoinOnlineRoom(RoomKeys.NewCode(), true);
-            });
+            }, UiGlyph.Plus);
             _code = UiKit.Box("Nhập mã phòng", 14);
             OnEnter(_code, JoinByCode);
             _enter.Controls.Add(_code);
@@ -642,11 +969,11 @@ namespace DesktopDragon3D
             _btnJoinLan = Add(_enter, "Vào phòng", UiKit.Go, JoinByAddress);
             _btnFound = Add(_enter, "", UiKit.Plain, ShowFoundRooms);
 
-            _roomCode = Add(_inside, UiKit.Label("", 20f, true, Color.FromArgb(126, 226, 255)));
+            _roomCode = Add(_inside, UiKit.Label("", 20f, true, UiKit.Cyan));
             _status = Add(_inside, UiKit.Label("", 12f, false, UiKit.Quiet));
             _status.AutoEllipsis = true;
-            _btnCopy = Add(_inside, "Sao chép mã", UiKit.Plain, delegate { FriendsForm.Copy(_room.RoomCode); _btnCopy.Text = "✓ Đã sao chép"; });
-            _btnInvite = Add(_inside, "Mời bạn bè ▾", UiKit.Main, InviteFriends);
+            _btnCopy = Add(_inside, "Sao chép mã", UiKit.Plain, delegate { FriendsForm.Copy(_room.RoomCode); _btnCopy.Text = "✓ Đã sao chép"; }, UiGlyph.Copy);
+            _btnInvite = Add(_inside, "Mời bạn bè ▾", UiKit.Main, InviteFriends, UiGlyph.Friends);
             _btnLeave = Add(_inside, "Rời phòng", UiKit.End, delegate { _room.LeaveRoom(true); });
 
             _pvp = new SwitchRow("Cho phép đánh nhau (PvP)");
@@ -660,20 +987,88 @@ namespace DesktopDragon3D
                 RefreshAllRoomUi();
             };
             _fight.Controls.Add(_auto);
-            _btnReset = Add(_fight, "Hồi đầy máu, đặt lại tỷ số", UiKit.Plain, delegate { _room.ResetAllHpAndScores(); });
+            _btnReset = Add(_fight, "Hồi đầy máu, đặt lại tỷ số", UiKit.Plain, delegate { _room.ResetAllHpAndScores(); }, UiGlyph.Refresh);
 
-            _peopleTitle = Add(this, UiKit.Label("", 13f, true, UiKit.White));
+            _peopleTitle = Add(this, UiKit.Label("", 13f, true, UiKit.GoldSoft));
             _people = new RoomPeopleList(_avatars);
             _people.ActionClicked += AskToBeFriends;
             Controls.Add(_people);
-            _chatTitle = Add(this, UiKit.Label("Trò chuyện trong phòng", 13f, true, UiKit.White));
-            _chat = new RoomChatView();
-            _chat.WhenEmpty = "Tạo phòng mới rồi gửi mã phòng cho bạn bè, hoặc nhập mã phòng của họ.\n\nKhi đã vào phòng, linh thú của mọi người sẽ bay trên màn hình của nhau. Giữ con lăn chuột và kéo để tấn công, hoặc bấm MENU → PK để đánh bằng chiêu Q W E R.\n\nMuốn nhắn tin mà không cần vào phòng, hãy bấm Bạn bè ở phía trên.";
+
+            _chatTitle = Add(this, UiKit.Label("Phòng Chat • GIF/Sticker TikTok & Gửi Ảnh", 13f, true, UiKit.Cyan));
+            _chat = new RoomChatView(_avatars.Assets);
+            _chat.WhenEmpty = "Tạo phòng mới rồi gửi mã phòng cho bạn bè, hoặc nhập mã phòng của họ.\n\n• Bấm icon Sticker / GIF ở góc phải ô chat để gửi GIF & Sticker động trong suốt chuẩn GIPHY TikTok!\n• Bấm icon Ảnh (hoặc dán Ctrl+V / kéo-thả ảnh) để gửi ảnh!\n• Bấm nút TikTok ở thanh trên để mở Mini-App lướt video TikTok trực tiếp!";
             Controls.Add(_chat);
-            _input = UiKit.Box("", 140);
-            OnEnter(_input, SendChat);
-            Controls.Add(_input);
-            _btnSend = Add(this, "Gửi", UiKit.Main, SendChat);
+
+            _composer = new ChatComposerBar("Nhắn tin, dán ảnh (Ctrl+V)...", 180, false);
+            _composer.SendClicked += SendChat;
+            _composer.OpenMediaTabClicked += OpenGifPicker;
+            _composer.PickImageClicked += PickAndSendImage;
+            _composer.InnerBox.ImagePasteRequested = delegate
+            {
+                byte[] jpg = ChatImageCodec.TryReadFromClipboard();
+                return jpg != null && _room.SendChatImage(jpg);
+            };
+            Controls.Add(_composer);
+
+            // Drag & Drop images into Room Chat
+            foreach (Control dropTarget in new Control[] { this, _chat })
+            {
+                dropTarget.AllowDrop = true;
+                dropTarget.DragEnter += OnRoomDragEnter;
+                dropTarget.DragDrop += OnRoomDragDrop;
+            }
+        }
+
+        private void OnRoomDragEnter(object sender, DragEventArgs e)
+        {
+            if (e.Data != null && (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Bitmap)))
+                e.Effect = DragDropEffects.Copy;
+            else
+                e.Effect = DragDropEffects.None;
+        }
+
+        private void OnRoomDragDrop(object sender, DragEventArgs e)
+        {
+            byte[] jpg = ChatImageCodec.TryReadFromDrag(e.Data);
+            if (jpg != null)
+            {
+                _room.SendChatImage(jpg);
+                _composer.FocusInput();
+            }
+        }
+
+        private void OpenGifPicker(int initialTab)
+        {
+            if (_gifPopup == null || _gifPopup.IsDisposed)
+            {
+                _gifPopup = new StickerPickerPopup(_avatars.Assets);
+                _gifPopup.GifSelected += delegate(OnlineGifItem item)
+                {
+                    _room.SendOnlineGif(item);
+                    _composer.FocusInput();
+                };
+                _gifPopup.StickerSelected += delegate(DragonStickerDef st)
+                {
+                    _room.SendChatSticker(st);
+                    _composer.FocusInput();
+                };
+                _gifPopup.EmojiSelected += delegate(string em)
+                {
+                    _composer.InsertAtCaret(em);
+                };
+            }
+            _gifPopup.ShowAbove(_composer, initialTab);
+        }
+
+        private void PickAndSendImage()
+        {
+            string unused;
+            byte[] jpg = ChatImageCodec.PickImageWithDialog(this, out unused);
+            if (jpg != null)
+            {
+                _room.SendChatImage(jpg);
+                _composer.FocusInput();
+            }
         }
 
         private void Arrange(bool reposition)
@@ -682,22 +1077,29 @@ namespace DesktopDragon3D
             Rectangle wa = DisplayMonitorHelper.GetActiveUserWorkingArea();
             int m = UiKit.U(8), gap = UiKit.U(6);
             Size = _compact
-                ? new Size(UiKit.U(372), Math.Min(UiKit.U(540), wa.Height - 10))
-                : new Size(Math.Min(UiKit.U(784), wa.Width - 10), Math.Min(UiKit.U(574), wa.Height - 10));
+                ? new Size(UiKit.U(384), Math.Min(UiKit.U(556), wa.Height - 10))
+                : new Size(Math.Min(UiKit.U(812), wa.Width - 10), Math.Min(UiKit.U(590), wa.Height - 10));
             if (reposition)
                 Location = _compact ? new Point(wa.Right - Width - UiKit.U(56), Math.Max(wa.Top, wa.Bottom - Height - UiKit.U(16)))
                     : new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
 
-            _header.Bounds = new Rectangle(2, 2, Width - 4, UiKit.U(42));
-            _title.Bounds = UiKit.R(14, 10, 200, 24);
-            int x = _header.Width - UiKit.U(6);
+            UiKit.ApplyRoundedWindow(this, 12);
+
+            _header.Bounds = new Rectangle(2, 2, Width - 4, UiKit.U(44));
+            _title.Text = _compact ? "Phòng đấu" : "Phòng đấu & Phòng Chat";
+            _title.Bounds = UiKit.R(14, 10, _compact ? 94 : 240, 24);
+            int x = _header.Width - UiKit.U(8);
             _btnShop.Visible = !_compact;
             _btnCompact.Text = _compact ? "Mở rộng" : "Thu nhỏ";
-            foreach (Button b in new Button[] { _btnClose, _btnCompact, _btnShop, _btnFriends })
+            ProButton pbCompact = _btnCompact as ProButton;
+            if (pbCompact != null) pbCompact.Glyph = _compact ? UiGlyph.Expand : UiGlyph.Compact;
+            _btnTikTok.Text = _compact ? "" : "TikTok";
+
+            foreach (Button b in new Button[] { _btnClose, _btnCompact, _btnShop, _btnFriends, _btnTikTok })
             {
                 if (b == _btnShop && _compact) continue;
-                int bw = UiKit.U(b == _btnClose ? 34 : 92);
-                b.Bounds = new Rectangle(x - bw, UiKit.U(6), bw, UiKit.U(30));
+                int bw = UiKit.U(b == _btnClose ? 34 : (b == _btnTikTok && _compact ? 36 : (_compact ? 92 : 98)));
+                b.Bounds = new Rectangle(x - bw, UiKit.U(7), bw, UiKit.U(30));
                 x -= bw + gap;
             }
 
@@ -709,18 +1111,18 @@ namespace DesktopDragon3D
                 _nameLabel.Bounds = UiKit.R(12, 12, 34, 20);
                 _name.Bounds = UiKit.R(50, 9, 210, 28);
                 _btnName.Bounds = UiKit.R(266, 8, 64, 28);
-                _btnMascot.Bounds = new Rectangle(w - UiKit.U(218), UiKit.U(8), UiKit.U(208), UiKit.U(28));
+                _btnMascot.Bounds = new Rectangle(w - UiKit.U(226), UiKit.U(8), UiKit.U(216), UiKit.U(28));
                 _stats.Bounds = new Rectangle(UiKit.U(12), UiKit.U(43), w - UiKit.U(24), UiKit.U(18));
                 y = _me.Bottom + gap;
 
                 _enter.Bounds = _inside.Bounds = new Rectangle(m, y, w, UiKit.U(82));
-                _btnCreate.Bounds = UiKit.R(116, 9, 124, 30);
-                _code.Bounds = UiKit.R(252, 10, 190, 28);
-                _btnJoin.Bounds = UiKit.R(448, 9, 92, 30);
+                _btnCreate.Bounds = UiKit.R(116, 9, 134, 30);
+                _code.Bounds = UiKit.R(258, 10, 186, 28);
+                _btnJoin.Bounds = UiKit.R(450, 9, 92, 30);
                 _codeHint.Bounds = new Rectangle(UiKit.U(552), UiKit.U(15), w - UiKit.U(562), UiKit.U(20));
-                _btnHostLan.Bounds = UiKit.R(116, 44, 124, 30);
-                _address.Bounds = UiKit.R(252, 45, 190, 28);
-                _btnJoinLan.Bounds = UiKit.R(448, 44, 92, 30);
+                _btnHostLan.Bounds = UiKit.R(116, 44, 134, 30);
+                _address.Bounds = UiKit.R(258, 45, 186, 28);
+                _btnJoinLan.Bounds = UiKit.R(450, 44, 92, 30);
                 _btnFound.Bounds = new Rectangle(UiKit.U(552), UiKit.U(44), w - UiKit.U(562), UiKit.U(30));
                 y = _enter.Bottom + gap;
             }
@@ -729,15 +1131,16 @@ namespace DesktopDragon3D
                 _inside.Bounds = new Rectangle(m, y, w, UiKit.U(60));
                 y = (_room.InRoom ? _inside.Bottom : _header.Bottom) + gap;
             }
+
             int bh = UiKit.U(30), by = (_inside.Height - bh) / 2;
             _btnLeave.Bounds = new Rectangle(w - UiKit.U(10) - UiKit.U(92), by, UiKit.U(92), bh);
-            _btnInvite.Bounds = new Rectangle(_btnLeave.Left - UiKit.U(122), by, UiKit.U(116), bh);
-            _btnCopy.Bounds = new Rectangle(_btnInvite.Left - UiKit.U(122), by, UiKit.U(116), bh);
+            _btnInvite.Bounds = new Rectangle(_btnLeave.Left - UiKit.U(128), by, UiKit.U(122), bh);
+            _btnCopy.Bounds = new Rectangle(_btnInvite.Left - UiKit.U(128), by, UiKit.U(122), bh);
             _btnCopy.Visible = !_compact;
             int textRight = (_compact ? _btnInvite : _btnCopy).Left - UiKit.U(8);
             _roomCode.Font = UiKit.Text(_compact ? 15f : 20f, true);
-            _roomCode.Bounds = new Rectangle(UiKit.U(10), by - UiKit.U(_compact ? 6 : 9), textRight - UiKit.U(10), UiKit.U(_compact ? 22 : 28));
-            _status.Bounds = new Rectangle(UiKit.U(12), _roomCode.Bottom, textRight - UiKit.U(12), UiKit.U(18));
+            _roomCode.Bounds = new Rectangle(UiKit.U(12), by - UiKit.U(_compact ? 6 : 9), Math.Max(40, textRight - UiKit.U(12)), UiKit.U(_compact ? 22 : 28));
+            _status.Bounds = new Rectangle(UiKit.U(12), _roomCode.Bottom, Math.Max(40, textRight - UiKit.U(12)), UiKit.U(18));
 
             _fight.Bounds = new Rectangle(m, y, w, UiKit.U(40));
             _btnReset.Visible = !_compact;
@@ -750,13 +1153,13 @@ namespace DesktopDragon3D
             else
             {
                 _pvp.Text = "Cho phép đánh nhau (PvP)";
-                _pvp.Bounds = UiKit.R(4, 4, 250, 32);
+                _pvp.Bounds = UiKit.R(6, 4, 248, 32);
                 _auto.Bounds = UiKit.R(266, 4, 170, 32);
-                _btnReset.Bounds = new Rectangle(w - UiKit.U(218), UiKit.U(5), UiKit.U(208), UiKit.U(30));
+                _btnReset.Bounds = new Rectangle(w - UiKit.U(226), UiKit.U(5), UiKit.U(216), UiKit.U(30));
             }
             y = _fight.Bottom + gap;
 
-            int bottom = Height - m, inputH = UiKit.U(30);
+            int bottom = Height - m, inputH = UiKit.U(38);
             if (_compact)
             {
                 _peopleTitle.Bounds = new Rectangle(m + UiKit.U(4), y, w, UiKit.U(20));
@@ -767,15 +1170,16 @@ namespace DesktopDragon3D
             }
             else
             {
-                int left = UiKit.U(364);
+                int left = UiKit.U(366);
                 _peopleTitle.Bounds = new Rectangle(m + UiKit.U(4), y, left, UiKit.U(20));
                 _people.Bounds = new Rectangle(m, y + UiKit.U(24), left, bottom - y - UiKit.U(24));
                 int cx = m + left + m;
                 _chatTitle.Bounds = new Rectangle(cx + UiKit.U(4), y, Width - cx - m, UiKit.U(20));
                 _chat.Bounds = new Rectangle(cx, y + UiKit.U(24), Width - cx - m, bottom - inputH - gap - y - UiKit.U(24));
             }
-            _btnSend.Bounds = new Rectangle(_chat.Right - UiKit.U(70), bottom - inputH, UiKit.U(70), inputH);
-            _input.Bounds = new Rectangle(_chat.Left, bottom - inputH + (inputH - UiKit.U(27)) / 2, _btnSend.Left - _chat.Left - gap, UiKit.U(27));
+
+            _composer.Bounds = new Rectangle(_chat.Left, bottom - inputH, _chat.Width, inputH);
+
             ShowPanels();
             ResumeLayout(true);
             Invalidate();
@@ -945,9 +1349,9 @@ namespace DesktopDragon3D
 
         private void SendChat()
         {
-            string text = _input.Text.Trim();
-            if (text == "" || !_room.InRoom) return;
-            _input.Text = "";
+            string text = _composer.InputText.Trim();
+            if (text == "") return;
+            _composer.InputText = "";
             _room.SendChatMessage(text);
         }
 
@@ -966,7 +1370,7 @@ namespace DesktopDragon3D
         {
             if (_room.InRoom) return;
             _found = _room.GetDiscoveredLanRooms();
-            string text = _found.Count == 0 ? "Chưa thấy phòng nào gần đây" : "Có " + _found.Count + " phòng gần đây ▾";
+            string text = _found.Count == 0 ? "Chưa thấy phòng LAN gần đây" : "Có " + _found.Count + " phòng gần đây ▾";
             if (_btnFound.Text == text) return;
             _btnFound.Text = text;
             UiKit.Paint(_btnFound, UiKit.Go, _found.Count > 0);
@@ -988,16 +1392,14 @@ namespace DesktopDragon3D
             ShowNameButton();
 
             ShowUnread();
-            _btnMascot.Text = "Linh thú: " + MascotCatalog.GetName(_state.ActiveMascot) + " " + _state.GetMascotStar(_state.ActiveMascot) + "★ ▾";
+            _btnMascot.Text = MascotCatalog.GetName(_state.ActiveMascot) + " " + _state.GetMascotStar(_state.ActiveMascot) + "★ ▾";
             _roomCode.Text = "Phòng " + RoomKeys.Show(_room.RoomCode);
             _btnCopy.Text = "Sao chép mã";
             _btnInvite.Visible = _room.IsOnlineRelay;
             _pvp.On = _room.PvpEnabled;
             _auto.On = _room.AutoPkEnabled;
-            _input.ReadOnly = !_room.InRoom;
-            _input.Cue = _room.InRoom ? "Nhắn cho mọi người trong phòng" : "Vào phòng để trò chuyện";
-            _input.Invalidate();
-            UiKit.Paint(_btnSend, UiKit.Main, _room.InRoom);
+            _composer.CanWrite = true;
+            _composer.Cue = _room.InRoom ? "Nhắn tin, dán ảnh (Ctrl+V)..." : "Nhắn thử hoặc tạo phòng chat...";
             _chat.Show(_room.ChatMessages);
             ShowStatus();
             RefreshFoundRooms();
@@ -1084,7 +1486,8 @@ namespace DesktopDragon3D
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (Pen outer = new Pen(Color.FromArgb(215, 255, 212, 95), 2f)) e.Graphics.DrawRectangle(outer, 1, 1, Width - 3, Height - 3);
+            UiKit.PaintWindowBackdrop(e.Graphics, this, UiKit.Cyan);
+            UiKit.PaintWindowFrame(e.Graphics, this, UiKit.Gold, 12);
         }
     }
 }

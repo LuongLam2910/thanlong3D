@@ -404,18 +404,24 @@ namespace DesktopDragon3D
                 _previewSleeping ? 8f : 180f,
                 _previewSleeping, 0.35f);
 
-            // Stage Frame & Title Banner
-            using (Pen borderPen = new Pen(Color.FromArgb(150, 255, 208, 85), 1.4f))
-            {
-                g.DrawRectangle(borderPen, 1, 1, Width - 3, Height - 3);
-            }
+            // Sleek Rounded Stage Frame & Translucent Pill Caption Banner
+            UiKit.StrokeRound(g, new Rectangle(1, 1, Width - 2, Height - 2), 10f, Color.FromArgb(165, 255, 208, 85), 1.4f);
 
+            string cap = "Xem thử: " + _tryingLabel;
             using (Font fHdr = new Font("Segoe UI", 8.2f, FontStyle.Bold))
-            using (SolidBrush bHdr = new SolidBrush(Color.FromArgb(240, 255, 222, 115)))
-            using (SolidBrush bTagBg = new SolidBrush(Color.FromArgb(185, 16, 12, 24)))
+            using (SolidBrush bHdr = new SolidBrush(Color.FromArgb(245, 255, 224, 120)))
             {
-                g.FillRectangle(bTagBg, 6, 6, Width - 12, 21);
-                g.DrawString("Xem thử: " + _tryingLabel, fHdr, bHdr, 10f, 8f);
+                float capW = Math.Min(Width - 16f, g.MeasureString(cap, fHdr).Width + 18f);
+                RectangleF pill = new RectangleF(8f, 7f, Math.Max(60f, capW), 22f);
+                using (GraphicsPath pp = UiDraw.RoundRect(pill.X, pill.Y, pill.Width, pill.Height, 7.5f))
+                using (SolidBrush bTagBg = new SolidBrush(Color.FromArgb(205, 16, 13, 28)))
+                using (Pen pRim = new Pen(Color.FromArgb(120, 255, 214, 98), 1f))
+                using (StringFormat sf = new StringFormat(StringFormatFlags.NoWrap) { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+                {
+                    g.FillPath(bTagBg, pp);
+                    g.DrawPath(pRim, pp);
+                    g.DrawString(cap, fHdr, bHdr, new RectangleF(pill.X + 9f, pill.Y, pill.Width - 14f, pill.Height), sf);
+                }
             }
         }
     }
@@ -823,6 +829,7 @@ namespace DesktopDragon3D
         // Custom Header & Top Stats
         private Panel _headerPanel;
         private Label _lblTitle;
+        private Button _btnTikTok;
         private Button _btnGiftCode;
         private Button _btnFriends;
         private Button _btnOpenArena;
@@ -870,6 +877,7 @@ namespace DesktopDragon3D
         public event Action GiftCodeRequested;
         public event Action OpenMultiplayerRequested;
         public event Action OpenFriendsRequested;
+        public event Action OpenTikTokRequested;
         public event Action MascotChanged;
 
         public DragonShopForm(DragonStateData state, DragonAssetBundle assets, Icon appIcon, bool startCompact)
@@ -1130,10 +1138,8 @@ namespace DesktopDragon3D
         {
             base.OnPaint(e);
             RealmInfo realm = _state.GetActiveLook();
-            using (Pen outer = new Pen(Color.FromArgb(215, realm.PrimaryColor), 2f))
-            {
-                e.Graphics.DrawRectangle(outer, 1, 1, Width - 3, Height - 3);
-            }
+            UiKit.PaintWindowBackdrop(e.Graphics, this, realm.PrimaryColor);
+            UiKit.PaintWindowFrame(e.Graphics, this, realm.PrimaryColor, 12);
         }
 
         private void BuildAllControls()
@@ -1141,14 +1147,19 @@ namespace DesktopDragon3D
             // 1. Custom Draggable Royal Titlebar
             _headerPanel = new Panel();
             _headerPanel.BackColor = Color.FromArgb(28, 22, 40);
+            _headerPanel.Paint += delegate(object s, PaintEventArgs pe)
+            {
+                UiKit.PaintHeaderBar(pe.Graphics, _headerPanel.ClientRectangle, _state.GetActiveLook().PrimaryColor);
+            };
             _headerPanel.MouseDown += OnHeaderMouseDown;
             _headerPanel.MouseMove += OnHeaderMouseMove;
             _headerPanel.MouseUp += OnHeaderMouseUp;
 
             _lblTitle = new Label();
-            _lblTitle.Text = "Cửa hàng";
-            _lblTitle.Font = new Font("Segoe UI", 9.8f, FontStyle.Bold);
+            _lblTitle.Text = "Cửa hàng & Phòng thử đồ 3D";
+            _lblTitle.Font = new Font("Segoe UI", 10.2f, FontStyle.Bold);
             _lblTitle.ForeColor = Color.FromArgb(255, 218, 90);
+            _lblTitle.BackColor = Color.Transparent;
             _lblTitle.Location = new Point(14, 9);
             _lblTitle.AutoSize = true;
             _lblTitle.UseMnemonic = false;
@@ -1157,41 +1168,46 @@ namespace DesktopDragon3D
             _lblTitle.MouseUp += OnHeaderMouseUp;
             _headerPanel.Controls.Add(_lblTitle);
 
-            _btnGiftCode = MakeFlatBtn("", new Point(0, 5), new Size(150, 28), Color.FromArgb(28, 104, 78));
+            _btnTikTok = MakeFlatBtn("TikTok", new Point(0, 5), new Size(96, 28), UiKit.TikTokTone, UiGlyph.TikTok);
+            _btnTikTok.Click += delegate { if (OpenTikTokRequested != null) OpenTikTokRequested(); };
+            _headerPanel.Controls.Add(_btnTikTok);
+
+            _btnGiftCode = MakeFlatBtn("", new Point(0, 5), new Size(150, 28), Color.FromArgb(28, 104, 78), UiGlyph.Gift);
             _btnGiftCode.Click += delegate { if (GiftCodeRequested != null) GiftCodeRequested(); };
             _headerPanel.Controls.Add(_btnGiftCode);
 
-            _btnOpenArena = MakeFlatBtn("Phòng đấu", new Point(0, 5), new Size(156, 28), Color.FromArgb(176, 38, 46));
-            _btnOpenArena.FlatAppearance.BorderColor = Color.FromArgb(255, 225, 105);
+            _btnOpenArena = MakeFlatBtn("Phòng đấu", new Point(0, 5), new Size(156, 28), Color.FromArgb(164, 40, 48), UiGlyph.Swords);
             _btnOpenArena.Click += delegate
             {
                 if (OpenMultiplayerRequested != null) OpenMultiplayerRequested();
             };
             _headerPanel.Controls.Add(_btnOpenArena);
 
-            _btnFriends = MakeFlatBtn("Bạn bè", new Point(0, 5), new Size(110, 28), Color.FromArgb(28, 104, 78));
+            _btnFriends = MakeFlatBtn("Bạn bè", new Point(0, 5), new Size(110, 28), Color.FromArgb(28, 104, 78), UiGlyph.Friends);
             _btnFriends.Click += delegate { if (OpenFriendsRequested != null) OpenFriendsRequested(); };
             _headerPanel.Controls.Add(_btnFriends);
 
-            _btnSwitchCompact = MakeFlatBtn("", new Point(0, 5), new Size(146, 28), Color.FromArgb(62, 48, 92));
+            _btnSwitchCompact = MakeFlatBtn("", new Point(0, 5), new Size(146, 28), Color.FromArgb(62, 48, 92), UiGlyph.Compact);
             _btnSwitchCompact.Click += delegate
             {
                 SetCompactMode(!_state.ShopCompactMode, true);
             };
             _headerPanel.Controls.Add(_btnSwitchCompact);
 
-            _btnClose = MakeFlatBtn("✕", new Point(0, 5), new Size(34, 28), Color.FromArgb(88, 28, 38));
+            _btnClose = MakeFlatBtn("✕", new Point(0, 5), new Size(34, 28), Color.FromArgb(124, 38, 50), UiGlyph.Close);
             _btnClose.Click += delegate { Hide(); };
             _headerPanel.Controls.Add(_btnClose);
             Controls.Add(_headerPanel);
 
             // 2. Unified Stats & Level Bar
             _statsBar = new Panel();
-            _statsBar.BackColor = Color.FromArgb(23, 18, 33);
+            _statsBar.BackColor = Color.FromArgb(22, 18, 34);
             _statsBar.Paint += delegate(object s, PaintEventArgs pe)
             {
                 pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 UiDraw.DrawGemIcon(pe.Graphics, _lblPoints.Left - 9f, 18f, 6.0f, Color.FromArgb(95, 245, 195));
+                using (Pen line = new Pen(UiKit.Line, 1f))
+                    pe.Graphics.DrawLine(line, 8, _statsBar.Height - 1, _statsBar.Width - 8, _statsBar.Height - 1);
             };
 
             _lblLevelRealm = new Label();
@@ -1291,6 +1307,10 @@ namespace DesktopDragon3D
             // 6. Custom Golden Sliders & Quick Toggles Panel
             _slidersPanel = new Panel();
             _slidersPanel.BackColor = Color.FromArgb(25, 20, 36);
+            _slidersPanel.Paint += delegate(object s, PaintEventArgs pe)
+            {
+                UiKit.PaintCard(pe.Graphics, _slidersPanel.ClientRectangle, 9f, _slidersPanel.BackColor, UiKit.Line, 1f);
+            };
 
             Label lD = new Label();
             lD.Text = "Linh thú:";
@@ -1406,15 +1426,18 @@ namespace DesktopDragon3D
 
                 _lblTitle.Text = "Cửa hàng";
                 _btnSwitchCompact.Text = "Mở rộng";
+                ProButton pbCompA = _btnSwitchCompact as ProButton;
+                if (pbCompA != null) pbCompA.Glyph = UiGlyph.Expand;
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
                 _btnClose.Location = new Point(W - 42, 5);
                 _btnSwitchCompact.Size = new Size(104, 28);
                 _btnSwitchCompact.Location = new Point(W - 150, 5);
                 _btnOpenArena.Text = "Phòng đấu";
-                _btnOpenArena.Size = new Size(86, 28);
-                _btnOpenArena.Location = new Point(W - 240, 5);
-                _btnFriends.Size = new Size(100, 28);
-                _btnFriends.Location = new Point(W - 344, 5);
+                _btnOpenArena.Size = new Size(92, 28);
+                _btnOpenArena.Location = new Point(W - 246, 5);
+                _btnFriends.Size = new Size(98, 28);
+                _btnFriends.Location = new Point(W - 348, 5);
+                _btnTikTok.Visible = false;
                 _btnGiftCode.Visible = false;       // no room; the menu has the same button
 
                 _statsBar.Bounds = new Rectangle(2, 40, W - 4, 46);
@@ -1457,8 +1480,10 @@ namespace DesktopDragon3D
                         wa.Top + (wa.Height - H) / 2);
                 }
 
-                _lblTitle.Text = "Cửa hàng";
+                _lblTitle.Text = "Cửa hàng & Phòng thử đồ 3D";
                 _btnSwitchCompact.Text = "Thu nhỏ";
+                ProButton pbCompB = _btnSwitchCompact as ProButton;
+                if (pbCompB != null) pbCompB.Glyph = UiGlyph.Compact;
                 _headerPanel.Bounds = new Rectangle(2, 2, W - 4, 38);
                 _btnClose.Location = new Point(W - 42, 5);
                 _btnSwitchCompact.Size = new Size(110, 28);
@@ -1470,6 +1495,8 @@ namespace DesktopDragon3D
                 _btnFriends.Location = new Point(W - 384, 5);
                 _btnGiftCode.Location = new Point(W - 538, 5);
                 _btnGiftCode.Visible = true;
+                _btnTikTok.Location = new Point(W - 640, 5);
+                _btnTikTok.Visible = true;
 
                 _statsBar.Bounds = new Rectangle(2, 40, W - 4, 52);
                 _lblLevelRealm.Location = new Point(16, 6);
@@ -1503,6 +1530,7 @@ namespace DesktopDragon3D
                 _btnFollowToggle.Bounds = new Rectangle(16 + halfBtn, 68, halfBtn, 30);
             }
 
+            UiKit.ApplyRoundedWindow(this, 12);
             LayOutMenu();
             ResumeLayout(true);
             RefreshHeaderStats();
@@ -1540,42 +1568,66 @@ namespace DesktopDragon3D
             _cardsFlow.Bounds = new Rectangle(left, cardsTop, wide, Height - cardsTop - 8);
         }
 
-        // Name and picture of a tab follow the chosen mascot.
+        // Name and picture of a tab follow the chosen mascot, painted as a sleek rounded glass pill.
         private Button MakeTabButton(Func<string> getTitle, Func<Bitmap> getThumb)
         {
             Button tb = new Button();
             tb.FlatStyle = FlatStyle.Flat;
-            tb.FlatAppearance.BorderSize = 1;
+            tb.FlatAppearance.BorderSize = 0;
             tb.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
             tb.ForeColor = Color.White;
             tb.Cursor = Cursors.Hand;
             tb.Paint += delegate(object sender, PaintEventArgs pe)
             {
+                Graphics g = pe.Graphics;
+                g.Clear(_tabsPanel.BackColor);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                bool active = tb.BackColor.R > 90;
+                Color top = active ? Color.FromArgb(156, 102, 24) : Color.FromArgb(38, 32, 56);
+                Color bot = active ? Color.FromArgb(112, 72, 18) : Color.FromArgb(26, 22, 40);
+                Color rim = active ? Color.FromArgb(245, 255, 220, 95) : Color.FromArgb(80, 72, 108);
+                using (GraphicsPath path = UiDraw.RoundRect(0.6f, 0.6f, tb.Width - 2.2f, tb.Height - 2.2f, 6.5f))
+                using (LinearGradientBrush fill = new LinearGradientBrush(new Rectangle(0, 0, Math.Max(2, tb.Width), Math.Max(2, tb.Height)), top, bot, LinearGradientMode.Vertical))
+                using (Pen pen = new Pen(rim, active ? 1.35f : 1f))
+                {
+                    g.FillPath(fill, path);
+                    g.DrawPath(pen, path);
+                }
+
                 Bitmap thumb = getThumb();
                 string title = getTitle();
-                bool exactSize = thumb.Width == 22 && thumb.Height == 22;    // item pictures are pre-filtered for 1:1 drawing
+                bool exactSize = thumb.Width == 22 && thumb.Height == 22;
                 Font font = tb.Width < 100 ? _narrowTabFont : tb.Font;
-                Size text = TextRenderer.MeasureText(pe.Graphics, title, font, Size.Empty, TextFormatFlags.NoPadding);
-                int x = Math.Max(3, (tb.Width - 22 - 3 - text.Width) / 2);
-                pe.Graphics.InterpolationMode = exactSize ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
-                pe.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
-                MascotRoomForm.DrawFitted(pe.Graphics, thumb, new RectangleF(x, (tb.Height - 22) / 2, 22f, 22f));
-                TextRenderer.DrawText(pe.Graphics, title, font, new Point(x + 25, (tb.Height - text.Height) / 2), tb.ForeColor, TextFormatFlags.NoPadding);
+                Size text = TextRenderer.MeasureText(g, title, font, Size.Empty, TextFormatFlags.NoPadding);
+                int x = Math.Max(4, (tb.Width - 22 - 4 - text.Width) / 2);
+                g.InterpolationMode = exactSize ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                MascotRoomForm.DrawFitted(g, thumb, new RectangleF(x, (tb.Height - 22) / 2f, 22f, 22f));
+                TextRenderer.DrawText(g, title, font, new Point(x + 25, (tb.Height - text.Height) / 2), active ? Color.FromArgb(255, 248, 220) : tb.ForeColor, TextFormatFlags.NoPadding);
             };
             _tabsPanel.Controls.Add(tb);
             return tb;
         }
 
-        public static Button MakeFlatBtn(string text, Point loc, Size sz, Color bg)
+        public static Button MakeFlatBtn(string text, Point loc, Size sz, Color bg, UiGlyph glyph = UiGlyph.None)
         {
-            Button b = new Button();
+            ProButton b = new ProButton();
             b.UseMnemonic = false;
-            b.Text = text;
+            if (text == "✕")
+            {
+                b.Text = "";
+                b.Glyph = UiGlyph.Close;
+                b.AccessibleName = "Đóng";
+            }
+            else
+            {
+                b.Text = text;
+                b.Glyph = glyph;
+            }
+            b.CornerRadius = 6.5f;
             b.Location = loc;
             b.Size = sz;
-            b.FlatStyle = FlatStyle.Flat;
-            b.FlatAppearance.BorderSize = 1;
-            b.FlatAppearance.BorderColor = Color.FromArgb(130, 255, 212, 95);
+            b.Tone = bg;
             b.BackColor = bg;
             b.ForeColor = Color.White;
             b.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);

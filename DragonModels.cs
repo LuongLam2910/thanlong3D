@@ -1993,6 +1993,7 @@ namespace DesktopDragon3D
 
         public void LoadAll()
         {
+            DragonOverheadHudRenderer.Assets = this;
             BodyMeta.Load();
             CloudNest = NestCloud.Portrait(420);
             for (int p = 0; p < 9; p++)

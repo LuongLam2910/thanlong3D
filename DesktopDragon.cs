@@ -2849,12 +2849,18 @@ namespace DesktopDragon3D
             using (Graphics g = _canvas.BeginFrame())
             {
                 if (Fight != null) Fight.DrawAura(Fight.Arena.Me, g, _canvas, winX, winY, true);
+                if (_renderer.PerchBlend > 0.03f && !_state.NestHidden && !_renderer.IsHome)
+                {
+                    PointF seat = _nestForm.GetSeatScreenPoint();
+                    _nestForm.Cloud.PaintSeatShadow(_canvas, seat.X - winX, seat.Y - winY, _state.NestScale, _renderer.PerchBlend);
+                }
                 _renderer.Target = _canvas;
                 _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, gear, scale, jointCount, speed, false, _comboHeat);
                 if (_renderer.PerchBlend > 0.03f && !_state.NestHidden)
                 {
                     PointF seat = _nestForm.GetSeatScreenPoint();
-                    _nestForm.Cloud.PaintOver(_canvas, seat.X - winX, seat.Y - winY, _state.NestScale, _renderer.PerchBlend, _renderer.IsHome ? 0f : 1f);
+                    float sinks = _renderer.IsHome ? (1f - _renderer.HomeUpright) * 0.85f : 1f;
+                    _nestForm.Cloud.PaintOver(_canvas, seat.X - winX, seat.Y - winY, _state.NestScale, _renderer.PerchBlend, sinks);
                 }
                 if (Fight != null) Fight.DrawAura(Fight.Arena.Me, g, _canvas, winX, winY, false);
                 if (_portal != null) _portal.Compose(_canvas, g, winX, winY);
@@ -2971,6 +2977,7 @@ namespace DesktopDragon3D
         private DragonShopForm _shopForm;
         private MultiplayerLobbyForm _lobbyForm;
         private MascotRoomForm _mascotForm;
+        private TikTokMiniAppForm _tiktokForm;
         private GiftCodeForm _giftForm;
         private PkRoomFight _fight;          // the skills of the room battle: there for everybody in a room with friends, PK or not
         private PkArenaForm _pkForm;         // only there while PK is on
@@ -3038,6 +3045,7 @@ namespace DesktopDragon3D
             _quickMenuForm.OpenShopRequested += delegate { OpenShopWindow(_state.ShopCompactMode); };
             _quickMenuForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
             _quickMenuForm.OpenFriendsRequested += delegate { OpenFriendsWindow(true); };
+            _quickMenuForm.OpenTikTokRequested += OpenTikTokMiniApp;
             _quickMenuForm.PkRequested += TogglePk;
             _quickMenuForm.OpenMascotRoomRequested += OpenMascotRoom;
             _quickMenuForm.GiftCodeRequested += OpenGiftCodeWindow;
@@ -3127,6 +3135,21 @@ namespace DesktopDragon3D
             if (_lobbyForm != null && !_lobbyForm.IsDisposed) _lobbyForm.RefreshAllRoomUi();
         }
 
+        private void OpenTikTokMiniApp()
+        {
+            if (_tiktokForm == null || _tiktokForm.IsDisposed)
+            {
+                _tiktokForm = new TikTokMiniAppForm(_appIcon);
+                _tiktokForm.ShareToChatRequested += delegate(string url)
+                {
+                    _room.SendChatMessage("Xem video TikTok này nè: " + url);
+                };
+            }
+            if (!_tiktokForm.Visible) _tiktokForm.Show();
+            _tiktokForm.BringToFront();
+            _tiktokForm.Activate();
+        }
+
         // ---------------------------------------------------------------------
         // Friends
         // ---------------------------------------------------------------------
@@ -3136,6 +3159,7 @@ namespace DesktopDragon3D
             {
                 _friendsForm = new FriendsForm(_state, _friends, _room, _assets, _appIcon);
                 _friendsForm.OpenArenaRequested += OpenMultiplayerWindow;
+                _friendsForm.OpenTikTokRequested += OpenTikTokMiniApp;
                 _friendsForm.ProfileChanged += RefreshLobby;
             }
             _friendsForm.Show();
@@ -3249,6 +3273,7 @@ namespace DesktopDragon3D
                 };
                 _shopForm.OpenMultiplayerRequested += OpenMultiplayerWindow;
                 _shopForm.OpenFriendsRequested += delegate { OpenFriendsWindow(true); };
+                _shopForm.OpenTikTokRequested += OpenTikTokMiniApp;
                 _shopForm.ShowUnread(_friends.Unread);
                 _shopForm.GiftCodeRequested += OpenGiftCodeWindow;
                 _shopForm.Show();
@@ -3273,6 +3298,7 @@ namespace DesktopDragon3D
                 _lobbyForm = new MultiplayerLobbyForm(_state, _room, _friends, _assets, _appIcon);
                 _lobbyForm.OpenShopRequested += delegate { OpenShopWindow(_state.ShopCompactMode); };
                 _lobbyForm.OpenFriendsRequested += delegate { OpenFriendsWindow(true); };
+                _lobbyForm.OpenTikTokRequested += OpenTikTokMiniApp;
                 _lobbyForm.ProfileChanged += delegate
                 {
                     _friends.TellProfile();
@@ -3592,6 +3618,7 @@ namespace DesktopDragon3D
             _trayIcon.Visible = false;
             if (_lobbyForm != null) _lobbyForm.Dispose();
             if (_friendsForm != null) _friendsForm.Dispose();
+            if (_tiktokForm != null) _tiktokForm.Dispose();
             if (_shopForm != null && !_shopForm.IsDisposed) _shopForm.Close();
             if (_mascotForm != null && !_mascotForm.IsDisposed) _mascotForm.Close();
             EndPk();
