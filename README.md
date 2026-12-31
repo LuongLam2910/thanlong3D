@@ -62,6 +62,8 @@
 - **Vào phòng**: bấm **Tạo phòng mới** rồi gửi mã 10 ký tự cho bạn bè, hoặc nhập mã của họ. Người dùng chung Wi-Fi có thể mở phòng LAN, máy khác tự thấy phòng.
 - **Linh thú của mọi người bay trên màn hình của nhau** với đúng hình dáng, trang bị, thanh máu và lực chiến.
 - **Đánh nhau theo sức mạnh trang bị**: máu, công, giáp, chí mạng, xuyên giáp, hút máu, làm chậm. Giữ con lăn chuột và kéo để ngắm bắn, hoặc bật **Tự động đánh**. Tắt **Cho phép đánh nhau** nếu chỉ muốn bay cùng.
+- **Trong phòng, cấp của linh thú quyết định độ to và máu**. Ai cũng bắt đầu nhỏ như mức 35% của mục **Cỡ linh thú**, cứ 10 cấp thì to thêm 10% và thanh máu dài thêm 10%. Không chỉnh cỡ được khi đang ở trong phòng, ra khỏi phòng thì về cỡ bạn đã chọn.
+- **Máu theo sao và cấp của linh thú đang xuất chiến**: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, mỗi cấp thêm 1% (10 cấp là 10%). Trang bị cộng thêm đúng số máu ghi trên thẻ. Mỗi vạch trên thanh máu là 10.000.
 - **Trò chuyện trong phòng** hiện thành bong bóng trên đầu linh thú.
 
 #### ⚔ PK: đánh bạn bè bằng 4 chiêu `Q W E R`, ngay trong phòng đấu
@@ -71,9 +73,9 @@
 - **Đánh được mọi người trong phòng**, kể cả bạn chưa bấm PK: họ vẫn thấy chiêu, mất máu và bị trói như thường. Cả hai bên cần cùng phiên bản; bạn nào dùng bản cũ thì trên đầu hiện chữ nhắc cập nhật.
 - **Máu, hồi sinh, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
 - **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; dê: `Q` 8% mỗi giây; Pikachu: `W` 12%; Ngộ Không: `Q` 15% khi trúng cả 3 cú, `E` 10%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
-- **Linh thú càng to, chiêu càng to và càng xa**, áp dụng cho mọi con. To gấp đôi thì chiêu rộng gấp đôi và xa gấp rưỡi, sát thương giữ nguyên; bù lại thân to cũng dễ bị trúng hơn. Cỡ tính theo sao và mục **Cỡ linh thú** trong `MENU`; ở võ đài chỉ tính theo sao.
+- **Linh thú càng to, chiêu càng to và càng xa**, áp dụng cho mọi con. To gấp đôi thì chiêu rộng gấp đôi và xa gấp rưỡi, sát thương giữ nguyên; bù lại thân to cũng dễ bị trúng hơn. Trong phòng và ở võ đài, cỡ chỉ tính theo cấp.
 - Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 250 • 2★ 375 • 3★ 563 • 4★ 844 • 5★ 1.266, tự hồi 0,5% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Đánh dồn dập thì một bình được khoảng 10 `Q`, 5 `W`, 5 `E`, 2 `R` cộng lại, chừng 30 đến 40 giây.
-- **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, và máu theo cấp sao: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, trang bị không cộng máu, công, giáp.
+- **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, máu cũng theo sao và cấp như trong phòng, nhưng trang bị không cộng máu, công, giáp.
 
 | Phượng Hoàng | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
@@ -122,7 +124,7 @@ Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app.
 
 - **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tới đuôi.
 - **Chiến Đấu PvP Long – Phượng Tranh Bá & Tuyệt Kỹ Niết Bàn Trùng Sinh**:
-  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với **Bộ lông, Áo giáp, Vương miện, Phun lửa** đang trang bị. Máu, Công, Giáp của tu luyện Rồng và các trang bị khác được cộng hưởng khoảng 30%.
+  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`) và cấp, kết hợp với **Bộ lông, Áo giáp, Vương miện, Phun lửa** đang trang bị. Máu, Công, Giáp của tu luyện Rồng và các trang bị khác được cộng hưởng khoảng 30%.
   - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long → Phượng Hoàng → Xích Dương → Pikachu → Ngộ Không** ngay trong Sảnh Đấu Trường.
   - **Nội tại Niết Bàn Trùng Sinh**: Khi bị đánh cạn máu trong PvP mà ấn `★Niết Bàn` đang sẵn sàng, Phượng Hoàng **không bị hạ gục** mà lập tức hóa **Đại Hỏa Hoàn Niết Bàn 3D**, hồi lại **`32% → 70% Máu`** (tùy bậc sao, hồi chiêu `44s → 28s`), nhận Khiên Lửa Bất Tử `2.5 giây` và nổ sát thương diện rộng ra xung quanh!
 

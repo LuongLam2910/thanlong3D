@@ -68,6 +68,7 @@ namespace DesktopDragon3D
         public float FoundLeft;                 // a friend has just given itself away: what it told before that is out of date
         public float Shown = 1f;                // 1 quite visible .. 0 not at all
         public PkShot Swing;                    // the blow of the staff that came last
+        public float Drawn = 1f;                // how big its picture is for that size: on the desktop it may be smaller than the space in which it can be hit
         public float Tall = 1f;                 // how much more the screen stretches the arena downwards than across
         public PkShot Whirl;                    // the staff it is whirling around just now
 
@@ -150,6 +151,7 @@ namespace DesktopDragon3D
         public const float RestSeconds = 5f, NestCooldown = 15f, BreathReach = 280f;
         public const float WalkSpeed = 430f;
         public const float LeastSize = 0.55f, MostSize = 2f;
+        private const float StageSize = 0.74f;
         private const float Margin = 60f, RespawnSeconds = 4f, SafeSeconds = 2f;
         private const float HaltNear = 115f, HaltFoe = 300f;    // how far from the cursor the mascot stops
         private const float RootBreak = 3f, Tick = SkillBook.FireTick;
@@ -189,8 +191,10 @@ namespace DesktopDragon3D
             Me.Uid = state.PlayerUid;
         }
 
-        // How big a mascot is drawn in the big arena: every star a little bigger than the one before.
-        public static float SizeOf(int form) { return 0.74f + 0.065f * (Math.Max(1, Math.Min(MascotCatalog.MaxStar, form)) - 1); }
+        // Among friends the level alone decides how big a mascot is, on every computer alike; the big arena has room for bigger ones.
+        public float SizeAt(int level) { return Math.Min(MostSize, (OnDesktop ? LeastSize : StageSize) * MascotCatalog.Growth(level)); }
+
+        public bool InRoom { get { return _room.InRoom; } }
 
         public bool OnDesktop { get { return Place == PkPlace.Desktop; } }
 
@@ -611,7 +615,7 @@ namespace DesktopDragon3D
         private void LookAtMe()
         {
             MascotKind kind = _state.ActiveMascot;
-            Refresh(Me, _state.PlayerNickname, kind, _state.GetFormStar(kind), _state.GetMascotStar(kind), _state.GetCurrentLevel(),
+            Refresh(Me, _state.PlayerNickname, kind, _state.GetFormStar(kind), _state.GetMascotStar(kind), _state.GetActiveLevel(),
                 _room.LocalStats, _state.GetActiveLoadout(), _state.GetActiveLook());
             if (!OnDesktop) return;
             bool was = Me.Alive;
@@ -725,8 +729,8 @@ namespace DesktopDragon3D
             if (f.MaxMana != maxMana) f.Mana *= maxMana / f.MaxMana;
             f.MaxMana = maxMana;
             if (OnDesktop) return;      // there the room keeps the health, and its window tells how big it is
-            f.Size = SizeOf(form);
-            int maxHp = SkillBook.HpOf(star);
+            f.Size = SizeAt(level);
+            int maxHp = SkillBook.HpAt(star, level);
             if (f.MaxHp == maxHp) return;
             if (!f.IsRemote && f.Hp > 0) f.Hp = Math.Max(1, (int)Math.Round((double)f.Hp * maxHp / f.MaxHp));
             f.MaxHp = maxHp;
@@ -794,7 +798,7 @@ namespace DesktopDragon3D
         // Fit again, at its own nest.
         private void Revive(PkFighter f)
         {
-            f.MaxHp = SkillBook.HpOf(f.Star);
+            f.MaxHp = SkillBook.HpAt(f.Star, f.Level);
             f.MaxMana = SkillBook.ManaOf(f.Star);
             f.Hp = f.MaxHp;
             f.Mana = f.MaxMana;

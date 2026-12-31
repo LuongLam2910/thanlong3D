@@ -125,6 +125,20 @@ namespace DesktopDragon3D
             }
         }
 
+        // In a room nobody picks a size. Everybody starts as small as the smallest setting of a full-grown mascot, whatever its star,
+        // and is 10 % bigger every ten levels; the bar over its head grows with it.
+        private const float RoomScale = 0.35f;
+
+        public static float Growth(int level)
+        {
+            return 1f + 0.1f * (Math.Max(1, Math.Min(DragonStateData.MaxLevel, level)) / 10);
+        }
+
+        public static float RoomScaleAt(MascotKind kind, int level)
+        {
+            return RoomScale * ScaleForExp(kind, GetRequiredExp(kind, MaxStar)) * Growth(level);
+        }
+
         // The kind saved in a file; anything unknown (a newer version's mascot) becomes the dragon.
         public static MascotKind FromSaved(int value)
         {

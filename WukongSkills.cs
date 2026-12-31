@@ -463,7 +463,7 @@ namespace DesktopDragon3D
                 RealmInfo look = s.Owner.Look;
                 r.FormStar = Math.Max(1, s.Owner.Form);
                 r.FacingSign = s.Side;
-                d.Scale = SizeOf(MascotKind.Wukong, MascotCatalog.MaxStar, r) * K * s.Size;
+                d.Scale = SizeOf(MascotKind.Wukong, r) * K * s.Size * s.Owner.Drawn;        // just as big as he is
                 PointF off = HeadFrom(r, s.Side, d.Scale);
                 d.HeadX = ToX(s.X) + off.X;
                 d.HeadY = ToY(s.Y) + off.Y;
@@ -486,7 +486,7 @@ namespace DesktopDragon3D
                 {
                     float part = (i + 0.6f) / shadows, old = s.Age - part * s.Lead, fade = 1f - old / (0.36f + 0.34f * part);
                     if (old < 0f || fade <= 0f) continue;
-                    _ghosts.Draw(canvas, s.Owner, i, SeenX(s.X + s.VX * s.Lead * part), SeenY(s.Y + s.VY * s.Lead * part), s.Side, s.Size * K, (int)(225f * fade));
+                    _ghosts.Draw(canvas, s.Owner, i, SeenX(s.X + s.VX * s.Lead * part), SeenY(s.Y + s.VY * s.Lead * part), s.Side, s.Size * s.Owner.Drawn * K, (int)(225f * fade));
                 }
             }
             _behind.Draw(canvas);
@@ -553,7 +553,7 @@ namespace DesktopDragon3D
                     }
                 }
                 // The shadows are made one by one, long before they are needed.
-                if (f.Kind == MascotKind.Wukong && f.Unlocked(1) && _ghosts.Prepare(f, f.Size * K)) break;
+                if (f.Kind == MascotKind.Wukong && f.Unlocked(1) && _ghosts.Prepare(f, f.Size * f.Drawn * K)) break;
             }
             foreach (PkShot s in Arena.Shots)
             {
@@ -1044,7 +1044,7 @@ namespace DesktopDragon3D
             if (_him == null) _him = new WukongRenderer(_assets) { FacingSign = 1f };
             WukongRenderer r = _him;
             r.FormStar = Math.Max(1, f.Form);
-            float scale = PkScene.SizeOf(MascotKind.Wukong, MascotCatalog.MaxStar, r) * set.Unit;
+            float scale = PkScene.SizeOf(MascotKind.Wukong, r) * set.Unit;
             RectangleF box = r.GetFlightBox();
             int side = (int)(Math.Max(box.Width, box.Height) * scale * 1.25f) + 24;
             PointF off = PkScene.HeadFrom(r, 1f, scale);

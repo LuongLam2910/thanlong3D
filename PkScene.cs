@@ -145,12 +145,11 @@ namespace DesktopDragon3D
         }
 
         // Every kind is drawn so that the bodies are about as big as the space in which they can be hit: the scale of its
-        // pictures at one pixel per arena unit.
-        public static float SizeOf(MascotKind kind, int form, Dragon3DRenderer r)
+        // pictures for a fighter of size 1 at one pixel per arena unit.
+        public static float SizeOf(MascotKind kind, Dragon3DRenderer r)
         {
-            float grown = PkArena.SizeOf(form);
-            if (kind == MascotKind.Dragon) return 0.86f * grown;
-            return (kind == MascotKind.Phoenix ? 285f : 215f) / r.GetBodyBox().Height * grown;
+            if (kind == MascotKind.Dragon) return 0.86f;
+            return (kind == MascotKind.Phoenix ? 285f : 215f) / r.GetBodyBox().Height;
         }
 
         // From the middle of the body to the head, on which the pictures hang. side: 1 looks to the right, -1 to the left.
@@ -335,7 +334,7 @@ namespace DesktopDragon3D
         // Under a mascot.
         private void Behind(PkFighter f)
         {
-            float s = K * f.Size;
+            float s = K * f.Size * f.Drawn;
             if (f.Unseen) return;
             if (f.Resting) _low.NestGlow(SeenX(Arena.OnDesktop ? f.X : f.NestX), SeenY(Arena.OnDesktop ? f.Y : f.NestY) + 40f * s, 120f * s, 1f, Color.FromArgb(70, 160, 255));
             if (!f.Alive) return;
@@ -349,7 +348,7 @@ namespace DesktopDragon3D
         private void InFront(PkFighter f)
         {
             if (!f.Alive || f.Unseen) return;
-            float x = SeenX(f.X), y = SeenY(f.Y), s = K * f.Size;
+            float x = SeenX(f.X), y = SeenY(f.Y), s = K * f.Size * f.Drawn;
             if (f.Shield > 0f) _fx.Wings(x, y, 118f * s, ShieldPower(f), FlameKind(f), ShieldGlow(f), false);
             if (f.BurnLeft > 0f) _fx.Flames(x, y + 30f * s, 74f * s, Math.Min(1f, f.BurnLeft * 2.5f), 1, 3);
             if (InChain(f)) _fx.ChainFire(x, y + 8f * s, 84f * s, Math.Min(1f, f.RootLeft * 5f), 0, Color.FromArgb(255, 96, 40));
@@ -736,11 +735,13 @@ namespace DesktopDragon3D
         public void Locate(PkFighter f, Dragon3DRenderer r, float headX, float headY, float side, float scale, bool atNest)
         {
             PointF off = PkScene.HeadFrom(r, side, scale), mouth = r.GetMouthWorldPos(scale), at = ToArena(headX - off.X, headY - off.Y);
-            float size = scale / Math.Max(0.01f, PkScene.SizeOf(r.Kind, MascotCatalog.MaxStar, r) * Scene.K);
-            Arena.Put(f, at.X, at.Y, ToArena(mouth.X, mouth.Y), r.FacingSign, size, atNest);
+            float drawn = scale / Math.Max(0.01f, PkScene.SizeOf(r.Kind, r) * Scene.K);
+            Arena.Put(f, at.X, at.Y, ToArena(mouth.X, mouth.Y), r.FacingSign, Arena.InRoom ? Arena.SizeAt(f.Level) : drawn, atNest);
+            f.Drawn = drawn / f.Size;
             // As it is drawn over its head, with the phoenix's sign beside it.
             f.Tall = Scene.Ky / Scene.Kx;
-            _bars[f] = new RectangleF(headX - Area.Left - 63f, headY - Area.Top - Math.Max(Math.Max(46f, 56f * scale), r.HeadRoom + 13f), f.Kind == MascotKind.Phoenix ? 184f : 126f, 12.5f);
+            float wide = DragonOverheadHudRenderer.BarWidth(f.Level);
+            _bars[f] = new RectangleF(headX - Area.Left - wide * 0.5f, headY - Area.Top - Math.Max(Math.Max(46f, 56f * scale), r.HeadRoom + 13f), f.Kind == MascotKind.Phoenix ? wide + 58f : wide, 12.5f);
         }
 
         public void DrawAura(PkFighter f, Graphics g, LayeredCanvas canvas, int winX, int winY, bool behind)

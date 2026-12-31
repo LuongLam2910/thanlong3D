@@ -131,6 +131,7 @@ namespace DesktopDragon3D
         public const int Slots = 4;
         private const float StarGrowth = 1.5f;              // mỗi sao gấp rưỡi sao trước
         private const float FirstHp = 10000f, FirstMana = 250f;
+        private const double LevelGrowth = 0.01;            // mỗi cấp thêm 1% máu của sao đó, 10 cấp là 10%
         // Giá các chiêu: Q 3% (hồi chiêu nhanh hơn thì 2%, bật liên tục thì 1,5% mỗi giây), W 4%, E 6%, R 20%. 10 Q + 5 W + 5 E + 2 R là 120%, bằng một bình đầy và phần tự hồi trong 40 giây đánh.
         public const float ManaRegen = 0.005f;              // phần mana tự hồi mỗi giây
         public const float NestMana = 0.2f;                 // nghỉ trong tổ: phần mana hồi mỗi giây
@@ -351,8 +352,13 @@ namespace DesktopDragon3D
             return (star >= MascotCatalog.MaxStar ? WukongBest : Wukong)[slot];
         }
 
-        // Máu đầy và mana đầy ở mỗi cấp sao: 10000 và 250, rồi 15000 và 375, 22500 và 563...
-        public static int HpOf(int star) { return (int)Math.Round(FirstHp * Math.Pow(StarGrowth, star - 1), MidpointRounding.AwayFromZero); }
+        // Máu đầy theo sao và cấp của linh thú: 1 sao cấp 1 là 10000, 5 sao cấp 22 là 61256, 5 sao cấp 100 là 100744.
+        public static int HpAt(int star, int level)
+        {
+            return (int)Math.Round(FirstHp * Math.Pow(StarGrowth, star - 1) * (1.0 + LevelGrowth * (Math.Max(1, level) - 1)), MidpointRounding.AwayFromZero);
+        }
+
+        // Mana đầy ở mỗi cấp sao: 250, rồi 375, 563...
         public static int ManaOf(int star) { return (int)Math.Round(FirstMana * Math.Pow(StarGrowth, star - 1), MidpointRounding.AwayFromZero); }
 
         // Cần bao nhiêu sao mới dùng được ô chiêu này.

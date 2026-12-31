@@ -975,14 +975,14 @@ namespace DesktopDragon3D
             if (!TryDeserializeStateBinary(raw, st)) return "Vault was not read for the star test!";
             st.SetPickStarOn(MascotKind.Pikachu, true);
             st.PickedStar[(int)MascotKind.Pikachu] = 2;
-            int level = st.GetCurrentLevel();
+            int level = st.GetActiveLevel();
             int[] stars = Array.ConvertAll(MascotCatalog.All, st.GetMascotStar), forms = Array.ConvertAll(MascotCatalog.All, st.GetFormStar);
 
             if (st.Redeem(" admin01 ", now) != GiftResult.Accepted || st.TrialLeft != TimeSpan.FromHours(1)) return "ADMIN01 was not accepted for one hour!";
             for (int round = 0; round < 2; round++, st = Reopen(st))
             {
                 foreach (MascotKind kind in MascotCatalog.All)
-                    if (st.GetMascotStar(kind) != MascotCatalog.MaxStar || !st.IsStarLent(kind) || st.GetCurrentLevel() < st.GetMascotLevel(kind)) return "ADMIN01 does not lend the stars of " + kind + "!";
+                    if (st.GetMascotStar(kind) != MascotCatalog.MaxStar || !st.IsStarLent(kind) || st.GetMascotLevel(kind) < st.GetLevelInStar(kind, MascotCatalog.MaxStar)) return "ADMIN01 does not lend the stars of " + kind + "!";
                 foreach (ShopItemDef item in ShopCatalog.Items)
                     if (!st.CanWear(item)) return "ADMIN01 does not lend " + item.Id + "!";
                 if (st.GetFormStar(MascotKind.Goat) != 1 || st.GetFormStar(MascotKind.Pikachu) != MascotCatalog.MaxStar || st.GetFormStar(MascotKind.Phoenix) != MascotCatalog.MaxStar) return "ADMIN01 mixed up the picked star forms!";
@@ -994,7 +994,7 @@ namespace DesktopDragon3D
             st.FollowTrialClock(now.AddHours(1));
             for (int round = 0; round < 2; round++, st.EndTrial(), st = Reopen(st))
                 for (int i = 0; i < stars.Length; i++)
-                    if (st.GetMascotStar(MascotCatalog.All[i]) != stars[i] || st.GetFormStar(MascotCatalog.All[i]) != forms[i] || st.GetCurrentLevel() != level) return "The stars were not given back after ADMIN01!";
+                    if (st.GetMascotStar(MascotCatalog.All[i]) != stars[i] || st.GetFormStar(MascotCatalog.All[i]) != forms[i] || st.GetActiveLevel() != level) return "The stars were not given back after ADMIN01!";
             if (st.CanWear(rainbow) || st.Redeem("ADMIN01", now) != GiftResult.AlreadyUsed) return "ADMIN01 could be used again!";
 
             // Four stars for three days; a mascot that has reached five itself keeps them.

@@ -12,6 +12,9 @@ namespace DesktopDragon3D
     // =========================================================================
     internal static class DragonOverheadHudRenderer
     {
+        // The bar grows as the mascot does: 10 % every ten levels.
+        public static float BarWidth(int level) { return 126f * MascotCatalog.Growth(level); }
+
         public static void DrawDragonOverheadHud(
             Graphics g,
             float headLocalX, float headLocalY, float scale,
@@ -44,7 +47,7 @@ namespace DesktopDragon3D
             // 2. RPG Segmented 3D Health Bar + Phoenix Nirvana Rebirth Seal (when PvP is active)
             if (showHpBar)
             {
-                float barW = 126f;
+                float barW = BarWidth(level);
                 float barH = 12.5f;
                 float bx = headLocalX - barW * 0.5f;
                 float by = anchorY;
@@ -108,12 +111,14 @@ namespace DesktopDragon3D
                             using (SolidBrush white = new SolidBrush(Color.FromArgb(225, 214, 230, 250)))
                                 g.FillRectangle(white, bx + barW * hpFrac, by + 1f, Math.Min(barW * (1f - hpFrac), barW * shield / whole), barH - 2f);
 
+                        // One notch for every 10,000, a stronger one for every 50,000: more health, more parts.
                         using (Pen notchPen = new Pen(Color.FromArgb(75, 0, 0, 0), 1f))
+                        using (Pen strongPen = new Pen(Color.FromArgb(150, 0, 0, 0), 1.4f))
                         {
-                            for (int k = 1; k <= 3; k++)
+                            for (int k = 1; k * 10000f < whole; k++)
                             {
-                                float nx = bx + barW * (k * 0.25f);
-                                g.DrawLine(notchPen, nx, by + 1f, nx, by + barH - 1f);
+                                float nx = bx + barW * (k * 10000f / whole);
+                                g.DrawLine(k % 5 == 0 ? strongPen : notchPen, nx, by + 1f, nx, by + barH - 1f);
                             }
                         }
 
@@ -167,7 +172,8 @@ namespace DesktopDragon3D
             int effDStar = dragonStar > 0 ? Math.Max(1, Math.Min(DragonCatalog.MaxStar, dragonStar)) : DragonCatalog.StarForLevel(level);
             string rankPrefix = (phoenixStar > 0)
                 ? (new string('★', phoenixStar) + new string('☆', Math.Max(0, PhoenixCatalog.MaxStar - phoenixStar)))
-                : (new string('★', effDStar) + new string('☆', Math.Max(0, DragonCatalog.MaxStar - effDStar)) + " Lv." + level);
+                : (new string('★', effDStar) + new string('☆', Math.Max(0, DragonCatalog.MaxStar - effDStar)));
+            rankPrefix += " Lv." + level;
             string tagText = string.Format("{0}  {1} • Lực chiến {2:N0}", rankPrefix, nickname, combatPower);
             using (Font fTag = new Font("Segoe UI", 7.6f, FontStyle.Bold))
             {
@@ -1029,7 +1035,7 @@ namespace DesktopDragon3D
             rows.Add(new RoomPeopleList.Row
             {
                 Name = _state.PlayerNickname + " (bạn)",
-                Below = Describe(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot), s.CombatPower),
+                Below = Describe(_state.ActiveMascot, _state.GetMascotStar(_state.ActiveMascot), _state.GetActiveLevel(), s.CombatPower),
                 Kind = _state.ActiveMascot,
                 Star = _state.GetFormStar(_state.ActiveMascot),
                 Hp = _room.LocalHp,
@@ -1044,7 +1050,7 @@ namespace DesktopDragon3D
                 {
                     Uid = p.Uid,
                     Name = p.Nickname,
-                    Below = Describe(p.Kind, p.BattleStar, p.Stats.CombatPower),
+                    Below = Describe(p.Kind, p.BattleStar, p.Level, p.Stats.CombatPower),
                     Kind = p.Kind,
                     Star = p.FormStar,
                     Hp = p.CurrentHp,
@@ -1060,9 +1066,9 @@ namespace DesktopDragon3D
             if (_peopleTitle.Text != title) _peopleTitle.Text = title;
         }
 
-        private static string Describe(MascotKind kind, int star, int power)
+        private static string Describe(MascotKind kind, int star, int level, int power)
         {
-            return string.Format("{0} {1}★, lực chiến {2:N0}", MascotCatalog.GetName(kind), star, power);
+            return string.Format("{0} {1}★ Lv.{2}, lực chiến {3:N0}", MascotCatalog.GetName(kind), star, level, power);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

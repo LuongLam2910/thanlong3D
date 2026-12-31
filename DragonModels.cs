@@ -1203,6 +1203,7 @@ namespace DesktopDragon3D
         public float IdleReturnSeconds = 4.0f;
         public float SpeedMultiplier = 1.0f;
         public float UserDragonScale = 1.0f;
+        public bool InRoom;                     // not saved: together with friends the level decides the size, not UserDragonScale
         public float NestScale = 1.0f;
         public byte DragonOpacity = 255;
         public int TargetFpsMode = 0;           // 0 = every monitor refresh (max smoothness), 1+ = power saving 60 FPS
@@ -1303,13 +1304,6 @@ namespace DesktopDragon3D
             return lv;
         }
 
-        // The player's level from everything ever typed and clicked: used for PvP strength.
-        // It is never below that of the mascot on the desktop, which a gift code may have lifted.
-        public int GetCurrentLevel()
-        {
-            return GetLevelForExp(Math.Max(TotalExp, GetMascotExp(ActiveMascot)));
-        }
-
         // Every mascot has its own EXP, and with it its own level. While a gift code lends stars it has at least
         // the EXP of that one; what it has earned itself does not change.
         public long GetMascotExp(MascotKind kind)
@@ -1338,6 +1332,19 @@ namespace DesktopDragon3D
         public int GetMascotLevel(MascotKind kind)
         {
             return GetLevelForExp(GetMascotExp(kind));
+        }
+
+        public int GetActiveLevel()
+        {
+            return GetMascotLevel(ActiveMascot);
+        }
+
+        // The level it has in that star, or the nearest one it had or will have there.
+        public int GetLevelInStar(MascotKind kind, int star)
+        {
+            int from = GetLevelForExp(MascotCatalog.GetRequiredExp(kind, star));
+            int to = star >= MascotCatalog.MaxStar ? MaxLevel : GetLevelForExp(MascotCatalog.GetRequiredExp(kind, star + 1) - 1);
+            return Math.Max(from, Math.Min(to, GetMascotLevel(kind)));
         }
 
         public float GetMascotLevelProgress01(MascotKind kind)
@@ -1458,6 +1465,7 @@ namespace DesktopDragon3D
 
         public float GetActiveScale()
         {
+            if (InRoom) return MascotCatalog.RoomScaleAt(ActiveMascot, GetActiveLevel());
             // A lower form is shown fully grown, as it was right before it evolved.
             long exp = GetMascotExp(ActiveMascot);
             int form = GetFormStar(ActiveMascot);

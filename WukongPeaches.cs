@@ -364,7 +364,7 @@ namespace DesktopDragon3D
             foreach (PkFighter f in Arena.Fighters)
             {
                 if (only != null && f != only || f.Unseen || !InRoots(f)) continue;
-                float age = _time - _rooted[f], s = K * f.Size, shut = StaffWork.Smooth((age - 0.05f) / 0.20f), gone = Math.Min(1f, f.RootLeft * 7f);
+                float age = _time - _rooted[f], s = K * f.Size * f.Drawn, shut = StaffWork.Smooth((age - 0.05f) / 0.20f), gone = Math.Min(1f, f.RootLeft * 7f);
                 if (shut <= 0.03f) continue;
                 // They whip around whoever it is and pull tight; that one tugs at them now and then.
                 float tug = (float)Math.Sin(age * 41f) * Math.Max(0f, (float)Math.Sin(age * 5.2f)), size = s * (0.35f + 0.65f * shut + 0.20f * (float)Math.Sin(shut * Math.PI)) * gone;

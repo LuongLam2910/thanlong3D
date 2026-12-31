@@ -2074,7 +2074,6 @@ namespace DesktopDragon3D
         private bool _manualFlameDragging = false;
 
         private int _lastLevel = 1;             // of the mascot on the desktop
-        private int _lastPlayerLevel = 1;
         private int _lastStar = 1;              // of the mascot on the desktop
         private float _comboHeat = 0.0f;
         private float _bannerTimer = 0.0f;
@@ -2084,6 +2083,7 @@ namespace DesktopDragon3D
         private PortalEntrance _portal;         // arriving in a PK room through a vortex
         private int _seenRoomEntry;
         private float _bodySide = 1f;           // which side of the head the body is on: glides over when it turns
+        private float _shownScale;              // glides to another size as well, after leaving a room for example; 0 = take the right one at once
 
         public PkRoomFight Fight;               // the skills of the room battle; null when there is nobody to use them with
 
@@ -2137,7 +2137,6 @@ namespace DesktopDragon3D
 
         private void SelectActiveRenderer()
         {
-            _lastPlayerLevel = _state.GetCurrentLevel();
             _lastLevel = _state.GetMascotLevel(_state.ActiveMascot);
             _lastStar = _state.GetMascotStar(_state.ActiveMascot);
             _renderer = _state.ActiveMascot == MascotKind.Goat ? _goatRenderer
@@ -2159,6 +2158,7 @@ namespace DesktopDragon3D
             _renderer.PerchBlend = 0f;
             _renderer.SleepBlend = 0f;
             _renderer.ResetPose(_headX, _headY);
+            _shownScale = 0f;
             _isPerchedOnNest = false;
             _hasOffScreenTarget = false;
             _bannerTimer = 0f;
@@ -2210,8 +2210,7 @@ namespace DesktopDragon3D
 
         private void EnsureCanvasForScale()
         {
-            float eff = _state.GetActiveScale();
-            int desired = _renderer.GetCanvasSize(eff);
+            int desired = _renderer.GetCanvasSize(Math.Max(_state.GetActiveScale(), _shownScale));
             if (_portal != null) desired = Math.Max(desired, _portal.CanvasSize);
             // Small changes keep the old window; it would flicker while the size slider moves.
             if (_canvas == null || Math.Abs(_canvasSize - desired) >= 64)
@@ -2283,15 +2282,13 @@ namespace DesktopDragon3D
         public void CheckLevelAndRealmProgress()
         {
             MascotKind kind = _state.ActiveMascot;
-            int playerLevel = _state.GetCurrentLevel();
             int level = _state.GetMascotLevel(kind);
             int star = _state.GetMascotStar(kind);
             bool evolved = star > _lastStar;
             bool levelUp = level > _lastLevel;
 
-            // PvP strength grows with the player's level as well as with the mascot's star.
-            if ((evolved || playerLevel > _lastPlayerLevel) && _room != null) _room.RecalculateLocalCombatStats(false);
-            _lastPlayerLevel = playerLevel;
+            // Strength among friends grows with both.
+            if ((evolved || levelUp) && _room != null) _room.RecalculateLocalCombatStats(false);
             _lastLevel = level;
             if (evolved) _state.FollowEvolution(kind, _lastStar, star);
             _lastStar = star;
@@ -2394,7 +2391,11 @@ namespace DesktopDragon3D
             }
 
             RealmInfo realm = _state.GetActiveLook();
+            // Out of the vortex it comes in the size it has among friends.
+            bool arrives = _room != null && _seenRoomEntry != _room.RoomEntrySerial && _room.InRoom;
             float scale = _state.GetActiveScale();
+            if (_shownScale > 0f && !arrives) scale = Math.Abs(scale - _shownScale) < 0.002f ? scale : _shownScale + (scale - _shownScale) * Ease(7f, dt);
+            _shownScale = scale;
             int jointCount = realm.SpineCount;
             DragonVisualLoadout gear = _state.GetActiveLoadout();
             if (_state.ActiveMascot == MascotKind.Dragon)
@@ -2864,7 +2865,7 @@ namespace DesktopDragon3D
                     DragonOverheadHudRenderer.DrawDragonOverheadHud(
                         g,
                         _headX - winX, _headY - winY, scale,
-                        _state.PlayerNickname, _state.GetCurrentLevel(), _room.LocalStats.CombatPower,
+                        _state.PlayerNickname, _state.GetActiveLevel(), _room.LocalStats.CombatPower,
                         true, _room.InRoom && _room.PvpEnabled,
                         _room.LocalHp, _room.LocalMaxHp, _room.LocalRespawnTimer, _room.LocalHitFlashTimer, _room.LocalInvulnTimer,
                         _room.LocalSpeechBubble, _room.LocalSpeechTimer,
@@ -4023,7 +4024,7 @@ namespace DesktopDragon3D
                             if (s >= 4) rHero.StreamContinuous3DBreath(0.022f, 4, 0.72f, 0f, 0f, new PointF(475f, 300f));
                         }
                         rHero.RenderDragon(g, 0, 0, 700, 640, st.GetCurrentRealm(), new DragonVisualLoadout { PaletteIdx = 2, BreathCode = 4, ArmorCode = 2, HatCode = 3, ClawCode = 4 }, 0.72f, 34, 210f, false, 1.0f);
-                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 148f, 335f, 0.72f, st.PlayerNickname, st.GetCurrentLevel(), room.LocalStats.CombatPower, true, true, room.LocalHp, room.LocalMaxHp, 0f, 0f, 0f, "Đỡ Tử Lôi Thần Điện nè!", 3.5f, 0, false, 0f, st.GetDragonStar());
+                        DragonOverheadHudRenderer.DrawDragonOverheadHud(g, 148f, 335f, 0.72f, st.PlayerNickname, st.GetActiveLevel(), room.LocalStats.CombatPower, true, true, room.LocalHp, room.LocalMaxHp, 0f, 0f, 0f, "Đỡ Tử Lôi Thần Điện nè!", 3.5f, 0, false, 0f, st.GetDragonStar());
 
                         rPhoenix.Star = 5;
                         rPhoenix.FacingSign = -1.0f;

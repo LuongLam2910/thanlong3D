@@ -179,7 +179,7 @@ namespace DesktopDragon3D
             if (s != null)
             {
                 PkFighter f = s.Owner;
-                float unit = BodyArea.Height * Side / (215f * Math.Max(0.05f, s.Size)), wide = 1f / (float)Math.Sqrt(f.Tall), angle, half;     // pixels of the body for one unit of the arena
+                float unit = BodyArea.Height * Side / (215f * Math.Max(0.05f, s.Size * f.Drawn)), wide = 1f / (float)Math.Sqrt(f.Tall), angle, half;     // pixels of the body for one unit of the arena
                 if (StaffWork.Spins(s, out angle, out half))
                 {
                     Hands goal = new Hands();

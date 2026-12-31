@@ -1014,7 +1014,7 @@ namespace DesktopDragon3D
         private Label _points;
         private MenuTile _btnFriends, _btnPk;
         private GoldenSliderControl _sldMascot;
-        private Label _mascotSize;
+        private Label _mascotSize, _sizeNote;
         private GoldenSliderControl _sldNest;
         private Label _nestSize;
         private SwitchRow _follow;
@@ -1094,6 +1094,10 @@ namespace DesktopDragon3D
 
             y += 56;
             _sldMascot = AddSlider("Cỡ linh thú", y, 35, 200, out _mascotSize, delegate(int v) { _state.UserDragonScale = v / 100f; });
+            _sizeNote = UiKit.Label("theo cấp khi ở trong phòng", 12f, false, UiKit.Quiet);
+            _sizeNote.Bounds = UiKit.R(108, y + 4, 198, 20);
+            _sizeNote.Visible = false;
+            Controls.Add(_sizeNote);
             y += 28;
             _sldNest = AddSlider("Cỡ tổ mây", y, 40, 165, out _nestSize, delegate(int v) { _state.NestScale = v / 100f; });
 
@@ -1223,6 +1227,8 @@ namespace DesktopDragon3D
 
             _sldMascot.Value = Math.Max(35, Math.Min(200, (int)Math.Round(_state.UserDragonScale * 100f)));
             _mascotSize.Text = _sldMascot.Value + "%";
+            _sldMascot.Visible = _mascotSize.Visible = !_state.InRoom;
+            _sizeNote.Visible = _state.InRoom;
             _sldNest.Value = Math.Max(40, Math.Min(165, (int)Math.Round(_state.NestScale * 100f)));
             _nestSize.Text = _sldNest.Value + "%";
 

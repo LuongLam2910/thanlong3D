@@ -624,7 +624,7 @@ namespace DesktopDragon3D
         // Two loops of the chain around somebody it has caught. behind: the half of them that lies behind the body.
         private void Binds(PkFighter f, Graphics g, bool behind)
         {
-            float age = _time - _chained[f], s = K * f.Size, x = SeenX(f.X), y = SeenY(f.Y) + 8f * s;
+            float age = _time - _chained[f], s = K * f.Size * f.Drawn, x = SeenX(f.X), y = SeenY(f.Y) + 8f * s;
             float shut = Math.Max(0f, Math.Min(1f, (age - 0.14f) / 0.16f)), power = shut * Math.Min(1f, f.RootLeft * 5f);
             if (power <= 0.02f) return;
             // Whoever is tied tugs at it now and then.
@@ -653,7 +653,7 @@ namespace DesktopDragon3D
                 g.Flush(FlushIntention.Sync);
             }
             if (f.MirrorLeft <= 0f || !f.Alive) return;
-            float s = K * f.Size, x = SeenX(f.X), y = SeenY(f.Y), age = f.MirrorFull - f.MirrorLeft;
+            float s = K * f.Size * f.Drawn, x = SeenX(f.X), y = SeenY(f.Y), age = f.MirrorFull - f.MirrorLeft;
             // They shoot out a little too far, jerk whenever something strikes them, and draw back into the crown at the end.
             float grown = Math.Min(1f, Math.Min(age / 0.17f, f.MirrorLeft / 0.17f)), swing = 1f + 0.10f * (float)Math.Sin(Math.Min(1f, age / 0.30f) * Math.PI) + 0.10f * Struck(f);
             _horns.Draw(canvas, x, y - 10f * s, HornSize * s * swing, grown);
@@ -691,7 +691,7 @@ namespace DesktopDragon3D
             foreach (PkFighter f in Arena.Fighters)
             {
                 if (f.Kind != MascotKind.Goat) continue;
-                if (f.Unlocked(2) && _horns.Prepare(HornSize * K * f.Size)) break;
+                if (f.Unlocked(2) && _horns.Prepare(HornSize * K * f.Size * f.Drawn)) break;
                 if (f.Unlocked(3) && _herd.Prepare(f, K * f.Size * HerdSize)) break;
             }
 

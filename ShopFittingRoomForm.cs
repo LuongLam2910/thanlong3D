@@ -853,6 +853,7 @@ namespace DesktopDragon3D
 
         private Panel _slidersPanel;
         private GoldenSliderControl _sldDragon;
+        private Label _lblSizeNote;             // in its place while the level decides the size
         private Label _lblDragonPct;
         private GoldenSliderControl _sldNest;
         private Label _lblNestPct;
@@ -1317,6 +1318,13 @@ namespace DesktopDragon3D
             _lblDragonPct.Size = new Size(42, 20);
             _slidersPanel.Controls.Add(_lblDragonPct);
 
+            _lblSizeNote = new Label();
+            _lblSizeNote.Text = "theo cấp khi ở trong phòng";
+            _lblSizeNote.Font = new Font("Segoe UI", 8.4f);
+            _lblSizeNote.ForeColor = Color.FromArgb(196, 186, 214);
+            _lblSizeNote.Visible = false;
+            _slidersPanel.Controls.Add(_lblSizeNote);
+
             Label lN = new Label();
             lN.Text = "Tổ mây:";
             lN.Font = new Font("Segoe UI", 8.4f, FontStyle.Bold);
@@ -1575,8 +1583,16 @@ namespace DesktopDragon3D
             return b;
         }
 
+        private void ShowSizeLock()
+        {
+            _lblSizeNote.Bounds = new Rectangle(_sldDragon.Left + 4, _lblDragonPct.Top, _lblDragonPct.Right - _sldDragon.Left - 4, 20);
+            _lblSizeNote.Visible = _state.InRoom;
+            _sldDragon.Visible = _lblDragonPct.Visible = !_state.InRoom;
+        }
+
         public void SyncSlidersAndToggles()
         {
+            ShowSizeLock();
             _syncing = true;
             int dVal = Math.Max(35, Math.Min(200, (int)Math.Round(_state.UserDragonScale * 100f)));
             int nVal = Math.Max(40, Math.Min(165, (int)Math.Round(_state.NestScale * 100f)));
@@ -1623,6 +1639,7 @@ namespace DesktopDragon3D
         public void RefreshHeaderStats()
         {
             if (IsDisposed) return;
+            ShowSizeLock();
             MascotKind kind = _state.ActiveMascot;
             RealmInfo look = _state.GetActiveLook();
             string name = GetMascotName(kind);

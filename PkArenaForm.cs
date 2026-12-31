@@ -792,7 +792,7 @@ namespace DesktopDragon3D
             }
             Dragon3DRenderer r = a.R;
             r.FormStar = Math.Max(1, f.Form);
-            a.Scale = PkScene.SizeOf(f.Kind, f.Form, r) * _k;
+            a.Scale = PkScene.SizeOf(f.Kind, r) * f.Size * _k;
             a.Time += dt;
             float px = _scene.ToX(f.X), py = _scene.ToY(f.Y), s = a.Scale;
 
