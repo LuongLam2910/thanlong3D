@@ -10,7 +10,7 @@ namespace DesktopDragon3D
     // PICTURES OF THE SKILLS: fireballs, nets, wings of fire, torrents, blasts, rays, circling stars, volcanoes, and those thrown up by them.
     // Uses the flames, lights and particles the mascots themselves are drawn with; everything is in pixels of the surface.
     // =========================================================================
-    internal sealed class PkEffects : Dragon3DRenderer
+    internal sealed partial class PkEffects : Dragon3DRenderer
     {
         private static readonly RealmInfo AnyRealm = DragonCatalog.Get(1).Look;
 
@@ -212,15 +212,15 @@ namespace DesktopDragon3D
             }
             // A thin line shows where it is going to strike.
             PointF end = new PointF(x + (float)Math.Cos(angle) * reach, y + (float)Math.Sin(angle) * reach);
-            _lights.Beam(new PointF[] { new PointF(x, y), end }, new float[] { 1.6f * K, 0.8f * K }, Hot(glow, 0.5f), glow, 0.55f * t);
+            _lights.Beam(new PointF[] { new PointF(x, y), end }, new float[] { 1.6f * K, 0.8f * K }, Hot(glow, 0.5f), glow, 0.55f * t * power);
         }
 
         // How big the ball at the mouth has grown.
         private float Ball(float t, float radius) { return radius * (0.20f + 0.52f * t * (2f - t)) * (1f + 0.08f * t * Wave(43.0, 0.0)); }
 
-        public void GatherHeart(float x, float y, float t, float radius, Color glow)
+        public void GatherHeart(float x, float y, float t, float radius, Color glow, float left = 1f)
         {
-            float r = Ball(t, radius), power = Math.Min(1f, t * 5f);
+            float r = Ball(t, radius), power = Math.Min(1f, t * 5f) * left;
             _lights.Add(LightBatch.Disc, x, y, r * 2.9f, r * 2.9f, 0f, Hot(glow, 0.6f), power);
             _lights.Add(LightBatch.Star, x, y, r * (4.2f + 3.4f * t * t), r * (4.2f + 3.4f * t * t), (float)_animTime * -1.6f, Hot(glow, 0.65f), 0.9f * power);
         }
@@ -633,6 +633,7 @@ namespace DesktopDragon3D
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(0, 0, s, s), Mix(glow, Color.FromArgb(24, 10, 26), 0.72f), Color.FromArgb(18, 8, 24), 60f))
                         g.FillRectangle(b, 0, 0, s, s);
+                    PaintGoatIcon(g, assets, skill.Shape, s, glow);
                     if (skill.Toss > 0f) RockArt.Volcano(canvas, mid, s * 0.62f, s * 0.34f, 1f, 9f, true, glow, 4);
                     fx.Draw(g, canvas, 0, 0, true, delegate
                     {
@@ -671,6 +672,10 @@ namespace DesktopDragon3D
                                 fx.Warning(mid, s * 0.60f, s * 0.28f, 1f, kind, glow);
                                 fx.Flames(mid, s * 0.62f, s * 0.42f, 1f, kind, 2);
                                 break;
+                            case SkillShape.Trail:
+                            case SkillShape.Lap:
+                            case SkillShape.Mirror:
+                            case SkillShape.Herd: fx.GoatIcon(skill.Shape, s, kind, glow); break;
                             default:
                                 for (int i = 0; i < 3; i++) fx.AddFlame(kind, i * 3, s * (0.36f + 0.10f * i), s * (0.70f - 0.17f * i), s * 0.66f, s * 0.24f, 2.62f, 240, size, size);
                                 break;

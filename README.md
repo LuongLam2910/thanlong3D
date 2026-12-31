@@ -66,7 +66,7 @@
 - **Điều khiển**: linh thú bay theo chuột, giữ chuột trái để phun lửa thường, giữ `Q W E R` để xem tầm chiêu rồi thả ra để tung (chuột phải để thôi), `B` về tổ hồi mana. Trỏ vào đối thủ thì linh thú giữ khoảng cách để ngắm.
 - **Đánh được mọi người trong phòng**, kể cả bạn chưa bấm PK: họ vẫn thấy chiêu, mất máu và bị trói như thường. Cả hai bên cần cùng phiên bản; bạn nào dùng bản cũ thì trên đầu hiện chữ nhắc cập nhật.
 - **Máu, hồi sinh, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
-- **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; Pikachu: `W` 12%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
+- **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; dê: `Q` 8% mỗi giây; Pikachu: `W` 12%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
 - **Linh thú càng to, chiêu càng to và càng xa**, áp dụng cho mọi con. To gấp đôi thì chiêu rộng gấp đôi và xa gấp rưỡi, sát thương giữ nguyên; bù lại thân to cũng dễ bị trúng hơn. Cỡ tính theo sao và mục **Cỡ linh thú** trong `MENU`; ở võ đài chỉ tính theo sao.
 - Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 500 • 2★ 750 • 3★ 1.125 • 4★ 1.688 • 5★ 2.531, tự hồi 2% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Tung đủ bốn chiêu ngay khi hồi thì chừng 40 giây là cạn, khoảng 15 `Q`, 8 `W`, 5 `E`, 2 `R`.
 - **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, và máu theo cấp sao: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, trang bị không cộng máu, công, giáp.
@@ -85,7 +85,14 @@
 | `E` | **Địa Long Chấn**: đất nứt rồi núi lửa phun trào, hất tung kẻ địch và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 9% | 8 giây |
 | `R` | **Thiên Long Phá Diệt**: khóa người gần con trỏ nhất, ngắm 1 giây (5★: 0,8 giây) rồi bắn luồng sức mạnh đuổi theo tới cùng, mất 50% máu; bị choáng lúc đang ngắm thì hỏng | 25% | 22,5 giây |
 
-Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app. Xích Dương và Ngộ Không đang dùng chiêu tạm.
+| Xích Dương | Chiêu | Mana | Hồi chiêu |
+|:---:|:---|:---:|:---:|
+| `Q` | **Hỏa Đề Trường Lộ**: bấm để bật, bấm lần nữa để tắt. Chạy nhanh hơn 20% và để lại vệt lửa cháy 3 giây (5★: 3,5 giây) trên đường đi, ai đứng trong lửa mất 8% máu mỗi giây | 3% mỗi giây | 0,5 giây sau khi tắt |
+| `W` | **Hỏa Liên Khóa Địa**: dê tự chạy một vòng quanh chỗ con trỏ và thả xích; vòng khép lại thì ai ở trong bị trói chân 1,5 giây (5★: 2 giây), mất 10% máu. Dê bị choáng giữa chừng thì xích đứt | 4,5% | 7 giây |
+| `E` | **Kim Giác Hoàn Chiêu**: trong 1 giây (5★: 1,25 giây), cầu lửa, lưới, tia sáng, sấm cầu và đạn khóa bay trúng dê đều dội ngược về người tung, mạnh như cũ; ai phun luồng lửa dài vào dê thì tự mất máu. Không phản được: núi lửa, cú lao, sao xoay, chiêu của dê khác và lửa thường | 9% | 9 giây |
+| `R` | **Vạn Dương Bôn Đằng**: phân thân thành 4 đợt, mỗi đợt 5 con dê lửa (5★: 6 con) húc liên tục về phía con trỏ, đẩy lùi và làm chậm; trúng đủ 4 đợt mất 50% máu | 25% | 22,5 giây |
+
+Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app. Ngộ Không đang dùng chiêu tạm.
 
 ### 6. 🔒 Kho Lưu Trữ Mã Hóa Kép Chống Hack (`DPAPI + AES-256 + HMAC-SHA256`)
 - Không dùng file `.cfg` dạng chữ: Toàn bộ dữ liệu cày điểm được niêm phong nhị phân bằng **Windows OS DPAPI khóa theo phần cứng máy & tài khoản Windows** kết hợp **AES-256-CBC + chữ ký HMAC-SHA256** và **chốt chống tua ngược trong Registry**, cùng bộ lọc chống Auto-Clicker / gói tin sát thương giả mạo.
@@ -202,6 +209,7 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `PortalSurface.cs`: Cổng dịch chuyển 3D dựng bằng chiếu tia: vòng kim loại khắc cổ tự và đường hầm xoáy.
 - `MascotSkills.cs`: Bốn chiêu Q W E R của từng linh thú: sát thương, mana, hồi chiêu, tầm. Muốn sửa chiêu thì sửa ở đây.
 - `PkArena.cs`: Luật của chiêu: tung chiêu, trúng đòn, khiên, trói, về tổ và báo cho bạn bè, trong phòng đấu cũng như ở võ đài.
+- `GoatSkills.cs`: Bốn chiêu riêng của Xích Dương: vệt lửa, vòng xích, phản chiêu và bầy dê, cả luật lẫn hình.
 - `PkStage.cs`: Võ đài Thiên Vân Đài: kích thước, đường biên sàn đấu, chỗ đặt tổ, lư lửa và ảnh nền.
 - `PkEffects.cs`: Hình của các chiêu: cầu lửa, lưới, khiên cánh, luồng lửa, tia sáng, sao xoay, tâm ngắm và biểu tượng chiêu.
 - `RockArt.cs`: Núi lửa, gai đá, đá vụn, khói bụi và hố đất của chiêu Địa Long Chấn.

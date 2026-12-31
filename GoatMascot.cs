@@ -339,6 +339,12 @@ namespace DesktopDragon3D
         private float _evolveGlow = 0f;
         private float _hoofSparks = 0f;
 
+        // What it does with its body when it uses its skills: rears up for every wave of the herd, holds the horns out while they send shots back.
+        private float _rearAge, _rearGap, _rear, _butt, _buttGoal;
+        private int _rears;
+        private PkFighter _followed;
+        private int _castsSeen;
+
         public GoatRenderer(DragonAssetBundle assets) : base(assets) { }
 
         public int Star
@@ -412,9 +418,39 @@ namespace DesktopDragon3D
 
         // ---------------------------------------------------------------- simulation
 
+        public override void FollowFighter(PkFighter f)
+        {
+            _buttGoal = f != null && f.Alive && f.MirrorLeft > 0.08f ? 1f : 0f;
+            if (f == null) { _followed = null; return; }
+            if (f != _followed) { _followed = f; _castsSeen = f.Casts; }
+            if (f.Casts == _castsSeen) return;
+            _castsSeen = f.Casts;
+            MascotSkill skill = f.Skill(f.LastCast);
+            if (skill.Shape != SkillShape.Herd) return;
+            _rears = skill.Volleys;
+            _rearGap = Math.Max(0.2f, skill.VolleyGap);
+            _rearAge = 0f;
+        }
+
+        // Up quickly, on the hind legs until the last wave is off, highest whenever one sets out, and down with a stamp.
+        private void StepGestures(float dt)
+        {
+            _butt += (_buttGoal - _butt) * Ease(dt, _buttGoal > 0f ? 22f : 10f);
+            _rear = 0f;
+            if (_rears <= 0) return;
+            _rearAge += dt;
+            float end = _rearGap * (_rears - 1) + 0.30f, landing = _rearAge - end;
+            _rear = Smooth(Math.Min(1f, _rearAge / 0.16f)) * (0.72f + 0.28f * (float)Math.Cos((Math.Min(_rearAge, end) - 0.16f) / _rearGap * Math.PI * 2.0));
+            if (landing <= 0f) return;
+            if (landing >= 0.36f) { _rears = 0; _rear = 0f; }
+            else _rear = landing < 0.20f ? _rear - (_rear + 0.16f) * Smooth(landing / 0.20f) : -0.16f * (1f - Smooth((landing - 0.20f) / 0.16f));
+        }
+
         public override void ResetPose(float x, float y)
         {
             base.ResetPose(x, y);
+            _rears = 0;
+            _rear = _butt = 0f;
             for (int i = 1; i < MaxSpineJoints; i++) { Jx[i] = x; Jy[i] = y; }
             _head = _body = _turn.HeadingAt(0f);
             _bodyPitch = 0f;
@@ -477,6 +513,7 @@ namespace DesktopDragon3D
             // Small goats take quicker steps.
             _gait += dt * (4.6 + 9.4 * _run + 5.0 * _body.Sin) * (1.30 - 0.06 * _star) * awake;
 
+            StepGestures(dt);
             StepBodyPose(dt, headAng, awake);
 
             Jx[0] = headX;
@@ -513,7 +550,7 @@ namespace DesktopDragon3D
             float bodyGoal = climb * (1f - aiming) - 0.12f * _roarLiftBlend * awake;
             _headPitch += (headGoal - _headPitch) * Ease(dt, 13f);
             _lean += (bodyGoal - _lean) * Ease(dt, 6.5f);
-            _bodyPitch = _lean - 0.20f * _body.Sin * awake;     // the front legs leave the ground while it swings around
+            _bodyPitch = _lean - 0.20f * _body.Sin * awake - 0.62f * _rear + 0.09f * _butt;     // the front legs leave the ground while it swings around
         }
 
         // Bright embers spring from a hoof while it pushes off, and a trail of them when it gallops.
@@ -604,6 +641,21 @@ namespace DesktopDragon3D
                 p.Shorten = 1f - (0.07f + 0.13f * _run) * p.Lift;
             }
 
+            if (_rear > 0f)
+            {
+                // On its hind legs, beating the air with the front ones.
+                float beatAir = (float)Math.Sin(_animTime * 15.0 + leg * 2.4);
+                p.Upper += ((front ? -0.70f + 0.30f * beatAir : 0.46f) - p.Upper) * _rear;
+                p.Bend += ((front ? 1.15f - 0.35f * beatAir : -0.12f) - p.Bend) * _rear;
+            }
+            if (_butt > 0.01f)
+            {
+                // Braced, the front legs ahead of the chest.
+                p.Upper += ((front ? -0.34f + (far ? 0.22f : 0f) : 0.30f - (far ? 0.24f : 0f)) - p.Upper) * _butt * 0.85f;
+                p.Bend *= 1f - 0.8f * _butt;
+                p.Lift *= 1f - _butt;
+            }
+
             // Lying down: front legs tucked under the chest, back legs pointing forward along the ground.
             float lie = Smooth(PerchBlend);
             if (lie > 0f)
@@ -667,7 +719,7 @@ namespace DesktopDragon3D
         private float HeadAngle()
         {
             float nod = (0.022f + 0.050f * _run) * (float)Math.Sin((1.0 + (1f - _run)) * _gait - 0.9) * (1f - PerchBlend);
-            return _stage.Rig.Head.Turn + _headPitch + nod;
+            return _stage.Rig.Head.Turn + _headPitch + nod * (1f - _butt) - 0.16f * _rear + 0.62f * _butt;
         }
 
         // Walks along the bone from the joint in both directions; the result is in rig units around the joint.

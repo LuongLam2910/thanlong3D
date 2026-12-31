@@ -2610,6 +2610,7 @@ namespace DesktopDragon3D
                 else if (steered && fighter.CastLeft > 0f) look = Fight.ToScreen(fighter.AimX, fighter.AimY);
                 thrown = fighter.DashLeft > 0f || fighter.KickLeft > 0f;
                 held = fighter.Held;
+                if (fighter.Lap != null) _renderer.FacingSign = fighter.Facing;       // running a lap it looks where it runs, not at the cursor
                 skillSpeed = (fighter.SlowLeft > 0f ? 1f - fighter.SlowBy : 1f) * (fighter.HasteLeft > 0f ? 1f + fighter.HasteBy : 1f);
             }
             if (activeBreathTarget.HasValue) look = activeBreathTarget;

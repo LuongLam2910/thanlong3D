@@ -225,7 +225,7 @@ namespace DesktopDragon3D
 
         private Point _cursor;
         private bool _firing, _active, _holding, _over;
-        private int _split = -1;                        // the key that has just split the ray and is still down
+        private int _split = -1;                        // the key that has just split the ray or thrown something at once, and is still down
         private int _held = -1;                         // the skill whose key is down
         private bool _packet;
         private readonly float[] _readyFlash = new float[SkillBook.Slots];
@@ -569,6 +569,13 @@ namespace DesktopDragon3D
             if (_held == slot || _split == slot) return;       // the key repeats while it is down
             if (_arena.SplitNow(_arena.Me, slot)) { _split = slot; return; }
             CastResult may = _arena.CanCast(_arena.Me, slot);
+            if (may == CastResult.Done && _arena.Me.Skill(slot).Instant)      // nothing to aim at
+            {
+                _held = slot;
+                Throw();
+                _split = slot;
+                return;
+            }
             if (may == CastResult.Done || may == CastResult.Busy) { _held = slot; return; }
             _held = -1;
             Explain(may, slot);
@@ -1214,7 +1221,7 @@ namespace DesktopDragon3D
                 DrawLock(g, c.X, c.Y - 5f * _u, 9f * _u);
                 DrawText(g, SkillBook.UnlockStar(slot) + "★", _fBold, Color.FromArgb(255, 214, 110), c.X, c.Y + 14f * _u);
             }
-            else if (split) DrawLabel(g, "TÁCH", _fBold, Color.FromArgb(255, 246, 190), c.X, c.Y);     // the same key once more
+            else if (split) DrawLabel(g, skill.Shape == SkillShape.Trail ? "TẮT" : "TÁCH", _fBold, Color.FromArgb(255, 246, 190), c.X, c.Y);     // the same key once more
             else if (cooling)
             {
                 // The dark part shrinks clockwise until the skill is ready again.
@@ -1300,7 +1307,7 @@ namespace DesktopDragon3D
                 MascotSkill s = me.Skill(i);
                 title = SkillBook.KeyNames[i] + " • " + s.Name;
                 info = s.Info;
-                cost = "Tốn " + me.Cost(i) + " mana  •  Hồi chiêu " + s.Cooldown.ToString("0.#", CultureInfo.InvariantCulture) + " giây" + (me.Unlocked(i) ? "" : "  •  Mở khi đạt " + SkillBook.UnlockStar(i) + "★");
+                cost = "Tốn " + me.Cost(i) + (s.Shape == SkillShape.Trail ? " mana mỗi giây" : " mana") + "  •  Hồi chiêu " + s.Cooldown.ToString("0.#", CultureInfo.InvariantCulture) + " giây" + (me.Unlocked(i) ? "" : "  •  Mở khi đạt " + SkillBook.UnlockStar(i) + "★");
             }
             if (title == null && OverNestButton(_cursor))
             {
