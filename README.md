@@ -29,10 +29,12 @@
 - **Sắc nét 100% ở mọi kích cỡ (`35%` → `200%`)**: Bộ đệm Mipmap lọc `HighQualityBicubic` tự động khớp mật độ điểm ảnh thực tế.
 - **Click xuyên qua hoàn toàn (`WS_EX_TRANSPARENT`)**: Không bao giờ cản trở thao tác làm việc, lập trình, lướt web hay chơi game.
 
-### 3. ☁ Tổ Mây Vân Đài 3D & Ngủ Nghỉ Bình Yên (`Zzz`)
-- **Tự động bay về tổ ngủ**: Khi buông chuột rảnh sau `4 giây`, Rồng tự bay về đặt 4 chân lên đài vàng của Tổ Mây, **nhắm khít mí mắt vảy 3D** và thở chậm thả bong bóng `Zzz`.
+### 3. ☁ Tổ Mây Vân Đài 3D sống động
+- **Đám mây dựng 3D trực tiếp**: các tầng mây tự xoay ngược chiều nhau, dải sương lượn quanh, sương đổ qua mép, vòng kim hoàn nạm ngọc quay quanh thân mây và đài sen vàng trên mặt. Ánh sáng đổi theo màu linh vật đang nuôi, mỗi lần gõ phím hay click lại tỏa một vòng sáng.
+- **Rồng sống trên tổ**: rảnh chuột `4 giây`, Rồng bay về tổ, đứng ngó quanh, **đi vòng quanh đám mây** với thân uốn theo vòng tròn, mệt thì cuộn mình ngủ thả bong bóng `Zzz`, rồi lại dậy đi tiếp. Rồng to hơn tổ sẽ tự thu mình cho vừa.
+- Phượng hoàng, Xích Dương, Pikachu và Ngộ Không về nghỉ trên cùng đài mây đó.
 - **Phóng to / Thu nhỏ & Ẩn Tổ Mây thông minh**:
-  - Lăn con lăn chuột trên Tổ Mây (hoặc kéo thanh trượt trong `MENU`) để chỉnh kích thước Tổ Mây (`40% – 165%`).
+  - Lăn con lăn chuột trên Tổ Mây (hoặc kéo thanh trượt trong `MENU`) để chỉnh kích thước Tổ Mây (`40% – 165%`). Tổ nhỏ dưới 76% dùng bảng điểm rút gọn chữ to dễ đọc; các nút của tổ khi đó nằm trong menu chuột phải.
   - Có thể **ẩn riêng bảng điểm** dưới tổ để chỉ giữ lại đám mây 3D thuần khiết, hoặc **ẩn hẳn Tổ Mây** (khi ẩn tổ, lúc rảnh chuột Rồng sẽ tự bay khuất ra ngoài mép màn hình và bay trở lại ngay khi bạn dùng chuột!).
 
 ### 4. 🛒 Nút `MENU` Nổi Cạnh Màn Hình, Cày Chay & Phòng Mặc Thử 3D
@@ -40,8 +42,10 @@
 - **Chọn linh thú trước, chọn đồ sau**: cửa hàng có năm thẻ *Thần Long*, *Phượng Hoàng*, *Xích Dương*, *Pikachu* và *Ngộ Không* ở trên cùng; bấm vào con nào thì hiện các mục của con đó, kèm ảnh món đồ mặc trên chính con đó.
   - **Thần Long**: *Tiến hóa, Skin, Phun lửa, Áo giáp, Áo choàng, Mũ, Mắt, Râu, Móng vuốt*.
   - **Phượng Hoàng**: *Tiến hóa, Bộ lông* (9 màu)*, Phun lửa, Áo giáp, Dải lụa, Vương miện, Mắt, Mào, Móng vuốt*.
-  - **Xích Dương**, **Pikachu** và **Ngộ Không**: *Tiến hóa, Phun lửa*.
-  - *Bộ lông, Áo giáp, Vương miện* là đồ riêng của phượng hoàng. *Dải lụa, Mắt, Mào, Móng vuốt* dùng chung với *Áo choàng, Mắt, Râu, Móng vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả năm con.
+  - **Xích Dương**: *Tiến hóa, Bộ lông* (10 màu)*, Phun lửa*.
+  - **Pikachu**: *Tiến hóa, Phun lửa*.
+  - **Ngộ Không**: *Tiến hóa, Chiến giáp, Thiết bổng, Kim cô và mũ, Áo choàng, Mắt, Mây*.
+  - *Bộ lông, Áo giáp, Vương miện* là đồ riêng của phượng hoàng. *Dải lụa, Mắt, Mào, Móng vuốt* dùng chung với *Áo choàng, Mắt, Râu, Móng vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả năm con; trên tay Ngộ Không nó là *Thiết bổng*.
 - **Trang bị là mô hình 3D thật**: giáp, vương miện, hào quang, long châu là khối kim loại và đá quý có ánh sáng, phản chiếu; dải lụa bay theo chuyển động; vảy và lông vũ được chiếu sáng theo hướng quay của thân.
 - **Chọn hình dáng xuất chiến**: trong mục *Tiến hóa* (hoặc `MENU` → **Linh thú**), mỗi linh thú có công tắc riêng. Bật lên rồi bấm sao muốn dùng trong các sao đã đạt: con 3★ chọn được 1★, 2★, 3★; con 5★ chọn được cả năm. Chỉ đổi hình dáng và kích cỡ, sức mạnh PvP vẫn theo sao cao nhất. Tắt đi thì luôn ra sao cao nhất.
 - **Phòng Mặc Thử 3D**: Hỗ trợ cả cửa sổ lớn và cửa sổ thu nhỏ (**Thu nhỏ** / **Mở rộng**), cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên linh thú bên cạnh trước khi đổi điểm. Nút **Mang ra màn hình** cho linh thú đang bay mặc nguyên bộ đang thử (cần đã sở hữu đồ, hoặc đang trong giờ dùng thử của mã quà tặng).
@@ -58,6 +62,8 @@
 - **Vào phòng**: bấm **Tạo phòng mới** rồi gửi mã 10 ký tự cho bạn bè, hoặc nhập mã của họ. Người dùng chung Wi-Fi có thể mở phòng LAN, máy khác tự thấy phòng.
 - **Linh thú của mọi người bay trên màn hình của nhau** với đúng hình dáng, trang bị, thanh máu và lực chiến.
 - **Đánh nhau theo sức mạnh trang bị**: máu, công, giáp, chí mạng, xuyên giáp, hút máu, làm chậm. Giữ con lăn chuột và kéo để ngắm bắn, hoặc bật **Tự động đánh**. Tắt **Cho phép đánh nhau** nếu chỉ muốn bay cùng.
+- **Trong phòng, cấp của linh thú quyết định độ to và máu**. Ai cũng bắt đầu nhỏ như mức 35% của mục **Cỡ linh thú**, cứ 10 cấp thì to thêm 10% và thanh máu dài thêm 10%. Không chỉnh cỡ được khi đang ở trong phòng, ra khỏi phòng thì về cỡ bạn đã chọn.
+- **Máu theo sao và cấp của linh thú đang xuất chiến**: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, mỗi cấp thêm 1% (10 cấp là 10%). Trang bị cộng thêm đúng số máu ghi trên thẻ. Mỗi vạch trên thanh máu là 10.000.
 - **Trò chuyện trong phòng** hiện thành bong bóng trên đầu linh thú.
 
 #### ⚔ PK: đánh bạn bè bằng 4 chiêu `Q W E R`, ngay trong phòng đấu
@@ -66,40 +72,45 @@
 - **Điều khiển**: linh thú bay theo chuột, giữ chuột trái để phun lửa thường, giữ `Q W E R` để xem tầm chiêu rồi thả ra để tung (chuột phải để thôi), `B` về tổ hồi mana. Trỏ vào đối thủ thì linh thú giữ khoảng cách để ngắm.
 - **Đánh được mọi người trong phòng**, kể cả bạn chưa bấm PK: họ vẫn thấy chiêu, mất máu và bị trói như thường. Cả hai bên cần cùng phiên bản; bạn nào dùng bản cũ thì trên đầu hiện chữ nhắc cập nhật.
 - **Máu, hồi sinh, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
-- **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; dê: `Q` 8% mỗi giây; Pikachu: `W` 12%, `E` 10%, `R` 70%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
-- **Linh thú càng to, chiêu càng to và càng xa**, áp dụng cho mọi con. To gấp đôi thì chiêu rộng gấp đôi và xa gấp rưỡi, sát thương giữ nguyên; bù lại thân to cũng dễ bị trúng hơn. Cỡ tính theo sao và mục **Cỡ linh thú** trong `MENU`; ở võ đài chỉ tính theo sao.
-- Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 500 • 2★ 750 • 3★ 1.125 • 4★ 1.688 • 5★ 2.531, tự hồi 2% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Tung đủ bốn chiêu ngay khi hồi thì chừng 40 giây là cạn, khoảng 15 `Q`, 8 `W`, 5 `E`, 2 `R`.
-- **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, và máu theo cấp sao: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, trang bị không cộng máu, công, giáp.
+- **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; dê: `Q` 8% mỗi giây; Pikachu: `W` 12%, `E` 10%, `R` 70%; Ngộ Không: `Q` 15% khi trúng cả 3 cú, `E` 10%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
+- **Linh thú càng to, chiêu càng to và càng xa**, áp dụng cho mọi con. To gấp đôi thì chiêu rộng gấp đôi và xa gấp rưỡi, sát thương giữ nguyên; bù lại thân to cũng dễ bị trúng hơn. Trong phòng và ở võ đài, cỡ chỉ tính theo cấp.
+- Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 250 • 2★ 375 • 3★ 563 • 4★ 844 • 5★ 1.266, tự hồi 0,5% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Đánh dồn dập thì một bình được khoảng 10 `Q`, 5 `W`, 5 `E`, 2 `R` cộng lại, chừng 30 đến 40 giây.
+- **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, máu cũng theo sao và cấp như trong phòng, nhưng trang bị không cộng máu, công, giáp.
 
 | Phượng Hoàng | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
 | `Q` | **Liên Hoàn Hỏa Cầu**: 3 đợt cầu lửa, mỗi đợt 3 quả (5★: 5 quả), trúng hết mất 15% máu, phá khiên mạnh gấp rưỡi | 3% | 3 giây |
-| `W` | **Thiên La Hỏa Võng**: ném lưới lửa trói chân 1,5 giây (5★: 2 giây), mất 10% máu | 4,5% | 6 giây |
-| `E` | **Phượng Vũ Hộ Thể**: khiên bằng 30% máu trong 4 giây, chặn được trói chân | 9% | 9 giây |
-| `R` | **Phần Thiên Thần Diễm**: gồng nửa giây rồi phun luồng lửa cực dài trong 2 giây, trúng trọn mất 50% máu | 25% | 22,5 giây |
+| `W` | **Thiên La Hỏa Võng**: ném lưới lửa trói chân 1,5 giây (5★: 2 giây), mất 10% máu | 4% | 6 giây |
+| `E` | **Phượng Vũ Hộ Thể**: khiên bằng 30% máu trong 4 giây, chặn được trói chân | 6% | 9 giây |
+| `R` | **Phần Thiên Thần Diễm**: gồng nửa giây rồi phun luồng lửa cực dài trong 2 giây, trúng trọn mất 50% máu | 20% | 22,5 giây |
 
 | Thần Long | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
 | `Q` | **Song Long Phân Ảnh**: bắn một tia sáng; bấm `Q` lần nữa, trúng ai hoặc hết tầm thì tách thành 2 tia vuông góc sang hai bên. Mỗi người chỉ dính một lần, mất 15% máu | 3% | 3 giây |
-| `W` | **Tinh Tú Hoàn Vũ**: 3 ngôi sao (5★: 4 sao) xoay quanh rồng trong 4 giây, đứng trong vòng xoay suốt mất 20% máu, áp sát rồng thì không dính | 4,5% | 7 giây |
-| `E` | **Địa Long Chấn**: đất nứt rồi núi lửa phun trào, hất tung kẻ địch và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 9% | 8 giây |
-| `R` | **Thiên Long Phá Diệt**: khóa người gần con trỏ nhất, ngắm 1 giây (5★: 0,8 giây) rồi bắn luồng sức mạnh đuổi theo tới cùng, mất 50% máu; bị choáng lúc đang ngắm thì hỏng | 25% | 22,5 giây |
+| `W` | **Tinh Tú Hoàn Vũ**: 3 ngôi sao (5★: 4 sao) xoay quanh rồng trong 4 giây, đứng trong vòng xoay suốt mất 20% máu, áp sát rồng thì không dính | 4% | 7 giây |
+| `E` | **Địa Long Chấn**: đất nứt rồi núi lửa phun trào, hất tung kẻ địch và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 6% | 8 giây |
+| `R` | **Thiên Long Phá Diệt**: khóa người gần con trỏ nhất, ngắm 1 giây (5★: 0,8 giây) rồi bắn luồng sức mạnh đuổi theo tới cùng, mất 50% máu; bị choáng lúc đang ngắm thì hỏng | 20% | 22,5 giây |
 
 | Xích Dương | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
-| `Q` | **Hỏa Đề Trường Lộ**: bấm để bật, bấm lần nữa để tắt. Chạy nhanh hơn 20% và để lại vệt lửa cháy 3 giây (5★: 3,5 giây) trên đường đi, ai đứng trong lửa mất 8% máu mỗi giây | 3% mỗi giây | 0,5 giây sau khi tắt |
-| `W` | **Hỏa Liên Khóa Địa**: dê tự chạy một vòng quanh chỗ con trỏ và thả xích; vòng khép lại thì ai ở trong bị trói chân 1,5 giây (5★: 2 giây), mất 10% máu. Dê bị choáng giữa chừng thì xích đứt | 4,5% | 7 giây |
-| `E` | **Kim Giác Hoàn Chiêu**: trong 1 giây (5★: 1,25 giây), cầu lửa, lưới, tia sáng, sấm cầu và đạn khóa bay trúng dê đều dội ngược về người tung, mạnh như cũ; ai phun luồng lửa dài vào dê thì tự mất máu. Không phản được: núi lửa, cú lao, sao xoay, chiêu của dê khác và lửa thường | 9% | 9 giây |
-| `R` | **Vạn Dương Bôn Đằng**: phân thân thành 4 đợt, mỗi đợt 5 con dê lửa (5★: 6 con) húc liên tục về phía con trỏ, đẩy lùi và làm chậm; trúng đủ 4 đợt mất 50% máu | 25% | 22,5 giây |
+| `Q` | **Hỏa Đề Trường Lộ**: bấm để bật, bấm lần nữa để tắt. Chạy nhanh hơn 20% và để lại vệt lửa cháy 3 giây (5★: 3,5 giây) trên đường đi, ai đứng trong lửa mất 8% máu mỗi giây | 1,5% mỗi giây | 0,5 giây sau khi tắt |
+| `W` | **Hỏa Liên Khóa Địa**: dê tự chạy một vòng quanh chỗ con trỏ và thả xích; vòng khép lại thì ai ở trong bị trói chân 1,5 giây (5★: 2 giây), mất 10% máu. Dê bị choáng giữa chừng thì xích đứt | 4% | 7 giây |
+| `E` | **Kim Giác Hoàn Chiêu**: trong 1 giây (5★: 1,25 giây), cầu lửa, lưới, tia sáng, sấm cầu và đạn khóa bay trúng dê đều dội ngược về người tung, mạnh như cũ; ai phun luồng lửa dài vào dê thì tự mất máu. Không phản được: núi lửa, cú lao, sao xoay, chiêu của dê khác và lửa thường | 6% | 9 giây |
+| `R` | **Vạn Dương Bôn Đằng**: phân thân thành 4 đợt, mỗi đợt 5 con dê lửa (5★: 6 con) húc liên tục về phía con trỏ, đẩy lùi và làm chậm; trúng đủ 4 đợt mất 50% máu | 20% | 22,5 giây |
 
 | Pikachu | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
 | `Q` | **Điện Cầu**: quăng ra một quả cầu điện lớn, mất 15% máu và chậm 30% (5★: 40%) | 3% | 3 giây |
-| `W` | **Siêu Tốc Điện Quang**: lao đi với siêu tốc độ, húc trúng ai thì người đó choáng 1 giây (5★: 1,25 giây), mất 12% máu | 6% | 7 giây |
-| `E` | **Thiên La Điện Võng**: quăng lưới điện, ai dính bị choáng 1,25 giây (5★: 1,5 giây), mất 10% máu | 8,5% | 9 giây |
-| `R` | **Thập Lôi Vạn Vôn**: bắn liên tiếp 10 tia điện ngàn vôn theo con trỏ, xuyên mục tiêu; mỗi tia mất 7% máu, trúng đủ 10 tia mất 70% máu | 25% | 22,5 giây |
+| `W` | **Siêu Tốc Điện Quang**: lao đi với siêu tốc độ, húc trúng ai thì người đó choáng 1 giây (5★: 1,25 giây), mất 12% máu | 4% | 7 giây |
+| `E` | **Thiên La Điện Võng**: quăng lưới điện, ai dính bị choáng 1,25 giây (5★: 1,5 giây), mất 10% máu | 6% | 9 giây |
+| `R` | **Thập Lôi Vạn Vôn**: bắn liên tiếp 10 tia điện ngàn vôn theo con trỏ, xuyên mục tiêu; mỗi tia mất 7% máu, trúng đủ 10 tia mất 70% máu | 20% | 22,5 giây |
 
-Ngộ Không đang dùng chiêu tạm.
+| Ngộ Không | Chiêu | Mana | Hồi chiêu |
+|:---:|:---|:---:|:---:|
+| `Q` | **Như Ý Tam Côn**: bấm 3 lần, mỗi lần một cú gậy phóng to. Lần 1 nện thẳng một vệt chữ nhật (4% máu), lần 2 quét hình nón (5%), lần 3 dựng vòng cột quanh mình (6%). Đứng ở rìa (lần 1, 2) hoặc ở giữa (lần 3) thì bị hất tung. Mỗi cú có 2,5 giây để bấm tiếp | 3% một lần cho cả 3 cú | 3 giây |
+| `W` | **Thân Ngoại Hóa Thân**: lướt về phía con trỏ, để lại vệt bóng vàng, rồi tàn hình 1,5 giây (5★: 2 giây). Phân thân đứng lại chỗ cũ đánh lừa đối thủ, hết giờ thì quét gậy, ai đứng gần mất 10% máu. Ra chiêu, phun lửa hoặc bị khống chế thì lộ mình | 4% | 7 giây |
+| `E` | **Bàn Đào Định Thân**: thả 3 quả bàn đào thành hàng ngang ở chỗ con trỏ. Sau 0,7 giây đào thành bẫy: ai đi qua là nổ, bị rễ đào trói chân 1,5 giây (5★: 2 giây) và mất 10% máu, trúng mấy quả cũng chỉ tính một lần. Sau 3 giây không ai chạm thì đào tự biến mất. Người có khiên không bị trói | 6% | 8 giây |
+| `R` | **Đại Náo Thiên Cung**: xoay tròn cùng cây gậy trong 2 giây, vừa xoay vừa chạy nhanh hơn 20%, ai ở trong vòng xoay suốt mất 50% máu; bị choáng thì dừng | 20% | 22,5 giây |
 
 ### 6. 🔒 Kho Lưu Trữ Mã Hóa Kép Chống Hack (`DPAPI + AES-256 + HMAC-SHA256`)
 - Không dùng file `.cfg` dạng chữ: Toàn bộ dữ liệu cày điểm được niêm phong nhị phân bằng **Windows OS DPAPI khóa theo phần cứng máy & tài khoản Windows** kết hợp **AES-256-CBC + chữ ký HMAC-SHA256** và **chốt chống tua ngược trong Registry**, cùng bộ lọc chống Auto-Clicker / gói tin sát thương giả mạo.
@@ -118,7 +129,7 @@ Ngộ Không đang dùng chiêu tạm.
 
 - **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tới đuôi.
 - **Chiến Đấu PvP Long – Phượng Tranh Bá & Tuyệt Kỹ Niết Bàn Trùng Sinh**:
-  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`), kết hợp với **Bộ lông, Áo giáp, Vương miện, Phun lửa** đang trang bị. Máu, Công, Giáp của tu luyện Rồng và các trang bị khác được cộng hưởng khoảng 30%.
+  - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`) và cấp, kết hợp với **Bộ lông, Áo giáp, Vương miện, Phun lửa** đang trang bị. Máu, Công, Giáp của tu luyện Rồng và các trang bị khác được cộng hưởng khoảng 30%.
   - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long → Phượng Hoàng → Xích Dương → Pikachu → Ngộ Không** ngay trong Sảnh Đấu Trường.
   - **Nội tại Niết Bàn Trùng Sinh**: Khi bị đánh cạn máu trong PvP mà ấn `★Niết Bàn` đang sẵn sàng, Phượng Hoàng **không bị hạ gục** mà lập tức hóa **Đại Hỏa Hoàn Niết Bàn 3D**, hồi lại **`32% → 70% Máu`** (tùy bậc sao, hồi chiêu `44s → 28s`), nhận Khiên Lửa Bất Tử `2.5 giây` và nổ sát thương diện rộng ra xung quanh!
 
@@ -135,6 +146,20 @@ Ngộ Không đang dùng chiêu tạm.
 
 - **Chạy trên không**: đứng cạnh chuột thì chạy nước kiệu, bay nhanh thì phi nước đại, móng bắn tia lửa. Về tổ thì gập chân nằm ngủ.
 - **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Xích Dương sẽ thấy một con rồng cùng sao.
+- **Bộ lông**: đổi màu cả lông, râu, sừng và giáp ở mọi cấp sao; tàn lửa dưới móng và bầy dê của chiêu `R` cũng đổi theo. Chỉ đổi hình dáng, không cộng sức mạnh. Bạn bè dùng bản cũ thấy dê màu đỏ gốc.
+
+| Bộ lông | Điểm | Nét riêng |
+|---|---|---|
+| Hỏa Mao Nguyên Bản | 0 | Lông lửa tự nhiên, đổi theo sao |
+| Anh Đào Linh Dương | 250 | Hồng hoa đào, sừng vàng hồng |
+| Hoàng Kim Dương | 400 | Vàng ròng lấp lánh, sừng đỏ son |
+| Ngọc Bích Linh Dương | 2.500 | Xanh ngọc, ánh sáng trôi trong thân |
+| Hàn Băng Dương | 6.500 | Băng lam phủ sương, sừng pha lê |
+| Tử Tinh Ngân Hà Dương | 15.000 | Tím ngân hà, sao lấp lánh |
+| Bạch Ngọc Linh Dương | 35.000 | Trắng tuyết, râu ngà, sừng vàng |
+| Lôi Giác Dương | 50.000 | Xanh thẳm, tia sét chạy giữa cặp sừng |
+| Hắc Diệm Ma Dương | 75.000 | Đen nứt ánh dung nham, sừng nung đỏ |
+| Thất Sắc Thần Dương | 160.000 | Bảy sắc cầu vồng lưu chuyển |
 
 ### 9. ⚡ Linh Thú Thứ Tư: Pikachu (`1★ → 5★`)
 - **Nuôi giống các con khác**: Cửa hàng → thẻ *Pikachu* → **Xuất chiến**. Có sẵn từ đầu; đang xuất chiến thì mỗi phím gõ hoặc click cho nó 1 EXP.
@@ -161,8 +186,10 @@ Ngộ Không đang dùng chiêu tạm.
 | 4★ | Tề Thiên Đại Thánh | 30.000 |
 | 5★ | Huyền Giáp Đại Thánh | 90.000 |
 
-- **Đứng yên thì đứng thẳng, di chuyển thì chạy**: 24 khung hình, nhịp chân nhanh chậm theo quãng đường đi được. Quay sang trái thì lật ảnh.
-- **Đá** khi phun lửa hoặc tung chiêu PK; **nhảy** khi bật khiên, khi lên sao và khi rời tổ.
+- **Thân 3D có khớp xương**: đầu, cổ, sống lưng, vai, khuỷu, cổ tay, hông, gối và bàn chân đều gập, xoay được. Khi quay trái/phải, Ngộ Không xoay cả người qua phía người xem. Vạt giáp, dải lụa, đuôi, lông trĩ và áo choàng bay theo từng cú tăng tốc, phanh và đáp.
+- **Cưỡi cân đẩu vân**: rời tổ thì lộn một vòng rồi đáp xuống mây; mây lún theo sức nặng, để lại vệt khi bay nhanh. Về tổ thì mây tan và Ngộ Không ngồi xổm chống gậy. Lúc rảnh có múa gậy, che tay nhìn xa, gãi đầu, vác gậy nghỉ.
+- **Không phun lửa mà vung thiết bổng**: giữ chuột tấn công thì tung liên hoàn côn: bổ, quét, hất, đâm, xoay người. Mỗi đòn đánh ra một lưỡi côn khí theo gậy đang cầm: vàng, lửa, băng, ngọc, sét, tinh tú.
+- **Đồ riêng**: 8 *Chiến giáp*, 6 *Thiết bổng*, 5 *Kim cô, mũ*, 5 *Áo choàng*, 5 *Mắt* và 6 *Mây*. Chiến giáp, mũ và mây chỉ đổi hình dáng, không cộng sức mạnh. Thiết bổng, áo choàng và mắt dùng chung với *Phun lửa, Áo choàng, Mắt* của các con khác, giữ nguyên chỉ số.
 - **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Ngộ Không sẽ thấy một con rồng cùng sao.
 
 ---
@@ -204,7 +231,19 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `PictureMascot.cs`: Bộ phát khung hình dùng chung cho các linh thú làm bằng ảnh vẽ sẵn: đứng, chạy, lật ảnh khi quay sang trái.
 - `PkVolt.cs`: Hệ sấm sét, dùng cho Pikachu và bốn món Phun lửa hệ sét trong cửa hàng (*Thanh Lôi Phá Không*, *Kim Lôi Song Long*, *Huyết Lôi Cuồng Nộ*, *Thiên Kiếp Thần Lôi*): điện cầu, cú lao tia chớp, lồng điện, luồng thần lôi và sét đánh trúng đích, không dùng lửa.
 - `PikachuMascot.cs`: Bảng sao của Pikachu và bộ chọn động tác: bay, ngủ, phóng sét, đứng.
-- `WukongMascot.cs`: Bảng sao của Ngộ Không: một ảnh đứng, 24 ảnh chạy, 24 ảnh đá và 24 ảnh nhảy cho mỗi sao.
+- `WukongMascot.cs`: Bảng sao của Ngộ Không, chọn động tác theo tình huống và vẽ ra màn hình.
+- `WukongRig.cs`: Số đo thân thể từng sao, vị trí các mảnh trên ảnh da và 8 màu chiến giáp.
+- `WukongBody.cs`: Xương, khớp tự tính góc theo tay chân, lớp da 3D, vải, đuôi và lông trĩ.
+- `WukongMoves.cs`: Các động tác (đứng, bay, múa gậy, năm đòn côn, chạy, nhảy, ngồi, ngủ) và cách nối mượt giữa chúng.
+- `WukongGear.cs`: Kim cô, mũ phượng và mười cây thiết bổng bằng kim loại.
+- `WukongAttack.cs`: Liên hoàn côn, lưỡi côn khí và vệt sáng của gậy.
+- `WukongSkills.cs`: Luật và hình ảnh các chiêu PK của Ngộ Không: ba cú gậy, vòng cột, vệt bóng vàng, phân thân và vòng xoay.
+- `WukongPeaches.cs`: Ba quả bàn đào của Ngộ Không: luật ném, làm bẫy, nổ, trói chân, tự biến mất và hình ảnh 3D của đào, cánh hoa, rễ cây.
+- `WukongArts.cs`: Động tác trên thân 3D khi ra chiêu: cây gậy phóng to trong tay, dựng cột, xoay người và phân thân.
+- `WukongFlight.cs`: Cân đẩu vân: lộn lên mây, nhún theo lò xo, vệt mây và vệt gió.
+- `CloudBank.cs`: Dựng đám mây 3D có ánh sáng từ nhiều khối tròn hòa vào nhau.
+- `NestCloud.cs`: Tổ mây: các tầng mây xoay, vòng kim hoàn, đài sen, sương và ánh sáng.
+- `DragonStroll.cs`: Rồng ở tổ: đứng, đi vòng quanh mây, cuộn mình ngủ, thức dậy.
 - `MascotTurn.cs`: Quay đầu trái/phải của rồng, phượng hoàng và dê: đầu vòng qua phía người xem, cổ, thân và đuôi lần lượt theo sau; dựng khối cho ảnh phẳng trong lúc quay.
 - `MascotCatalog.cs`: Danh sách linh thú dùng chung (tên, EXP, kích cỡ, bộ dựng hình). Thêm linh thú mới thì bắt đầu từ đây.
 - `Gear3D.cs`: Bộ dựng khối 3D cho trang bị: lưới tam giác, vật liệu (vàng, thép, đá quý, lụa) và ánh sáng.
@@ -217,6 +256,7 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `PortalSurface.cs`: Cổng dịch chuyển 3D dựng bằng chiếu tia: vòng kim loại khắc cổ tự và đường hầm xoáy.
 - `MascotSkills.cs`: Bốn chiêu Q W E R của từng linh thú: sát thương, mana, hồi chiêu, tầm. Muốn sửa chiêu thì sửa ở đây.
 - `PkArena.cs`: Luật của chiêu: tung chiêu, trúng đòn, khiên, trói, về tổ và báo cho bạn bè, trong phòng đấu cũng như ở võ đài.
+- `GoatFur.cs`: Mười bộ lông của Xích Dương: cách nhuộm lông, râu, sừng và chất liệu của từng bộ.
 - `GoatSkills.cs`: Bốn chiêu riêng của Xích Dương: vệt lửa, vòng xích, phản chiêu và bầy dê, cả luật lẫn hình.
 - `PkStage.cs`: Võ đài Thiên Vân Đài: kích thước, đường biên sàn đấu, chỗ đặt tổ, lư lửa và ảnh nền.
 - `PkEffects.cs`: Hình của các chiêu: cầu lửa, lưới, khiên cánh, luồng lửa, tia sáng, sao xoay, tâm ngắm và biểu tượng chiêu.
@@ -234,4 +274,4 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
 - `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
 - `release.ps1`, `release/`: Phát hành và ký bản mới.
-- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu_portrait_{1..5}.png` và các khung xếp sẵn trong `pikachu_{fly|sleep|thunder}_{1..5}.jpg` cùng `_alpha.png`; 1★ có thêm `pikachu_idle_1`. Ngộ Không có `wukong_idle_{1..5}.png` và các khung xếp 6 × 4 trong `wukong_{run|kick|jump}_{1..5}.jpg` cùng `_alpha.png`.
+- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu_portrait_{1..5}.png` và các khung xếp sẵn trong `pikachu_{fly|sleep|thunder}_{1..5}.jpg` cùng `_alpha.png`; 1★ có thêm `pikachu_idle_1`. Ngộ Không có `wukong_idle_{1..5}.png` (ảnh chân dung), `wukong_skin_{1..5}.png` (da phủ lên khối 3D) và `wukong_mask_{1..5}.png` (vùng đổi màu của chiến giáp).

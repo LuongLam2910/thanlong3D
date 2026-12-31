@@ -464,7 +464,7 @@ namespace DesktopDragon3D
         // ------------------------------------------------------------ thrown up into the air
 
         // The jet that carries somebody, the air rushing past and a whirl around the body. t: 0 just thrown up .. 1 down again;
-        // floor: where that one was standing.
+        // floor: where that one was standing. kind < 0: a staff did it, so light alone and no flames.
         public void Airborne(float x, float y, float floor, float size, float t, int kind, Color glow, int seed)
         {
             float power = Math.Min(1f, Math.Min(t * 14f, (1f - t) * 7f)), up = Math.Max(0f, 1f - t * 2f), down = Math.Max(0f, t * 2f - 1f);
@@ -476,7 +476,7 @@ namespace DesktopDragon3D
             {
                 float top = y + size * 0.45f;
                 _lights.Beam(new PointF[] { new PointF(x, under), new PointF(x + Wave(13.0, seed) * size * 0.06f, (under + top) * 0.5f), new PointF(x, top) }, new float[] { size * 0.30f, size * 0.20f, size * 0.10f }, Hot(glow, 0.55f), glow, 0.75f * up * power);
-                for (int i = -1; i <= 1; i++)
+                for (int i = -1; i <= 1 && kind >= 0; i++)
                     AddFlame(kind, (int)(_animTime * 26.0) + i * 5 + seed + 5, x + i * size * 0.42f, y + size * (0.72f - 0.10f * Math.Abs(i)), size * 1.7f, size * 0.72f, 1.57f - i * 0.26f, (int)(225f * Math.Min(1f, up * 1.8f) * power), _w, _h);
             }
             // The air: behind it on the way up, over it on the way down.
@@ -624,7 +624,8 @@ namespace DesktopDragon3D
             return trail;
         }
 
-        public static Bitmap Icon(DragonAssetBundle assets, MascotSkill skill, int breathCode, int size)
+        // coat: the fur of the goat on its buttons.
+        public static Bitmap Icon(DragonAssetBundle assets, MascotSkill skill, int breathCode, int coat, int size)
         {
             int kind = SkillBook.FlameOf(skill, breathCode);
             Color glow = SkillBook.GlowOf(skill, breathCode);
@@ -639,10 +640,13 @@ namespace DesktopDragon3D
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(0, 0, s, s), Mix(glow, Color.FromArgb(24, 10, 26), 0.72f), Color.FromArgb(18, 8, 24), 60f))
                         g.FillRectangle(b, 0, 0, s, s);
-                    PaintGoatIcon(g, assets, skill.Shape, s, glow);
+                    if (skill.Staff) PaintStaffIcon(g, canvas, assets, skill.Shape, s, breathCode);
+                    else PaintGoatIcon(g, assets, skill.Shape, coat, s, glow);
+                    if (skill.Shape == SkillShape.Peach) PaintPeachIcon(g, canvas, s);
                     if (skill.Toss > 0f) RockArt.Volcano(canvas, mid, s * 0.62f, s * 0.34f, 1f, 9f, true, glow, 4);
                     fx.Draw(g, canvas, 0, 0, true, delegate
                     {
+                        if (skill.Staff) { fx.StaffIcon(skill.Shape, s, glow); return; }
                         switch (skill.Shape)
                         {
                             case SkillShape.Bolt:
@@ -683,6 +687,7 @@ namespace DesktopDragon3D
                                 fx.Warning(mid, s * 0.60f, s * 0.28f, 1f, kind, glow);
                                 fx.Flames(mid, s * 0.62f, s * 0.42f, 1f, kind, 2);
                                 break;
+                            case SkillShape.Peach: fx.PeachIcon(s, glow); break;
                             case SkillShape.Trail:
                             case SkillShape.Lap:
                             case SkillShape.Mirror:
@@ -694,6 +699,7 @@ namespace DesktopDragon3D
                         }
                     }, delegate
                     {
+                        if (skill.Staff) return;
                         if (skill.Shape == SkillShape.Beam) fx.TorrentHeart(s * 0.10f, s * 0.86f, -0.76f, 1f, 1f, s * 1.15f, s * 0.15f, glow);
                         if (skill.Shape == SkillShape.Aura) fx.Glow(mid, s * 0.58f, s * 0.52f, Hot(glow, 0.5f), 0.7f);
                         if (skill.Shape == SkillShape.Net) fx.Glow(mid, mid, s * 0.30f, Hot(glow, 0.6f), 0.8f);

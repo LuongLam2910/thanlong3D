@@ -12,15 +12,15 @@ namespace DesktopDragon3D
         public readonly string Code;
         public readonly string Title;
         public readonly TimeSpan Lasts;
-        public readonly bool LendsStars;             // every mascot has its highest star while the code lasts, and with it all skills
+        public readonly int LentStar;                // every mascot has at least this star while the code lasts, and with it the skills; 0 = no stars
         public readonly EquipCategory[] Unlocks;     // everything of these kinds can be worn while the code lasts
 
-        public GiftCode(string code, string title, TimeSpan lasts, bool lendsStars, params EquipCategory[] unlocks)
+        public GiftCode(string code, string title, TimeSpan lasts, int lentStar, params EquipCategory[] unlocks)
         {
             Code = code;
             Title = title;
             Lasts = lasts;
-            LendsStars = lendsStars;
+            LentStar = lentStar;
             Unlocks = unlocks;
         }
     }
@@ -34,8 +34,9 @@ namespace DesktopDragon3D
         // To add a code, add a line here.
         private static readonly GiftCode[] All = new GiftCode[]
         {
-            new GiftCode("DATFREE2h", "Dùng thử 2 tiếng mọi skin và trang bị", TimeSpan.FromHours(2), false, AllGear),
-            new GiftCode("ADMIN01", "Mở khóa 1 giờ mọi cấp sao, chiêu và trang bị", TimeSpan.FromHours(1), true, AllGear)
+            new GiftCode("DATFREE2h", "Dùng thử 2 tiếng mọi skin và trang bị", TimeSpan.FromHours(2), 0, AllGear),
+            new GiftCode("ADMIN01", "Mở khóa 1 giờ mọi cấp sao, chiêu và trang bị", TimeSpan.FromHours(1), MascotCatalog.MaxStar, AllGear),
+            new GiftCode("BTSOFT-THUONGTET", "Mở khóa 3 ngày mọi skin, trang bị và cấp 4 sao", TimeSpan.FromDays(3), 4, AllGear)
         };
 
         // Upper and lower case do not matter, nor do spaces around the code.
@@ -47,10 +48,11 @@ namespace DesktopDragon3D
             return null;
         }
 
-        // "1:59:07"
+        // "1:59:07", or "2 ngày 23 giờ" while more than a day is left
         public static string FormatLeft(TimeSpan left)
         {
             long seconds = Math.Max(0L, (long)Math.Ceiling(left.TotalSeconds));
+            if (seconds >= 86400) return string.Format("{0} ngày {1} giờ", seconds / 86400, seconds / 3600 % 24);
             return string.Format("{0}:{1:00}:{2:00}", seconds / 3600, seconds / 60 % 60, seconds % 60);
         }
     }

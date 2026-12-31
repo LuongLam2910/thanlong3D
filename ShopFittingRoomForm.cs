@@ -29,7 +29,7 @@ namespace DesktopDragon3D
         private double _time = 0.0;
         private const float HeadPlace = 0.475f;     // where the dragon's head hovers, so that its tail stays inside too
         private float _backOff = 0.0f;      // 0..1, how far a mascot other than the dragon has moved back to make room for its fire
-        private string _tryingLabel = "giữ chuột và kéo trong khung để phun lửa";
+        private string _tryingLabel = "giữ chuột và kéo trong khung để tung chiêu";
 
         public DragonFittingStageControl(DragonStateData state, DragonAssetBundle assets)
         {
@@ -133,9 +133,7 @@ namespace DesktopDragon3D
         {
             get
             {
-                return _mascot == MascotKind.Phoenix
-                    ? PhoenixCatalog.GetLook(_phoenixRenderer.Star, _previewLoadout.SkinCode)
-                    : MascotCatalog.GetLook(_mascot, _previewRenderer.FormStar);
+                return MascotCatalog.GetLook(_mascot, _previewRenderer.FormStar, _previewLoadout.SkinCode);
             }
         }
 
@@ -220,7 +218,7 @@ namespace DesktopDragon3D
         public void ResetToActualEquipped()
         {
             _previewLoadout = _state.GetLoadout(_mascot);
-            _tryingLabel = "bấm một món để mặc thử, kéo chuột để phun lửa";
+            _tryingLabel = _mascot == MascotKind.Wukong ? "bấm một món để mặc thử, kéo chuột để vung gậy" : "bấm một món để mặc thử, kéo chuột để phun lửa";
             _previewSleeping = false;
         }
 
@@ -395,7 +393,7 @@ namespace DesktopDragon3D
             {
                 float cw = GetCloudSize().Width;
                 float ch = GetCloudSize().Height;
-                float cloudY = _previewSleeping ? (CushionY - ch * 0.32f) : (Height - ch * 0.78f);
+                float cloudY = _previewSleeping ? (CushionY - ch * 0.32f) : (Height - ch * 0.91f);
                 g.DrawImage(_assets.CloudNest, cx - cw * 0.5f, cloudY, cw, ch);
             }
 
@@ -788,7 +786,7 @@ namespace DesktopDragon3D
                         g.FillPath(bg, p);
                         g.DrawPath(edge, p);
                     }
-                    MascotRoomForm.DrawFitted(g, _assets.GetItemCard(item.AtlasIndex, _kind), new RectangleF(rc.X + 4f, rc.Y + 4f, 38f, 38f));
+                    MascotRoomForm.DrawFitted(g, _assets.GetItemCard(item, _kind), new RectangleF(rc.X + 4f, rc.Y + 4f, 38f, 38f));
                     using (SolidBrush accent = new SolidBrush(item.AccentColor))
                     {
                         g.DrawString(ShopCatalog.GetCategoryTitle(_slots[i], _kind), fSlot, light, rc.X + 45f, rc.Y + 7f);
@@ -855,6 +853,7 @@ namespace DesktopDragon3D
 
         private Panel _slidersPanel;
         private GoldenSliderControl _sldDragon;
+        private Label _lblSizeNote;             // in its place while the level decides the size
         private Label _lblDragonPct;
         private GoldenSliderControl _sldNest;
         private Label _lblNestPct;
@@ -1263,7 +1262,7 @@ namespace DesktopDragon3D
             _fittingStage = new DragonFittingStageControl(_state, _assets);
             _stageContainer.Controls.Add(_fittingStage);
 
-            _btnTestFire = MakeFlatBtn("Thử phun lửa", new Point(0, 0), new Size(110, 28), Color.FromArgb(128, 52, 24));
+            _btnTestFire = MakeFlatBtn("Thử tấn công", new Point(0, 0), new Size(110, 28), Color.FromArgb(128, 52, 24));
             _btnTestFire.Click += delegate { _fittingStage.TriggerPreviewBreath(); };
             _stageContainer.Controls.Add(_btnTestFire);
 
@@ -1318,6 +1317,13 @@ namespace DesktopDragon3D
             _lblDragonPct.ForeColor = Color.FromArgb(255, 215, 90);
             _lblDragonPct.Size = new Size(42, 20);
             _slidersPanel.Controls.Add(_lblDragonPct);
+
+            _lblSizeNote = new Label();
+            _lblSizeNote.Text = "theo cấp khi ở trong phòng";
+            _lblSizeNote.Font = new Font("Segoe UI", 8.4f);
+            _lblSizeNote.ForeColor = Color.FromArgb(196, 186, 214);
+            _lblSizeNote.Visible = false;
+            _slidersPanel.Controls.Add(_lblSizeNote);
 
             Label lN = new Label();
             lN.Text = "Tổ mây:";
@@ -1577,8 +1583,16 @@ namespace DesktopDragon3D
             return b;
         }
 
+        private void ShowSizeLock()
+        {
+            _lblSizeNote.Bounds = new Rectangle(_sldDragon.Left + 4, _lblDragonPct.Top, _lblDragonPct.Right - _sldDragon.Left - 4, 20);
+            _lblSizeNote.Visible = _state.InRoom;
+            _sldDragon.Visible = _lblDragonPct.Visible = !_state.InRoom;
+        }
+
         public void SyncSlidersAndToggles()
         {
+            ShowSizeLock();
             _syncing = true;
             int dVal = Math.Max(35, Math.Min(200, (int)Math.Round(_state.UserDragonScale * 100f)));
             int nVal = Math.Max(40, Math.Min(165, (int)Math.Round(_state.NestScale * 100f)));
@@ -1590,7 +1604,7 @@ namespace DesktopDragon3D
             _btnHideNest.Text = _state.NestHidden ? "Hiện tổ mây" : "Ẩn tổ mây";
             _btnHideNest.BackColor = _state.NestHidden ? Color.FromArgb(115, 68, 22) : Color.FromArgb(54, 42, 78);
 
-            _btnFollowToggle.Text = _state.FollowMouseMode ? "Đang bay theo chuột" : "Đang ngủ ở tổ";
+            _btnFollowToggle.Text = _state.FollowMouseMode ? "Đang bay theo chuột" : "Đang ở tổ";
             _btnFollowToggle.BackColor = _state.FollowMouseMode ? Color.FromArgb(28, 95, 68) : Color.FromArgb(72, 50, 110);
             _syncing = false;
 
@@ -1625,6 +1639,7 @@ namespace DesktopDragon3D
         public void RefreshHeaderStats()
         {
             if (IsDisposed) return;
+            ShowSizeLock();
             MascotKind kind = _state.ActiveMascot;
             RealmInfo look = _state.GetActiveLook();
             string name = GetMascotName(kind);
@@ -1695,7 +1710,7 @@ namespace DesktopDragon3D
 
             foreach (ShopItemDef item in list)
             {
-                VisualShopCardControl card = new VisualShopCardControl(item, _assets.GetItemCard(item.AtlasIndex, _viewKind));
+                VisualShopCardControl card = new VisualShopCardControl(item, _assets.GetItemCard(item, _viewKind));
                 card.Title = ShopCatalog.NameFor(item, _viewKind);
                 card.Description = ShopCatalog.DescriptionFor(item, _viewKind);
                 card.Width = cardWidth;

@@ -69,6 +69,13 @@ namespace DesktopDragon3D
             }
         }
 
+        // The same in the colors of its feathers or fur. coat: of no meaning for the mascots that have neither.
+        public static RealmInfo GetLook(MascotKind kind, int star, int coat)
+        {
+            return kind == MascotKind.Phoenix ? PhoenixCatalog.GetLook(star, coat)
+                : kind == MascotKind.Goat ? GoatCatalog.GetLook(star, coat) : GetLook(kind, star);
+        }
+
         public static long GetRequiredExp(MascotKind kind, int star)
         {
             switch (kind)
@@ -116,6 +123,20 @@ namespace DesktopDragon3D
                 case MascotKind.Wukong: return WukongCatalog.ScaleForExp(exp);
                 default: return DragonCatalog.ScaleForExp(exp);
             }
+        }
+
+        // In a room nobody picks a size. Everybody starts as small as the smallest setting of a full-grown mascot, whatever its star,
+        // and is 10 % bigger every ten levels; the bar over its head grows with it.
+        private const float RoomScale = 0.35f;
+
+        public static float Growth(int level)
+        {
+            return 1f + 0.1f * (Math.Max(1, Math.Min(DragonStateData.MaxLevel, level)) / 10);
+        }
+
+        public static float RoomScaleAt(MascotKind kind, int level)
+        {
+            return RoomScale * ScaleForExp(kind, GetRequiredExp(kind, MaxStar)) * Growth(level);
         }
 
         // The kind saved in a file; anything unknown (a newer version's mascot) becomes the dragon.

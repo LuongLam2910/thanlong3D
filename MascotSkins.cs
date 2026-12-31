@@ -25,7 +25,7 @@ namespace DesktopDragon3D
             return Styles[Math.Max(0, Math.Min(Count - 1, code))];
         }
 
-        private static SkinStyle Make(Motion m, float gloss, int shine, int trail, int hot)
+        public static SkinStyle Make(Motion m, float gloss, int shine, int trail, int hot)
         {
             SkinStyle s = new SkinStyle();
             s.Moving = m;
@@ -86,6 +86,30 @@ namespace DesktopDragon3D
         public static Bitmap Recolour(Bitmap art, int code)
         {
             if (code < 0 || code >= Count || Main[code] == null) return new Bitmap(art);
+            int[] main = Main[code], light = Light[code];
+            return Repaint(art, delegate(int c)
+            {
+                float r = (c >> 16 & 255) / 255f, g = (c >> 8 & 255) / 255f, b = (c & 255) / 255f;
+                float max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), span = max - min;
+                float hue = span < 0.004f ? 40f : (max == r ? 60f * (g - b) / span : (max == g ? 60f * (2f + (b - r) / span) : 60f * (4f + (r - g) / span)));
+                if (hue > 300f) hue -= 360f;
+                float sat = max <= 0f ? 0f : span / max;
+                if (hue > 85f && hue < 260f && sat > 0.22f) return c;       // jewels keep their colour
+                // Red plumage follows one ramp, gold and cream the other, with a soft change between them.
+                float gold = Step(14f, 34f, hue);
+                gold = Math.Max(gold, Step(0.62f, 0.34f, sat) * Step(0.30f, 0.62f, max));
+                float lum = 0.30f * r + 0.52f * g + 0.18f * b;
+                float vm = Math.Min(1f, 0.25f * max + 0.75f * lum), vl = 0.94f * (float)Math.Pow(lum, 1.35);
+                vm = Step(0f, 1f, vm) * 0.5f + vm * 0.5f;       // a little more contrast than the original
+                int a = Pick(main, vm), e = Pick(light, vl), q = 0;
+                for (int s = 16; s >= 0; s -= 8) q |= (int)((a >> s & 255) * (1f - gold) + (e >> s & 255) * gold) << s;
+                return (c & unchecked((int)0xFF000000)) | q;
+            });
+        }
+
+        // A copy of a picture with every pixel that is not empty painted over. colour: from the old ARGB value to the new one.
+        public static Bitmap Repaint(Bitmap art, Func<int, int> colour)
+        {
             int w = art.Width, h = art.Height;
             int[] px = new int[w * h];
             using (Bitmap copy = new Bitmap(w, h, PixelFormat.Format32bppArgb))
@@ -99,29 +123,10 @@ namespace DesktopDragon3D
                 Marshal.Copy(d.Scan0, px, 0, px.Length);
                 copy.UnlockBits(d);
             }
-            int[] main = Main[code], light = Light[code];
             FrameWork.Rows(0, h, w * 8, delegate(int from, int to)
             {
                 for (int i = from * w; i < to * w; i++)
-                {
-                    int c = px[i];
-                    if ((uint)c >> 24 == 0u) continue;
-                    float r = (c >> 16 & 255) / 255f, g = (c >> 8 & 255) / 255f, b = (c & 255) / 255f;
-                    float max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), span = max - min;
-                    float hue = span < 0.004f ? 40f : (max == r ? 60f * (g - b) / span : (max == g ? 60f * (2f + (b - r) / span) : 60f * (4f + (r - g) / span)));
-                    if (hue > 300f) hue -= 360f;
-                    float sat = max <= 0f ? 0f : span / max;
-                    if (hue > 85f && hue < 260f && sat > 0.22f) continue;       // jewels keep their colour
-                    // Red plumage follows one ramp, gold and cream the other, with a soft change between them.
-                    float gold = Step(14f, 34f, hue);
-                    gold = Math.Max(gold, Step(0.62f, 0.34f, sat) * Step(0.30f, 0.62f, max));
-                    float lum = 0.30f * r + 0.52f * g + 0.18f * b;
-                    float vm = Math.Min(1f, 0.25f * max + 0.75f * lum), vl = 0.94f * (float)Math.Pow(lum, 1.35);
-                    vm = Step(0f, 1f, vm) * 0.5f + vm * 0.5f;       // a little more contrast than the original
-                    int a = Pick(main, vm), e = Pick(light, vl), q = 0;
-                    for (int s = 16; s >= 0; s -= 8) q |= (int)((a >> s & 255) * (1f - gold) + (e >> s & 255) * gold) << s;
-                    px[i] = (c & unchecked((int)0xFF000000)) | q;
-                }
+                    if ((uint)px[i] >> 24 != 0u) px[i] = colour(px[i]);
             });
             Bitmap done = new Bitmap(w, h, PixelFormat.Format32bppArgb);
             BitmapData o = done.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
@@ -130,13 +135,13 @@ namespace DesktopDragon3D
             return done;
         }
 
-        private static float Step(float a, float b, float v)
+        public static float Step(float a, float b, float v)
         {
             v = Math.Max(0f, Math.Min(1f, (v - a) / (b - a)));
             return v * v * (3f - 2f * v);
         }
 
-        private static int Pick(int[] stops, float v)
+        public static int Pick(int[] stops, float v)
         {
             v = Math.Max(0f, Math.Min(0.9999f, v)) * (stops.Length - 1);
             int i = (int)v, c = 0;
@@ -270,6 +275,18 @@ namespace DesktopDragon3D
             _litDim = dim;
             canvas.Before(delegate { LightRows(style, time, dim, density, offset, 0, _h); }, _w * _h * 8);
             return Lit;
+        }
+
+        // The part facing right and upright, lit for one moment, as a picture of its own.
+        public Bitmap Snapshot(SkinStyle style, double time, float density)
+        {
+            Aim(1f, 0f, 0f, 1f);
+            LightRows(style, time, 1f, density, 0, 0, _h);
+            Bitmap b = new Bitmap(_w, _h, PixelFormat.Format32bppPArgb);
+            BitmapData d = b.LockBits(new Rectangle(0, 0, _w, _h), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+            Marshal.Copy(Lit.Pixels, 0, d.Scan0, Lit.Pixels.Length);
+            b.UnlockBits(d);
+            return b;
         }
 
         private unsafe void LightRows(SkinStyle style, double time, float dim, float density, int offset, int from, int to)

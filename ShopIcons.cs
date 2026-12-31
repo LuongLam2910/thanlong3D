@@ -9,7 +9,7 @@ namespace DesktopDragon3D
 {
     // =========================================================================
     // PICTURES OF THE SHOP: every item, worn by the mascot, taken with the real renderer.
-    // Two sheets of 8 x 6 tiles, one with the dragon and one with the phoenix as model.
+    // Three sheets of 8 x 7 tiles: with the dragon, the phoenix and Ngộ Không as model.
     // =========================================================================
     internal static class ShopAtlasGenerator
     {
@@ -24,6 +24,12 @@ namespace DesktopDragon3D
             GearModels.Fine = true;
             Generate(assets, MascotKind.Dragon, Path.Combine(assetsDir, "shop_icons_atlas.png"));
             Generate(assets, MascotKind.Phoenix, Path.Combine(assetsDir, "shop_icons_phoenix.png"));
+            GenerateWukong(assets, assetsDir);
+        }
+
+        public static void GenerateWukong(DragonAssetBundle assets, string assetsDir)
+        {
+            Generate(assets, MascotKind.Wukong, Path.Combine(assetsDir, "shop_icons_wukong.png"));
         }
 
         private static void Generate(DragonAssetBundle assets, MascotKind model, string outPath)
@@ -42,6 +48,12 @@ namespace DesktopDragon3D
                 }
                 atlas.Save(outPath, ImageFormat.Png);
             }
+        }
+
+        // One of the goat's coats. These are made while the app runs, so that they take no room in it.
+        public static Bitmap RenderFurTile(DragonAssetBundle assets, ShopItemDef item)
+        {
+            return RenderTile(assets, item, MascotKind.Goat);
         }
 
         // ------------------------------------------------------------ frame around every picture
@@ -66,7 +78,7 @@ namespace DesktopDragon3D
                 GraphicsState clip = g.Save();
                 g.SetClip(inner);
                 Aura(g, S * 0.52f, S * 0.50f, S * 0.56f, item.AccentColor, 105);
-                if (item.Id == "skin_rainbow" || item.Id == "plume_rainbow" || item.Id == "breath_cosmic" || item.Id == "eye_divine" || item.Id == "whisker_galaxy")
+                if (item.Id == "skin_rainbow" || item.Id == "plume_rainbow" || item.Id == "goatfur_rainbow" || item.Id == "breath_cosmic" || item.Id == "eye_divine" || item.Id == "whisker_galaxy")
                 {
                     Aura(g, S * 0.30f, S * 0.34f, S * 0.36f, Color.FromArgb(80, 235, 255), 85);
                     Aura(g, S * 0.74f, S * 0.68f, S * 0.38f, Color.FromArgb(255, 195, 70), 85);
@@ -79,8 +91,10 @@ namespace DesktopDragon3D
                 }
 
                 if (model == MascotKind.Phoenix) DrawPhoenix(g, assets, item);
+                else if (model == MascotKind.Wukong) DrawWukong(g, assets, item);
+                else if (model == MascotKind.Goat) MascotRoomForm.DrawFitted(g, assets.GetGoatPortrait(GoatCatalog.MaxStar, item.VisualCode), new RectangleF(26f, 24f, S - 52f, S - 48f));
                 else DrawDragon(g, assets, item);
-                if (item.Id == "skin_auto" || item.Id == "plume_natural") DrawStars(g);
+                if (item.Id == "skin_auto" || item.Id == "plume_natural" || item.Id == "wk_outfit_star" || item.Id == "goatfur_natural") DrawStars(g);
 
                 using (Pen shade = new Pen(Color.FromArgb(115, 6, 4, 12), 10f)) g.DrawPath(shade, inner);
                 g.Restore(clip);
@@ -250,6 +264,36 @@ namespace DesktopDragon3D
                     if (firing && i > 90) r.StreamContinuous3DBreath(Dt, gear.BreathCode, scale, 0f, 0f, new PointF(310f, 128f));
                 }
                 r.RenderDragon(g, (int)Math.Round(x - headX), 0, S, S, look, gear, scale, PhoenixRenderer.BodyPoints, streak, false, heat);
+            }
+        }
+
+        // ------------------------------------------------------------ Ngộ Không
+
+        private static void DrawWukong(Graphics g, DragonAssetBundle assets, ShopItemDef item)
+        {
+            DragonVisualLoadout gear = new DragonVisualLoadout();
+            int c = item.VisualCode, star = 4, frames = 110;
+            // x, y: the middle of him in the tile; what he is seen by decides how near he is.
+            float scale = 0.92f, x = S * 0.47f, y = S * 0.55f;
+            WukongClip pose = WukongMoves.Ride;
+            float at = 0.6f;
+            switch (item.Category)
+            {
+                case EquipCategory.WukongOutfit: gear.SkinCode = c; scale = 1.05f; x = S * 0.50f; y = S * 0.60f; break;
+                case EquipCategory.Breath: gear.BreathCode = c; scale = 1.32f; x = S * 0.70f; y = S * 0.62f; break;
+                case EquipCategory.WukongCrown: gear.HatCode = c; scale = c == 2 ? 1.75f : 2.9f; x = S * (c == 2 ? 0.52f : 0.42f); y = S * (c == 2 ? 1.22f : 1.40f); break;
+                case EquipCategory.Robe: gear.RobeCode = c; scale = 1.15f; pose = WukongMoves.Fly; x = S * 0.62f; y = S * 0.60f; break;
+                case EquipCategory.Eyes: gear.EyeCode = c; scale = 4.4f; x = S * 0.36f; y = S * 1.86f; break;
+                default: gear.CloudCode = c; scale = 0.94f; x = S * 0.52f; y = S * 0.24f; break;
+            }
+            using (WukongRenderer r = new WukongRenderer(assets))
+            {
+                r.FormStar = star;
+                r.FacingSign = 1f;
+                r.ResetPose(x, y);
+                RealmInfo look = WukongCatalog.Get(star).Look;
+                r.PoseForPicture(pose, at, frames, scale, item.Category == EquipCategory.Robe ? 300f : 0f, look, gear);
+                r.RenderDragon(g, 0, 0, S, S, look, gear, scale, look.SpineCount, 0f, false, 0f);
             }
         }
 

@@ -448,7 +448,7 @@ namespace DesktopDragon3D
                 foreach (PkFighter f in Arena.Fighters)
                 {
                     float dx = f.X - s.X, dy = f.Y - s.Y, far = s.Radius + 40f * f.Size;
-                    if (f != s.Owner && f.Alive && dx * dx + dy * dy < far * far) _chained[f] = _time;
+                    if (f != s.Owner && f.Alive && !InRoots(f) && dx * dx + dy * dy < far * far) _chained[f] = _time;
                 }
                 _fx.Shockwave(px, py, glow, 0.35f, s.Radius * 0.4f);
                 _fx.Sparks(px, py, glow, 20, 640f);
@@ -586,7 +586,7 @@ namespace DesktopDragon3D
                     }
                 all.Sort(delegate(Runner a, Runner b) { return a.Y.CompareTo(b.Y); });
                 float angle = Turned(s.Angle);
-                foreach (Runner r in all) _herd.Draw(canvas, s.Owner.Form, r.Size, angle, r.X, r.Y, r.Step);
+                foreach (Runner r in all) _herd.Draw(canvas, s.Owner, r.Size, angle, r.X, r.Y, r.Step);
             }
         }
 
@@ -624,7 +624,7 @@ namespace DesktopDragon3D
         // Two loops of the chain around somebody it has caught. behind: the half of them that lies behind the body.
         private void Binds(PkFighter f, Graphics g, bool behind)
         {
-            float age = _time - _chained[f], s = K * f.Size, x = SeenX(f.X), y = SeenY(f.Y) + 8f * s;
+            float age = _time - _chained[f], s = K * f.Size * f.Drawn, x = SeenX(f.X), y = SeenY(f.Y) + 8f * s;
             float shut = Math.Max(0f, Math.Min(1f, (age - 0.14f) / 0.16f)), power = shut * Math.Min(1f, f.RootLeft * 5f);
             if (power <= 0.02f) return;
             // Whoever is tied tugs at it now and then.
@@ -653,7 +653,7 @@ namespace DesktopDragon3D
                 g.Flush(FlushIntention.Sync);
             }
             if (f.MirrorLeft <= 0f || !f.Alive) return;
-            float s = K * f.Size, x = SeenX(f.X), y = SeenY(f.Y), age = f.MirrorFull - f.MirrorLeft;
+            float s = K * f.Size * f.Drawn, x = SeenX(f.X), y = SeenY(f.Y), age = f.MirrorFull - f.MirrorLeft;
             // They shoot out a little too far, jerk whenever something strikes them, and draw back into the crown at the end.
             float grown = Math.Min(1f, Math.Min(age / 0.17f, f.MirrorLeft / 0.17f)), swing = 1f + 0.10f * (float)Math.Sin(Math.Min(1f, age / 0.30f) * Math.PI) + 0.10f * Struck(f);
             _horns.Draw(canvas, x, y - 10f * s, HornSize * s * swing, grown);
@@ -691,8 +691,8 @@ namespace DesktopDragon3D
             foreach (PkFighter f in Arena.Fighters)
             {
                 if (f.Kind != MascotKind.Goat) continue;
-                if (f.Unlocked(2) && _horns.Prepare(HornSize * K * f.Size)) break;
-                if (f.Unlocked(3) && _herd.Prepare(f.Form, K * f.Size * HerdSize)) break;
+                if (f.Unlocked(2) && _horns.Prepare(HornSize * K * f.Size * f.Drawn)) break;
+                if (f.Unlocked(3) && _herd.Prepare(f, K * f.Size * HerdSize)) break;
             }
 
             // Embers spring up from whatever burns or gallops.
@@ -865,9 +865,10 @@ namespace DesktopDragon3D
         }
 
         // The parts of them that are painted.
-        private static void PaintGoatIcon(Graphics g, DragonAssetBundle assets, SkillShape shape, float s, Color glow)
+        private static void PaintGoatIcon(Graphics g, DragonAssetBundle assets, SkillShape shape, int fur, float s, Color glow)
         {
-            Bitmap goat = assets.GetGoatPortrait(GoatCatalog.MaxStar);
+            if (shape != SkillShape.Trail && shape != SkillShape.Mirror && shape != SkillShape.Herd && shape != SkillShape.Lap) return;     // somebody else's skill
+            Bitmap goat = assets.GetGoatPortrait(GoatCatalog.MaxStar, fur);
             GraphicsState saved = g.Save();
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             if (shape == SkillShape.Trail) Portrait(g, goat, s * 0.66f, s * 0.42f, s * 0.58f);
@@ -1045,10 +1046,12 @@ namespace DesktopDragon3D
     internal sealed class GoatHerd : IDisposable
     {
         private const int Frames = 16;
+        private const int Most = 10;            // gallops kept, more than there are goats in a room
 
-        // The gallop of one star.
+        // The gallop of one star in one coat.
         private sealed class Gallop
         {
+            public int Star, Fur, Used;
             public readonly PremulTextureBuffer[] Pictures = new PremulTextureBuffer[Frames];       // to the right, level
             public int Made;
             public float Size;
@@ -1057,13 +1060,36 @@ namespace DesktopDragon3D
         }
 
         private readonly DragonAssetBundle _assets;
-        private readonly Gallop[] _stars = new Gallop[GoatCatalog.MaxStar + 1];
+        private readonly List<Gallop> _all = new List<Gallop>();
+        private int _turn;
 
         public GoatHerd(DragonAssetBundle assets) { _assets = assets; }
 
         public void Dispose()
         {
-            foreach (Gallop a in _stars) if (a != null) StopMaking(a);
+            foreach (Gallop a in _all) StopMaking(a);
+            _all.Clear();
+        }
+
+        private Gallop Find(PkFighter f)
+        {
+            int star = Math.Max(1, Math.Min(GoatCatalog.MaxStar, f.Form)), fur = GoatFur.Clamp(f.Gear.SkinCode);
+            foreach (Gallop a in _all) if (a.Star == star && a.Fur == fur) { a.Used = ++_turn; return a; }
+            return null;
+        }
+
+        private Gallop Begin(PkFighter f, float size)
+        {
+            Gallop oldest = Find(f);
+            if (oldest == null && _all.Count >= Most)
+            {
+                oldest = _all[0];
+                foreach (Gallop a in _all) if (a.Used < oldest.Used) oldest = a;
+            }
+            if (oldest != null) { StopMaking(oldest); _all.Remove(oldest); }
+            Gallop made = new Gallop { Star = Math.Max(1, Math.Min(GoatCatalog.MaxStar, f.Form)), Fur = GoatFur.Clamp(f.Gear.SkinCode), Size = size, Used = ++_turn };
+            _all.Add(made);
+            return made;
         }
 
         private static void StopMaking(Gallop a)
@@ -1073,14 +1099,14 @@ namespace DesktopDragon3D
         }
 
         // Makes one more picture, if any are still missing. size: pixels per arena unit. False: all of them are there.
-        public bool Prepare(int star, float size)
+        public bool Prepare(PkFighter f, float size)
         {
-            star = Math.Max(1, Math.Min(GoatCatalog.MaxStar, star));
-            Gallop a = _stars[star];
-            if (a == null || a.Made == Frames && size > a.Size * 1.3f) _stars[star] = a = new Gallop { Size = size };       // it has grown a lot since
+            Gallop a = Find(f);
+            if (a == null || a.Made == Frames && size > a.Size * 1.3f) a = Begin(f, size);       // it has grown a lot since
             if (a.Made >= Frames) return false;
 
-            RealmInfo look = GoatCatalog.Get(star).Look;
+            int star = a.Star;
+            RealmInfo look = GoatCatalog.GetLook(star, a.Fur);
             if (a.Goat == null) a.Goat = new GoatRenderer(_assets) { FormStar = star, FacingSign = 1f };
             RectangleF box = a.Goat.GetFlightBox();
             float scale = 215f / box.Height * a.Size;
@@ -1100,7 +1126,7 @@ namespace DesktopDragon3D
             using (Graphics g = a.Canvas.BeginFrame())
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                a.Goat.RenderDragon(g, 0, 0, w, h, look, new DragonVisualLoadout(), scale, look.SpineCount, 900f, false, 0.3f);
+                a.Goat.RenderDragon(g, 0, 0, w, h, look, new DragonVisualLoadout { SkinCode = a.Fur }, scale, look.SpineCount, 900f, false, 0.3f);
                 a.Canvas.Finish(g);
                 g.Flush(FlushIntention.Sync);
             }
@@ -1124,11 +1150,10 @@ namespace DesktopDragon3D
         }
 
         // One goat of the herd with its middle at (x, y). size: pixels per arena unit. angle: on the screen. step: how many strides it has made.
-        public void Draw(LayeredCanvas canvas, int star, float size, float angle, float x, float y, float step)
+        public void Draw(LayeredCanvas canvas, PkFighter owner, float size, float angle, float x, float y, float step)
         {
-            star = Math.Max(1, Math.Min(GoatCatalog.MaxStar, star));
-            if (_stars[star] == null || _stars[star].Made == 0) Prepare(star, size);
-            Gallop a = _stars[star];
+            Gallop a = Find(owner);
+            if (a == null || a.Made == 0) { Prepare(owner, size); a = Find(owner); }
             PremulTextureBuffer picture = a.Pictures[(int)((step - Math.Floor(step)) * Frames) % Frames % a.Made];
             float tilt = (float)(Math.Asin(Math.Max(-1.0, Math.Min(1.0, Math.Sin(angle)))) * 180.0 / Math.PI), k = size / a.Size;
             using (Matrix m = new Matrix())

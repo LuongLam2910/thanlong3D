@@ -22,6 +22,16 @@ namespace DesktopDragon3D
             return h;
         }
 
+        // The same for any angle, also those that point away from the viewer.
+        public static Heading Round(float angle)
+        {
+            Heading h = new Heading();
+            h.Angle = angle;
+            h.Cos = (float)Math.Cos(angle);
+            h.Sin = (float)Math.Sin(angle);
+            return h;
+        }
+
         // +1 while the right side of the body is the one the viewer sees, -1 for the left side.
         public float NearSide { get { return Cos >= 0f ? 1f : -1f; } }
 
@@ -381,6 +391,8 @@ namespace DesktopDragon3D
         // Takes over a pose that was written straight into the joints.
         private void ReadSpine()
         {
+            _home = false;
+            _slipAge = SlipLasts;
             _turn.Reset(FacingSign);
             Heading h = _turn.HeadingAt(0f);
             for (int i = 0; i < MaxSpineJoints; i++)
@@ -425,8 +437,8 @@ namespace DesktopDragon3D
 
         // ------------------------------------------------------------ the body as a round trunk
 
-        private const int TubePoints = 9;
-        private static readonly float[] TubeHeight = { 9f, 0.98f, 0.80f, 0.42f, 0f, -0.42f, -0.80f, -0.98f, -9f };   // in body radii; 9 = edge of the picture
+        private const int TubePoints = 11;
+        private static readonly float[] TubeHeight = { 9f, 1f, 0.92f, 0.71f, 0.38f, 0f, -0.38f, -0.71f, -0.92f, -1f, -9f };   // in body radii; 9 = edge of the picture
         private readonly V3[] _tubeAt = new V3[MeshStations], _tubeUp = new V3[MeshStations], _tubeUp2 = new V3[MeshStations], _tubeRight = new V3[MeshStations];
         private readonly float[] _tubeJoint = new float[MeshStations];
         private readonly float[,] _tubeV = new float[MeshStations, TubePoints];
@@ -463,7 +475,7 @@ namespace DesktopDragon3D
                     CatmullRom(_depth[j0], _depth[j1], _depth[j2], _depth[j3], t));
                 _mz[s] = Jz[j1] * (1f - t) + Jz[j2] * t;
                 _tubeJoint[s] = j1 - t;
-                Heading h = Heading.Of(_way[j1].Angle + (_way[j2].Angle - _way[j1].Angle) * t);
+                Heading h = Heading.Round(_way[j1].Angle + (_way[j2].Angle - _way[j1].Angle) * t);
                 _tubeRight[s] = new V3(-h.Sin, 0f, h.Cos);
             }
             for (int s = 0; s < MeshStations; s++)
@@ -489,7 +501,9 @@ namespace DesktopDragon3D
                 {
                     float y = p == 0 ? above : (p == TubePoints - 1 ? below : TubeHeight[p] * radius);
                     float z = Math.Abs(y) >= radius ? 0f : (float)Math.Sqrt(radius * radius - y * y);
-                    _tubeV[s, p] = (BodyMeta.CenterY - y) / BodyMeta.TexH;
+                    // Along the ridge and the belly both halves meet; the skin there is taken from a little further in, where it has no holes.
+                    float skinY = Math.Abs(y) == radius ? y * 0.93f : y;
+                    _tubeV[s, p] = (BodyMeta.CenterY - skinY) / BodyMeta.TexH;
                     V3 skin = _tubeAt[s] + _tubeUp[s] * (y * size), out_ = _tubeRight[s] * (z * size);
                     _tubeX[0, s, p] = skin.X + out_.X; _tubeY[0, s, p] = skin.Y + out_.Y;
                     _tubeX[1, s, p] = skin.X - out_.X; _tubeY[1, s, p] = skin.Y - out_.Y;
@@ -498,7 +512,7 @@ namespace DesktopDragon3D
         }
 
         // The trunk between two joints, tail end first; its shadow falls on whatever was drawn before.
-        private void DrawTrunk(PremulTextureBuffer tex, int tailJoint, int headJoint, float scale, int clipW, int clipH)
+        private void DrawTrunk(PremulTextureBuffer tex, int tailJoint, int headJoint, float scale, int clipW, int clipH, bool shadow)
         {
             int first = MeshStations, last = -1;
             for (int s = 0; s < MeshStations; s++)
@@ -511,7 +525,7 @@ namespace DesktopDragon3D
             first = Math.Max(0, first - 1);
             last = Math.Min(MeshStations - 1, last + 1);
             float um = tex.Width - 1.001f, vm = tex.Height - 1.001f;
-            for (int pass = 0; pass < 2; pass++)
+            for (int pass = shadow ? 0 : 1; pass < 2; pass++)
                 for (int s = first; s < last; s++)
                 {
                     float u0 = s / (float)(MeshStations - 1) * um, u1 = (s + 1) / (float)(MeshStations - 1) * um;
@@ -549,7 +563,7 @@ namespace DesktopDragon3D
             LayTrunk(winX, winY, scale, jointCount);
 
             float full = 35f * scale * (UseStarRegaliaDefaults ? DragonCatalog.Get(_dragonStar).BodyThickRatio : 1f) / Math.Max(1f, BodyMeta.Thick);
-            float drawn = Math.Max(4f, (float)Math.Round(full * 50f)) / 50f;
+            float drawn = Math.Max(4f, (float)Math.Round(full * ArtRatio * 50f)) / 50f;
             Bitmap strip = sprites.BodyStrip;
             SkinSurface skin = GetSurface(slots, strip, Math.Max(64f, strip.Width * drawn), Math.Max(16f, strip.Height * drawn));
             for (int c = 0; c < skin.Columns; c++)
@@ -560,13 +574,18 @@ namespace DesktopDragon3D
             }
             PremulTextureBuffer tex = skin.Light(Target, _style, _animTime, 1f, 1f / Math.Max(0.5f, scale), 3);
 
+            if (Loose)
+            {
+                DrawTrunkAtHome(sprites, slots, tex, winX, winY, scale, jointCount, armor, robe, claw, legs, clipW, clipH);
+                return;
+            }
             int tail = jointCount - 1;
             while (tail >= 0)
             {
                 int head = tail;
                 while (head > 0 && _way[head - 1].NearSide == _way[tail].NearSide) head--;
                 for (int k = 0; k < 2; k++) DrawLeg(sprites.Leg, slots, winX, winY, k == 1, -_way[tail].NearSide, legs, head, tail, armor, claw, clipW, clipH);
-                DrawTrunk(tex, tail, head, scale, clipW, clipH);
+                DrawTrunk(tex, tail, head, scale, clipW, clipH, true);
                 if (armor > 0) DrawSpineArmor(winX, winY, jointCount, scale, armor, head, tail);
                 if (robe > 0)
                 {

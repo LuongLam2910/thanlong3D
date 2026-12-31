@@ -21,6 +21,7 @@ namespace DesktopDragon3D
     internal struct DragonCombatStats
     {
         public int MaxHp;
+        public float BodyHp, BodyRegen;     // what star and level alone gave before WithLevelHealth
         public int AttackPower;
         public int Defense;
         public float CritChance;      // 0.05 .. 0.85
@@ -53,7 +54,7 @@ namespace DesktopDragon3D
             int effDragonStar = dragonStar > 0 ? Math.Max(1, Math.Min(DragonCatalog.MaxStar, dragonStar)) : DragonCatalog.StarForLevel(level);
             DragonCombatStats dragonBase = ComputeDragonInternal(level, equipped, effDragonStar);
             if (phoenixStar <= 0)
-                return dragonBase;
+                return WithLevelHealth(dragonBase, effDragonStar, level);
 
             int star = Math.Max(1, Math.Min(PhoenixCatalog.MaxStar, phoenixStar));
             // Phoenix scales strongly by Star (1★ -> 5★), inherits 100% of equipped Breath Weapon,
@@ -94,6 +95,8 @@ namespace DesktopDragon3D
                     nirvanaHeal = 0.70f; nirvanaCd = 28f;
                     break;
             }
+
+            float bodyRegen = regen;
 
             // Shared Breath Weapon multiplier & elemental PvP effect!
             float breathMult = 1.0f;
@@ -148,6 +151,8 @@ namespace DesktopDragon3D
 
             DragonCombatStats ps = new DragonCombatStats();
             ps.PhoenixStar = star;
+            ps.BodyHp = hpStar;
+            ps.BodyRegen = bodyRegen;
             ps.MaxHp = Math.Max(800, (int)Math.Round(hpStar + gearHp + resHp));
             ps.AttackPower = Math.Max(60, (int)Math.Round(atkBase * (1.0f + atkPct) * breathMult + resAtk));
             ps.Defense = Math.Max(40, (int)Math.Round(defStar + gearDef + resDef));
@@ -167,19 +172,32 @@ namespace DesktopDragon3D
             float effHpWithNirvana = ps.MaxHp * (1.0f + nirvanaHeal * 0.65f) * (1.0f + ps.Defense / 600f);
             float edps = ps.AttackPower * (1.0f + ps.CritChance * (ps.CritMultiplier - 1.0f)) * (1.0f + ps.ArmorPen * 0.5f);
             ps.CombatPower = (int)Math.Round(effHpWithNirvana * 0.32f + edps * 4.5f + ps.NirvanaNovaDamage * 0.8f);
-            return ps;
+            return WithLevelHealth(ps, star, level);
+        }
+
+        // The health comes from the star and the level of the mascot; gear adds as much as its card says. Whatever is measured
+        // against health grows with it, so that ordinary fire is worth as much as before. Combat power keeps its old measure.
+        private static DragonCombatStats WithLevelHealth(DragonCombatStats s, int star, int level)
+        {
+            const float GearShare = 1.6f;       // usual gear had made the health this much bigger than star and level alone
+            float grown = SkillBook.HpAt(star, level) / s.BodyHp;
+            s.MaxHp = SkillBook.HpAt(star, level) + Math.Max(0, (int)Math.Round(s.MaxHp - s.BodyHp));
+            s.AttackPower = (int)Math.Round(s.AttackPower * grown / GearShare);
+            s.NirvanaNovaDamage = (int)Math.Round(s.NirvanaNovaDamage * grown / GearShare);
+            s.RegenPerSec += s.BodyRegen * (grown - 1f);
+            return s;
         }
 
         // One line about how strong a star form of the user's own mascot is in the arena.
         public static string GetStarPvpBadge(MascotKind kind, int star, DragonStateData state)
         {
             if (kind == MascotKind.Phoenix) return GetPhoenixStarPvpBadge(star, state);
-            return GetDragonStarPvpBadge(star, state, MascotCatalog.GetHideName(kind));
+            return GetDragonStarPvpBadge(kind, star, state, MascotCatalog.GetHideName(kind));
         }
 
         public static string GetPhoenixStarPvpBadge(int star, DragonStateData state)
         {
-            int lv = state != null ? state.GetCurrentLevel() : 1;
+            int lv = state != null ? state.GetLevelInStar(MascotKind.Phoenix, star) : 1;
             Dictionary<EquipCategory, string> eq = state != null ? state.Equipped : null;
             DragonCombatStats s = Compute(lv, eq, star, state != null ? state.GetDragonStar() : 1);
             return string.Format("Sức đấu {0}★: lực chiến {1:N0} · máu {2:N0} · công {3:N0} · Niết Bàn hồi {4}% máu mỗi {5} giây",
@@ -187,10 +205,10 @@ namespace DesktopDragon3D
                 (int)Math.Round(s.NirvanaHealRatio * 100f), (int)Math.Round(s.NirvanaCooldownSec));
         }
 
-        public static string GetDragonStarPvpBadge(int star, DragonStateData state, string passiveName)
+        public static string GetDragonStarPvpBadge(MascotKind kind, int star, DragonStateData state, string passiveName)
         {
             int clampedStar = Math.Max(1, Math.Min(DragonCatalog.MaxStar, star));
-            int lv = state != null ? state.GetCurrentLevel() : 1;
+            int lv = state != null ? state.GetLevelInStar(kind, clampedStar) : 1;
             Dictionary<EquipCategory, string> eq = state != null ? state.Equipped : null;
             DragonCombatStats s = Compute(lv, eq, 0, clampedStar);
             int drPct = (int)Math.Round(s.DamageReduction * 100f);
@@ -220,7 +238,7 @@ namespace DesktopDragon3D
                 default: starHp = 4750f; starAtkPct = 1.32f; starDef = 920f; starCrit = 0.26f; starRegen = 52f; break;
             }
 
-            float baseHp = starHp + effLv * 24f;
+            float baseHp = starHp + effLv * 24f, bodyHp = baseHp;
             float baseAtk = 96f + effLv * 1.8f;
             float atkPct = starAtkPct;
             float flatDef = starDef + effLv * 3.0f;
@@ -330,6 +348,8 @@ namespace DesktopDragon3D
 
             DragonCombatStats s = new DragonCombatStats();
             s.DragonStar = dStar;
+            s.BodyHp = bodyHp;
+            s.BodyRegen = starRegen;
             s.DamageReduction = dStage.DamageReduction;
             s.MaxHp = Math.Max(500, (int)Math.Round(baseHp));
             s.AttackPower = Math.Max(40, (int)Math.Round(baseAtk * (1.0f + atkPct) * breathMult));
@@ -1450,7 +1470,7 @@ namespace DesktopDragon3D
     {
         public string Uid;
         public string Nickname = "Người chơi";
-        public int Level = 1;
+        public int Level = 1;                // of the mascot it rides out with
         public float DragonScale = 0.75f;
         public int DragonStar = 1;           // 1..5 = the star the friend's dragon (or goat, Pikachu, Ngộ Không) fights with
         public int PhoenixStar = 0;          // 1..5 = the friend is flying a phoenix of that star
@@ -1486,14 +1506,12 @@ namespace DesktopDragon3D
             }
         }
 
-        // Name and colors of the friend's mascot, in the feathers it wears.
+        // Name and colors of the friend's mascot, in the feathers or fur it wears.
         public RealmInfo Look
         {
             get
             {
-                return Kind == MascotKind.Phoenix
-                    ? PhoenixCatalog.GetLook(FormStar, VisualLoadout.SkinCode)
-                    : MascotCatalog.GetLook(Kind, FormStar);
+                return MascotCatalog.GetLook(Kind, FormStar, VisualLoadout.SkinCode);
             }
         }
 
@@ -1536,6 +1554,9 @@ namespace DesktopDragon3D
         // Fighting in the big arena just now, so not on the desktop
         public bool InArena = false;
         public DateTime LastArenaUtc = DateTime.MinValue;
+
+        // A skill has made it invisible for the moment
+        public bool Hidden = false;
 
         // Shield, bonds and the like, as told with the last state. Null: a version of the app without skills.
         public string SkillState = null;
@@ -1583,7 +1604,7 @@ namespace DesktopDragon3D
         public readonly List<RoomChatMessage> ChatMessages = new List<RoomChatMessage>();
         public readonly List<FloatingCombatText> FloatingTexts = new List<FloatingCombatText>();
 
-        public bool InRoom = false;
+        public bool InRoom { get { return _state.InRoom; } set { _state.InRoom = value; } }
         public bool IsOnlineRelay = true;
         public bool IsHost = false;
         public string RoomCode = "";
@@ -1666,7 +1687,7 @@ namespace DesktopDragon3D
             int oldMax = Math.Max(1, LocalMaxHp);
             int pStar = (_state.ActiveMascot == MascotKind.Phoenix) ? _state.GetPhoenixStar() : 0;
             int dStar = _state.GetBattleDragonStar();
-            LocalStats = CombatStatsCalculator.Compute(_state.GetCurrentLevel(), _state.Equipped, pStar, dStar);
+            LocalStats = CombatStatsCalculator.Compute(_state.GetActiveLevel(), _state.Equipped, pStar, dStar);
             LocalMaxHp = LocalStats.MaxHp;
             if (refillHp || LocalHp > LocalMaxHp)
             {
@@ -1803,7 +1824,7 @@ namespace DesktopDragon3D
             if (connected && !wasConnected)
             {
                 string eid = Guid.NewGuid().ToString("N").Substring(0, 8);
-                SendEncryptedPacket("JOIN|" + eid + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname) + "|" + _state.GetCurrentLevel());
+                SendEncryptedPacket("JOIN|" + eid + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname) + "|" + _state.GetActiveLevel());
             }
         }
 
@@ -1867,7 +1888,7 @@ namespace DesktopDragon3D
                 SendEncryptedPacket("MODE|" + eid + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname) + "|" + (enabled ? "1" : "0"));
             }
             AddSystemChat(enabled
-                ? "Bạn đã bật đánh nhau. MENU → PK để đánh bằng chiêu, giữ con lăn chuột và kéo để phun lửa, hoặc bật Tự động đánh."
+                ? "Bạn đã bật đánh nhau. MENU → PK để đánh bằng chiêu, giữ con lăn chuột và kéo để tấn công, hoặc bật Tự động đánh."
                 : "Bạn đã tắt đánh nhau. Mọi người chỉ bay cùng và trò chuyện.");
             NotifyUi();
         }
@@ -2106,10 +2127,10 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}|{29}|{30}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
-                _state.GetCurrentLevel(),
+                _state.GetActiveLevel(),
                 _state.GetActiveScale(),
                 gearCsv,
                 nx, ny, vnx, vny,
@@ -2128,7 +2149,9 @@ namespace DesktopDragon3D
                 _state.GetFormStar(_state.ActiveMascot),
                 _state.ActiveMascot == MascotKind.Pikachu ? _state.GetMascotStar(MascotKind.Pikachu) : 0,
                 SkillState != null ? SkillState() : "-",
-                _state.ActiveMascot == MascotKind.Wukong ? _state.GetMascotStar(MascotKind.Wukong) : 0);
+                _state.ActiveMascot == MascotKind.Wukong ? _state.GetMascotStar(MascotKind.Wukong) : 0,
+                string.Join(",", new string[] { GetEq(EquipCategory.WukongOutfit), GetEq(EquipCategory.WukongCrown), GetEq(EquipCategory.WukongCloud) }),
+                GetEq(EquipCategory.GoatFur));
 
             SendEncryptedPacket(pkt);
         }
@@ -2187,9 +2210,6 @@ namespace DesktopDragon3D
                 peer.Nickname = p[2];
                 int lv;
                 if (int.TryParse(p[3], out lv)) peer.Level = Math.Max(1, Math.Min(200, lv));
-                float sc;
-                if (float.TryParse(p[4], NumberStyles.Float, CultureInfo.InvariantCulture, out sc))
-                    peer.DragonScale = Math.Max(0.28f, Math.Min(2.0f, sc));
 
                 // Parse & authoritatively re-compute combat stats from official ShopCatalog!
                 string[] gIds = p[5].Split(',');
@@ -2203,6 +2223,11 @@ namespace DesktopDragon3D
                 string[] phoenixIds = p.Length >= 25 ? p[24].Split(',') : new string[0];
                 EquipCategory[] phoenixOrder = new EquipCategory[] { EquipCategory.PhoenixPlumage, EquipCategory.PhoenixArmor, EquipCategory.PhoenixCrown };
                 for (int k = 0; k < phoenixOrder.Length && k < phoenixIds.Length; k++) WearIfReal(peer, phoenixOrder[k], phoenixIds[k]);
+                string[] wukongIds = p.Length >= 31 ? p[30].Split(',') : new string[0];
+                EquipCategory[] wukongOrder = new EquipCategory[] { EquipCategory.WukongOutfit, EquipCategory.WukongCrown, EquipCategory.WukongCloud };
+                for (int k = 0; k < wukongOrder.Length && k < wukongIds.Length; k++) WearIfReal(peer, wukongOrder[k], wukongIds[k]);
+
+                if (p.Length >= 32) WearIfReal(peer, EquipCategory.GoatFur, p[31]);
 
                 int star = 0;
                 if (p.Length >= 22) int.TryParse(p[21], out star);
@@ -2229,6 +2254,9 @@ namespace DesktopDragon3D
                 if (p.Length >= 27) int.TryParse(p[26], out picked);
                 peer.PickedStar = Math.Max(0, Math.Min(MascotCatalog.MaxStar, picked));
 
+                // Not the size it tells (p[4]): older versions still let everybody pick one.
+                peer.DragonScale = MascotCatalog.RoomScaleAt(peer.Kind, peer.Level);
+
                 RealmInfo pr = CombatStatsCalculator.GetRealmForLevel(peer.Level, peer.Kind == MascotKind.Dragon ? peer.FormStar : peer.DragonStar);
                 peer.VisualLoadout = DragonVisualLoadout.FromDictionary(peer.EquippedMap, pr, peer.Kind);
                 peer.Stats = CombatStatsCalculator.Compute(peer.Level, peer.EquippedMap, peer.PhoenixStar, peer.DragonStar);
@@ -2246,8 +2274,9 @@ namespace DesktopDragon3D
                 if (int.TryParse(p[13], out fir)) peer.IsBreathingFire = (fir == 1);
                 if (float.TryParse(p[14], NumberStyles.Float, CultureInfo.InvariantCulture, out anx)) peer.AimNormX = Clamp01(anx);
                 if (float.TryParse(p[15], NumberStyles.Float, CultureInfo.InvariantCulture, out any)) peer.AimNormY = Clamp01(any);
-                if (int.TryParse(p[16], out chp)) peer.CurrentHp = Math.Max(0, Math.Min(peer.MaxHp, chp));
-                if (int.TryParse(p[17], out mhp)) { /* MaxHp verified locally from peer.Stats */ }
+                // Its full health is worked out here. What it tells counts as a part of its own full health, which is another one in older versions.
+                if (int.TryParse(p[16], out chp) && int.TryParse(p[17], out mhp))
+                    peer.CurrentHp = chp <= 0 ? 0 : Math.Max(1, (int)Math.Round(peer.MaxHp * Math.Min(1.0, chp / (double)Math.Max(1, mhp))));
                 if (float.TryParse(p[18], NumberStyles.Float, CultureInfo.InvariantCulture, out resp)) peer.RespawnTimer = Math.Max(0f, resp);
                 if (int.TryParse(p[19], out kl)) peer.Kills = Math.Max(0, kl);
                 if (p.Length >= 21 && int.TryParse(p[20], out dtCount)) peer.Deaths = Math.Max(0, dtCount);
@@ -2549,7 +2578,7 @@ namespace DesktopDragon3D
             float bestD2 = float.MaxValue;
             foreach (RemoteDragonPeer p in Peers.Values)
             {
-                if (p.InArena || p.RespawnTimer > 0f || p.CurrentHp <= 0) continue;
+                if (p.InArena || p.Hidden || p.RespawnTimer > 0f || p.CurrentHp <= 0) continue;
                 float ex = scr.Left + p.SmoothNormX * scr.Width;
                 float ey = scr.Top + p.SmoothNormY * scr.Height;
                 float d2 = (ex - myX) * (ex - myX) + (ey - myY) * (ey - myY);
@@ -2617,8 +2646,8 @@ namespace DesktopDragon3D
             sGod.Equipped[EquipCategory.Eyes] = "eye_divine";
             sGod.Equipped[EquipCategory.Claws] = "claw_sovereign";
 
-            DragonCombatStats stNewbie = CombatStatsCalculator.Compute(sNewbie.GetCurrentLevel(), sNewbie.Equipped, 0);
-            DragonCombatStats stGod = CombatStatsCalculator.Compute(sGod.GetCurrentLevel(), sGod.Equipped, 0);
+            DragonCombatStats stNewbie = CombatStatsCalculator.Compute(sNewbie.GetActiveLevel(), sNewbie.Equipped, 0);
+            DragonCombatStats stGod = CombatStatsCalculator.Compute(sGod.GetActiveLevel(), sGod.Equipped, 0);
             DragonCombatStats stPhoenix1 = CombatStatsCalculator.Compute(1, sNewbie.Equipped, 1);
             DragonCombatStats stPhoenix5 = CombatStatsCalculator.Compute(30, sGod.Equipped, 5);
 

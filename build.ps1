@@ -23,9 +23,9 @@ $resArgs = @(
     "/unsafe",
     "/reference:System.dll,System.Core.dll,System.Security.dll,System.Drawing.dll,System.Windows.Forms.dll",
     "/resource:$dir\assets\body_meta.cfg,body_meta.cfg",
-    "/resource:$dir\assets\cloud_nest.png,cloud_nest.png",
     "/resource:$dir\assets\shop_icons_atlas.png,shop_icons_atlas.png",
-    "/resource:$dir\assets\shop_icons_phoenix.png,shop_icons_phoenix.png"
+    "/resource:$dir\assets\shop_icons_phoenix.png,shop_icons_phoenix.png",
+    "/resource:$dir\assets\shop_icons_wukong.png,shop_icons_wukong.png"
 )
 
 for ($p = 0; $p -lt 9; $p++) {
@@ -55,8 +55,7 @@ foreach ($file in "pikachu_idle_1.jpg", "pikachu_idle_1_alpha.png") { $resArgs +
 for ($s = 1; $s -le 5; $s++) {
     foreach ($file in "pikachu_portrait_$s.png", "pikachu_fly_$s.jpg", "pikachu_fly_${s}_alpha.png",
         "pikachu_sleep_$s.jpg", "pikachu_sleep_${s}_alpha.png", "pikachu_thunder_$s.jpg", "pikachu_thunder_${s}_alpha.png",
-        "wukong_idle_$s.png", "wukong_run_$s.jpg", "wukong_run_${s}_alpha.png",
-        "wukong_kick_$s.jpg", "wukong_kick_${s}_alpha.png", "wukong_jump_$s.jpg", "wukong_jump_${s}_alpha.png") {
+        "wukong_idle_$s.png", "wukong_skin_$s.png", "wukong_mask_$s.png") {
         $resArgs += "/resource:$dir\assets\$file,$file"
     }
 }
@@ -76,10 +75,23 @@ $resArgs += "$dir\MascotWardrobe.cs"
 $resArgs += "$dir\MascotTurn.cs"
 $resArgs += "$dir\ShopIcons.cs"
 $resArgs += "$dir\PhoenixMascot.cs"
+$resArgs += "$dir\GoatFur.cs"
 $resArgs += "$dir\GoatMascot.cs"
 $resArgs += "$dir\PictureMascot.cs"
 $resArgs += "$dir\PikachuMascot.cs"
+$resArgs += "$dir\CloudBank.cs"
+$resArgs += "$dir\NestCloud.cs"
+$resArgs += "$dir\DragonStroll.cs"
+$resArgs += "$dir\WukongRig.cs"
+$resArgs += "$dir\WukongGear.cs"
+$resArgs += "$dir\WukongBody.cs"
+$resArgs += "$dir\WukongMoves.cs"
 $resArgs += "$dir\WukongMascot.cs"
+$resArgs += "$dir\WukongFlight.cs"
+$resArgs += "$dir\WukongAttack.cs"
+$resArgs += "$dir\WukongArts.cs"
+$resArgs += "$dir\WukongSkills.cs"
+$resArgs += "$dir\WukongPeaches.cs"
 $resArgs += "$dir\MascotCatalog.cs"
 $resArgs += "$dir\GiftCodes.cs"
 $resArgs += "$dir\PortalSurface.cs"

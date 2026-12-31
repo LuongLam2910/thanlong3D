@@ -531,7 +531,7 @@ namespace DesktopDragon3D
             _stage.Bounds = new Rectangle(236, 50, Width - 248, 422);
             Controls.Add(_stage);
 
-            Button fire = DragonShopForm.MakeFlatBtn("Thử phun lửa", new Point(12, 480), new Size(104, 30), Color.FromArgb(128, 52, 24));
+            Button fire = DragonShopForm.MakeFlatBtn("Thử tấn công", new Point(12, 480), new Size(104, 30), Color.FromArgb(128, 52, 24));
             fire.Click += delegate { _stage.TriggerPreviewBreath(); };
             Controls.Add(fire);
             Button sleep = DragonShopForm.MakeFlatBtn("Ngủ / thức", new Point(122, 480), new Size(104, 30), Color.FromArgb(64, 48, 102));
