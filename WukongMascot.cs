@@ -133,6 +133,7 @@ namespace DesktopDragon3D
             _posed = _rested = false;
             ResetFlight();
             ResetAttack();
+            ResetArt();
         }
 
         public override void PlayEvolution(float scale)
@@ -143,13 +144,14 @@ namespace DesktopDragon3D
 
         public override void FollowFighter(PkFighter f)
         {
-            if (f == null) { _followed = null; return; }
+            if (f == null) { _followed = null; _artClip = null; return; }
             if (f != _followed) { _followed = f; _castsSeen = f.Casts; }
             if (f.Casts == _castsSeen) return;
             _castsSeen = f.Casts;
-            SkillShape shape = f.Skill(f.LastCast).Shape;
-            if (shape == SkillShape.Dash) _actor.Play(WukongMoves.Jump, 18f);
-            else Strike(shape == SkillShape.Blast ? WukongMoves.Smash : WukongMoves.Round);
+            MascotSkill skill = f.Skill(f.LastCast);
+            _artClip = null;
+            if (skill.Shape == SkillShape.Dash) _actor.Play(WukongMoves.Jump, 18f);
+            else if (!Perform(f, skill)) Strike(skill.Shape == SkillShape.Blast ? WukongMoves.Smash : WukongMoves.Round);
         }
 
         public override void StepKinematics(
@@ -157,9 +159,11 @@ namespace DesktopDragon3D
             float scale, int jointCount, float speed, int whiskerCode, PointF perch, RealmInfo realm)
         {
             base.StepKinematics(dt, headX, headY, headAng, scale, jointCount, speed, whiskerCode, perch, realm);
+            StepArt(dt);
             StepFlight(dt, speed, scale);
             ChooseMove(dt);
             Act(dt, speed);
+            ShowStaff();
             StepWaves(dt);
             ReachOut();
         }
@@ -168,6 +172,7 @@ namespace DesktopDragon3D
         private void ChooseMove(float dt)
         {
             bool rests = PerchBlend >= 0.5f;
+            if (Whirling) { _actor.Play(WukongMoves.Cyclone, 18f); return; }
             if (_fighting > 0f && !rests)
             {
                 if (_actor.Open || !IsBlow(_actor.Clip) && _actor.Clip != WukongMoves.Jump) NextBlow();
@@ -225,7 +230,7 @@ namespace DesktopDragon3D
         private void Act(float dt, float speed)
         {
             float moving = (float)Math.Sqrt(_velX * _velX + _velY * _velY), pace = moving < 40f ? speed : moving;
-            float rate = _actor.Clip == WukongMoves.Whirl ? 0.85f + 0.55f * _rush : IsBlow(_actor.Clip) ? 1.12f : 1f;
+            float rate = _actor.Clip == WukongMoves.Whirl ? 0.85f + 0.55f * _rush : _actor.Clip != null && _actor.Clip == _artClip ? _artRate : IsBlow(_actor.Clip) ? 1.12f : 1f;
             _actor.RunHaste = Math.Min(1f, pace / 520f);
             float left = Math.Min(dt, 0.1f);
             if (!_posed) StandStill();
@@ -243,7 +248,7 @@ namespace DesktopDragon3D
                 PoseBody();
                 Remember(h);
                 WukongClip c = _actor.Clip;
-                if (c != null && c.Hit >= 0f && before < c.Hit && _actor.Time >= c.Hit) Hit(c);
+                if (c != null && c != _artClip && c.Hit >= 0f && before < c.Hit && _actor.Time >= c.Hit) Hit(c);
             }
             while (left > 0.00001f);
 
@@ -276,7 +281,9 @@ namespace DesktopDragon3D
             _pose[WukongPose.BEND] += _bent * 57f;
             _pose[WukongPose.PITCH] += _bent * 34f;
             _pose[WukongPose.HPITCH] -= _bent * 50f;
+            _pose[WukongPose.TURN] += _turned;
             _body.Pose(_pose, _yaw, _leant * face);
+            HoldStaff();
             _posed = true;
         }
 
@@ -378,7 +385,7 @@ namespace DesktopDragon3D
             if (_ride > 0.3f && _star != 5) HeadRoom = Math.Max(HeadRoom, (JointY - 0.10f) * side);
             float cloud = Smooth(0f, 1f, _ride);
             if (cloud > 0.01f || _wake.Count > 0) DrawCloudBehind(x, y, cloud, realm);
-            else DrawFootShade(x, y);
+            else if (!_bare) DrawFootShade(x, y);
             DrawTrail(x, y, false, clipW, clipH);
             _batch.Clear();
             V3 at = OnScreen(new V3(), x, y);

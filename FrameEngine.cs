@@ -525,8 +525,29 @@ namespace DesktopDragon3D
             return w;
         }
 
+        // Lays another surface over this one, thinner than it is (256 = as it is). It must stay as it is until this one is finished.
+        public void Overlay(LayeredCanvas other, int left, int top, int alpha)
+        {
+            Add(top, top + other.Height, delegate(int from, int to)
+            {
+                int first = Math.Max(0, left), last = Math.Min(Width, left + other.Width);
+                for (int y = from; y < to; y++)
+                {
+                    int* s = other.Row(y - top) - left, d = Row(y);
+                    for (int x = first; x < last; x++) if (s[x] != 0) d[x] = Over(Thin((uint)s[x], (uint)alpha), (uint)d[x]);
+                }
+            });
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint Thin(uint c, uint alpha)
+        {
+            return ((c & 0x00FF00FFu) * alpha >> 8 & 0x00FF00FFu) | ((c >> 8 & 0x00FF00FFu) * alpha & 0xFF00FF00u);
+        }
+
         // Draws a picture moved, turned and mirrored by m, with bicubic filtering so it stays sharp while it turns.
-        public void DrawSprite(PremulTextureBuffer tex, Matrix m, float left, float top)
+        // alpha: 256 = as it is, less = thinner.
+        public void DrawSprite(PremulTextureBuffer tex, Matrix m, float left, float top, int alpha = 256)
         {
             float[] e = m.Elements;
             float det = e[0] * e[3] - e[1] * e[2];
@@ -577,6 +598,7 @@ namespace DesktopDragon3D
                             }
                             uint c = Quick ? SampleLinear(texels, tex.Width, tex.Height, tu, tv) : SampleCubic(texels, tex.Width, tex.Height, tu, tv, weights);
                             if (c == 0u) continue;
+                            if (alpha < 256) c = Thin(c, (uint)alpha);
                             d[i] = c >= 0xFF000000u ? (int)c : Over(c, (uint)d[i]);
                         }
                     }

@@ -120,7 +120,7 @@ namespace DesktopDragon3D
             V3 a = _body.StaffEnd(1f), b = _body.StaffEnd(-1f);
             Mark m = new Mark();
             m.A = a; m.B = b; m.Time = _now;
-            if (_markCount > 0 && dt > 0f)
+            if (_markCount > 0 && dt > 0f && _held <= 0f)      // a skill has a trail of its own
             {
                 Mark last = _marks[(_markCount - 1) & 63];
                 float v = Math.Max((a - last.A).Length, (b - last.B).Length) / dt;

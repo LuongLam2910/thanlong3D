@@ -459,7 +459,7 @@ namespace DesktopDragon3D
         // ------------------------------------------------------------ thrown up into the air
 
         // The jet that carries somebody, the air rushing past and a whirl around the body. t: 0 just thrown up .. 1 down again;
-        // floor: where that one was standing.
+        // floor: where that one was standing. kind < 0: a staff did it, so light alone and no flames.
         public void Airborne(float x, float y, float floor, float size, float t, int kind, Color glow, int seed)
         {
             float power = Math.Min(1f, Math.Min(t * 14f, (1f - t) * 7f)), up = Math.Max(0f, 1f - t * 2f), down = Math.Max(0f, t * 2f - 1f);
@@ -471,7 +471,7 @@ namespace DesktopDragon3D
             {
                 float top = y + size * 0.45f;
                 _lights.Beam(new PointF[] { new PointF(x, under), new PointF(x + Wave(13.0, seed) * size * 0.06f, (under + top) * 0.5f), new PointF(x, top) }, new float[] { size * 0.30f, size * 0.20f, size * 0.10f }, Hot(glow, 0.55f), glow, 0.75f * up * power);
-                for (int i = -1; i <= 1; i++)
+                for (int i = -1; i <= 1 && kind >= 0; i++)
                     AddFlame(kind, (int)(_animTime * 26.0) + i * 5 + seed + 5, x + i * size * 0.42f, y + size * (0.72f - 0.10f * Math.Abs(i)), size * 1.7f, size * 0.72f, 1.57f - i * 0.26f, (int)(225f * Math.Min(1f, up * 1.8f) * power), _w, _h);
             }
             // The air: behind it on the way up, over it on the way down.
@@ -633,12 +633,12 @@ namespace DesktopDragon3D
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(0, 0, s, s), Mix(glow, Color.FromArgb(24, 10, 26), 0.72f), Color.FromArgb(18, 8, 24), 60f))
                         g.FillRectangle(b, 0, 0, s, s);
-                    if (skill.Staff) PaintStaffIcon(g, canvas, assets, skill.Shape, skill.Stun > 0f, s, breathCode);
+                    if (skill.Staff) PaintStaffIcon(g, canvas, assets, skill.Shape, s, breathCode);
                     else PaintGoatIcon(g, assets, skill.Shape, s, glow);
                     if (skill.Toss > 0f) RockArt.Volcano(canvas, mid, s * 0.62f, s * 0.34f, 1f, 9f, true, glow, 4);
                     fx.Draw(g, canvas, 0, 0, true, delegate
                     {
-                        if (skill.Staff) { fx.StaffIcon(skill.Shape, skill.Stun > 0f, s, glow); return; }
+                        if (skill.Staff) { fx.StaffIcon(skill.Shape, s, glow); return; }
                         switch (skill.Shape)
                         {
                             case SkillShape.Bolt:

@@ -2002,6 +2002,7 @@ namespace DesktopDragon3D
             }
 
             byte alpha = (peer.RespawnTimer > 0.05f || peer.CurrentHp <= 0) ? (byte)95 : (byte)250;
+            if (fighter != null) alpha = (byte)(alpha * fighter.Shown);
             _canvas.Push(Handle, winX, winY, alpha);
         }
 
@@ -2836,6 +2837,7 @@ namespace DesktopDragon3D
             }
 
             float respawnDim = (_room != null && _room.InRoom && _room.PvpEnabled && _room.LocalRespawnTimer > 0.05f) ? 0.38f : 1.0f;
+            if (fighter != null) respawnDim *= fighter.Shown;       // out of sight for the others, a shadow for its owner
             byte finalAlpha = (byte)Math.Round(_state.DragonOpacity * respawnDim * Math.Max(0f, Math.Min(1f, _offScreenVisibility)));
             _canvas.Push(Handle, winX, winY, finalAlpha);
         }

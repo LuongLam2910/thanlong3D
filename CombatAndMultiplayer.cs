@@ -1525,6 +1525,9 @@ namespace DesktopDragon3D
         public bool InArena = false;
         public DateTime LastArenaUtc = DateTime.MinValue;
 
+        // A skill has made it invisible for the moment
+        public bool Hidden = false;
+
         // Shield, bonds and the like, as told with the last state. Null: a version of the app without skills.
         public string SkillState = null;
         public int StateCount = 0;
@@ -2541,7 +2544,7 @@ namespace DesktopDragon3D
             float bestD2 = float.MaxValue;
             foreach (RemoteDragonPeer p in Peers.Values)
             {
-                if (p.InArena || p.RespawnTimer > 0f || p.CurrentHp <= 0) continue;
+                if (p.InArena || p.Hidden || p.RespawnTimer > 0f || p.CurrentHp <= 0) continue;
                 float ex = scr.Left + p.SmoothNormX * scr.Width;
                 float ey = scr.Top + p.SmoothNormY * scr.Height;
                 float d2 = (ex - myX) * (ex - myX) + (ey - myY) * (ey - myY);

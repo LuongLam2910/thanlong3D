@@ -191,6 +191,14 @@ namespace DesktopDragon3D
         public static readonly WukongClip Round = new WukongClip("round", false, 0.36f, 0.62f,
             "0 guard; 0.13 HX=-20 HY=270 HZ=92 ST=80 SP=120 SA=0 GR=-70 GL=-116 ONL=1 TWIST=44 PY=-60 BEND=10 HYAW=-40; 0.24 HX=96 HY=280 HZ=70 ST=88 SP=40 TWIST=6 TURN=-70 AIR=12 PY=-46 HYAW=-10 SLEN=1.05;0.36 HX=124 HY=284 HZ=44 ST=90 SP=20 TURN=-200 AIR=26 FX=30 FY=20 RX=-20 RY=30; 0.48 TURN=-320 AIR=10 FX=44 FY=4 RX=-44 RY=8 SLEN=1.12; 0.56 HX=146 HY=250 HZ=6 ST=94 SP=-4 TURN=-360 AIR=0 PY=-70 BEND=20 RY=0 FY=0; 0.68 PY=-62 SLEN=1 ST=96; 0.88 guard TURN=-360; 0.95 guard TURN=-360");
 
+        // A leap, and down again with the staff planted upright in the ground.
+        public static readonly WukongClip Plant = new WukongClip("plant", false, 0.36f, 0.62f,
+            "0 guard; 0.08 PY=-80 PX=-6 BEND=24 PITCH=10 HPITCH=-12 HX=34 HY=226 HZ=42 ST=14 SP=0 SA=0 GR=-14 GL=-68 ONL=1; 0.20 AIR=84 PY=-2 PX=0 BEND=-8 PITCH=-4 HPITCH=10 HX=32 HY=356 HZ=30 ST=-4 GR=-40 GL=-94 RX=-30 RY=30 RP=26 FX=26 FY=46 FP=16 SLEN=1.35;" +
+            "0.28 AIR=66 BEND=6 HY=344; 0.36 AIR=0 PY=-82 PX=8 BEND=26 PITCH=12 HPITCH=-22 HX=66 HY=196 HZ=18 ST=0 GR=-104 GL=-160 RX=-46 RY=0 RP=0 FX=52 FY=0 FP=0 KR=34 KL=26 SLEN=1.55; 0.46! PY=-78 BEND=22; 0.60 PY=-58 BEND=14 GR=-60 GL=-100 SLEN=1.15; 0.80 guard; 0.90 guard");
+        // Round and round with the staff, arms out, knees bent. The turning itself is done by whoever plays it.
+        public static readonly WukongClip Cyclone = new WukongClip("cyclone", true, -1f, -1f,
+            "0 guard PY=-50 PX=0 BEND=4 PITCH=0 YAW=0 TWIST=10 HYAW=0 HPITCH=2 HX=58 HY=262 HZ=62 ST=90 SP=0 SA=0 GR=0 ONL=0 LX=8 LY=286 LZ=-112 RX=-16 RZ=30 RP=22 RT=20 FX=18 FZ=-24 FP=8 FT=10 KR=40 KL=30 ER=60 EL=60 OPEN=0; 0.25 PY=-42 AIR=8 LY=296 RY=8; 0.5 PY=-50 AIR=0 LY=286 RY=0");
+
         public static readonly WukongClip Guard = new WukongClip("guard", true, -1f, -1f,
             "0 guard; 0.7 PY=-28 BEND=5 HY=252 ST=55 HYAW=-11 TWIST=14; 1.4 PY=-36 BEND=9 HY=244 ST=60 HYAW=-16 TWIST=18; 2.1 guard");
         // A somersault with drawn up legs.

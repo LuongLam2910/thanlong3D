@@ -135,6 +135,8 @@ namespace DesktopDragon3D
         public GearFrame Root, Pelvis, Chest, HeadAt;
         public V3 HandR, HandL, StaffMiddle, StaffDir;
         public float StaffSize = 1f;
+        public V3 Aim;                  // where a skill points the staff; nowhere = as the pose has it
+        public bool HideStaff;          // somebody else draws it just now
         private float _open;
         private readonly GearFrame[] _spine = new GearFrame[TorsoRows];
         private readonly V3[] _shoulder = new V3[2], _elbow = new V3[2], _wrist = new V3[2], _hip = new V3[2], _knee = new V3[2], _ankle = new V3[2], _toe = new V3[2], _armPole = new V3[2], _legPole = new V3[2];
@@ -242,6 +244,7 @@ namespace DesktopDragon3D
             V3 ahead = Root.F * (float)Math.Cos(sp) + Root.S * (float)Math.Sin(sp), across = Root.S * (float)Math.Cos(sp) - Root.F * (float)Math.Sin(sp);
             V3 upright = Root.U * (float)Math.Cos(sa) + across * (float)Math.Sin(sa);
             StaffDir = (upright * (float)Math.Cos(th) + ahead * (float)Math.Sin(th)).Unit();
+            if (Aim.X != 0f || Aim.Y != 0f || Aim.Z != 0f) StaffDir = Aim;
             StaffSize = p[WukongPose.SLEN];
             _open = Math.Max(0f, 1f - 3f * p[WukongPose.ONL]);
             V3 right = Root.At(p[WukongPose.HX], p[WukongPose.HY], p[WukongPose.HZ]);
@@ -268,6 +271,9 @@ namespace DesktopDragon3D
             HeadAt = _spine[0].Then(4f, 2f, 0f, Rad(p[WukongPose.HYAW]), Rad(p[WukongPose.HPITCH] - 0.55f * p[WukongPose.BEND]), Rad(p[WukongPose.HROLL]), 1f);
             HeadAt = HeadAt.Then(7f, 34f, 0f, 0f, 0f, 0f, 1f);
         }
+
+        // A place as the numbers of a pose tell it.
+        public V3 InRoot(V3 p) { V3 d = p - Root.O; return new V3(V3.Dot(d, Root.F), V3.Dot(d, Root.U), V3.Dot(d, Root.S)); }
 
         private static V3 Turn(V3 v, float c, float s) { return new V3(v.X * c - v.Y * s, v.X * s + v.Y * c, v.Z); }
 
@@ -458,7 +464,7 @@ namespace DesktopDragon3D
             for (int i = 0; i < 2; i++) SkinRibbon(_ribbon[i], i);
             SkinTail();
             if (HasFeathers) for (int i = 0; i < 2; i++) SkinFeather(_feather[i]);
-            if (StaffCode == 0) SkinStaff();
+            if (StaffCode == 0 && !HideStaff) SkinStaff();
             if (RobeCode > 0) SkinCape();
             batch.Add(Weave, _n * 90);
             AddGear(batch);
@@ -838,7 +844,7 @@ namespace DesktopDragon3D
             if (HasFeathers) batch.Add(WukongGear.PhoenixCrown, Placed(HeadAt, -4f, 41f, 0f, 0.70f), 0);
             if (CrownCode == 1) batch.Add(WukongGear.Circlet, Placed(HeadAt, 1f, 11f, 0f, 1.06f), 0);
             if (CrownCode >= 3) batch.Add(GearModels.Hat(CrownCode == 3 ? 2 : 4), Placed(HeadAt, 0f, 15f, 0f, 1.36f), 0);
-            if (StaffCode > 0)
+            if (StaffCode > 0 && !HideStaff)
             {
                 V3 way = StaffDir, out_ = V3.Cross(way, Math.Abs(way.Z) < 0.9f ? new V3(0f, 0f, 1f) : new V3(1f, 0f, 0f)).Unit();
                 GearFrame f = new GearFrame();

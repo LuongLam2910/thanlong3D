@@ -43,10 +43,10 @@ namespace DesktopDragon3D
         {
             _runTime = _running ? _runTime + dt : 0f;
             _stillTime = _running ? 0f : _stillTime + dt;
-            if (PerchBlend >= 0.5f) return false;
+            if (PerchBlend >= 0.5f || _onFeet || Whirling) return false;
             if (_followed == null) return true;
             if (_fighting > 0f || IsBlow(_actor.Clip) && !_actor.Open) return _riding;
-            return _followed.DashLeft > 0f || _runTime > 0.45f || _riding && _stillTime < 0.25f;
+            return _followed.DashLeft > 0f && _followed.HiddenLeft <= 0f || _runTime > 0.45f || _riding && _stillTime < 0.25f;
         }
 
         private void StepFlight(float dt, float speed, float scale)

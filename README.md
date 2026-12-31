@@ -67,7 +67,7 @@
 - **Điều khiển**: linh thú bay theo chuột, giữ chuột trái để phun lửa thường, giữ `Q W E R` để xem tầm chiêu rồi thả ra để tung (chuột phải để thôi), `B` về tổ hồi mana. Trỏ vào đối thủ thì linh thú giữ khoảng cách để ngắm.
 - **Đánh được mọi người trong phòng**, kể cả bạn chưa bấm PK: họ vẫn thấy chiêu, mất máu và bị trói như thường. Cả hai bên cần cùng phiên bản; bạn nào dùng bản cũ thì trên đầu hiện chữ nhắc cập nhật.
 - **Máu, hồi sinh, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
-- **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; dê: `Q` 8% mỗi giây; Pikachu: `W` 12%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
+- **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; dê: `Q` 8% mỗi giây; Pikachu: `W` 12%; Ngộ Không: `Q` 15% khi trúng cả 3 cú, `E` 10%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
 - **Linh thú càng to, chiêu càng to và càng xa**, áp dụng cho mọi con. To gấp đôi thì chiêu rộng gấp đôi và xa gấp rưỡi, sát thương giữ nguyên; bù lại thân to cũng dễ bị trúng hơn. Cỡ tính theo sao và mục **Cỡ linh thú** trong `MENU`; ở võ đài chỉ tính theo sao.
 - Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 250 • 2★ 375 • 3★ 563 • 4★ 844 • 5★ 1.266, tự hồi 0,5% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Đánh dồn dập thì một bình được khoảng 10 `Q`, 5 `W`, 5 `E`, 2 `R` cộng lại, chừng 30 đến 40 giây.
 - **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, và máu theo cấp sao: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, trang bị không cộng máu, công, giáp.
@@ -95,10 +95,10 @@
 
 | Ngộ Không | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
-| `Q` | **Côn Khí Phá Không**: vung gậy đánh ra một luồng côn khí bay thẳng, mất 15% máu | 2% | 2 giây |
-| `W` | **Định Hải Thần Châm**: gậy khổng lồ từ trời giáng xuống một vùng, làm chậm 35% và mất 10% máu | 4% | 4,5 giây |
+| `Q` | **Như Ý Tam Côn**: bấm 3 lần, mỗi lần một cú gậy phóng to. Lần 1 nện thẳng một vệt chữ nhật (4% máu), lần 2 quét hình nón (5%), lần 3 dựng vòng cột quanh mình (6%). Đứng ở rìa (lần 1, 2) hoặc ở giữa (lần 3) thì bị hất tung. Mỗi cú có 2,5 giây để bấm tiếp | 3% một lần cho cả 3 cú | 3 giây |
+| `W` | **Thân Ngoại Hóa Thân**: lướt về phía con trỏ, để lại vệt bóng vàng, rồi tàn hình 1,5 giây (5★: 2 giây). Phân thân đứng lại chỗ cũ đánh lừa đối thủ, hết giờ thì quét gậy, ai đứng gần mất 10% máu. Ra chiêu, phun lửa hoặc bị khống chế thì lộ mình | 4% | 7 giây |
 | `E` | **Cân Đẩu Vân**: lộn nhào trên mây lướt về phía con trỏ, húc trúng mất 10% máu | 6% | 7 giây |
-| `R` | **Đại Náo Thiên Cung**: sáu cây gậy cắm thành vòng rồi gậy như ý to bằng cột trời giáng xuống giữa, làm choáng 0,7 giây và mất 50% máu | 20% | 22,5 giây |
+| `R` | **Đại Náo Thiên Cung**: xoay tròn cùng cây gậy trong 2 giây, vừa xoay vừa chạy nhanh hơn 20%, ai ở trong vòng xoay suốt mất 50% máu; bị choáng thì dừng | 20% | 22,5 giây |
 
 Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app.
 
@@ -212,7 +212,8 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `WukongMoves.cs`: Các động tác (đứng, bay, múa gậy, năm đòn côn, chạy, nhảy, ngồi, ngủ) và cách nối mượt giữa chúng.
 - `WukongGear.cs`: Kim cô, mũ phượng và sáu cây thiết bổng bằng kim loại.
 - `WukongAttack.cs`: Liên hoàn côn, lưỡi côn khí và vệt sáng của gậy.
-- `WukongSkills.cs`: Hình ảnh bốn chiêu PK: côn khí, gậy khổng lồ, vòng gậy và cú lướt mây.
+- `WukongSkills.cs`: Luật và hình ảnh các chiêu PK của Ngộ Không: ba cú gậy, vòng cột, vệt bóng vàng, phân thân, vòng xoay và cú lướt mây.
+- `WukongArts.cs`: Động tác trên thân 3D khi ra chiêu: cây gậy phóng to trong tay, dựng cột, xoay người và phân thân.
 - `WukongFlight.cs`: Cân đẩu vân: lộn lên mây, nhún theo lò xo, vệt mây và vệt gió.
 - `CloudBank.cs`: Dựng đám mây 3D có ánh sáng từ nhiều khối tròn hòa vào nhau.
 - `MascotTurn.cs`: Quay đầu trái/phải của rồng, phượng hoàng và dê: đầu vòng qua phía người xem, cổ, thân và đuôi lần lượt theo sau; dựng khối cho ảnh phẳng trong lúc quay.

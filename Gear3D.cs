@@ -523,6 +523,24 @@ namespace DesktopDragon3D
             _points = Vertices.ToArray();
         }
 
+        // The same piece, but thicker: "low" times as thick at -half, "high" times at +half. into: one made before that is no longer needed.
+        public GearMesh Swollen(GearMesh into, float half, float low, float high)
+        {
+            GearVertex[] from = Points;
+            GearMesh m = into == null ? new GearMesh() : into;
+            if (m._points == null || m._points.Length != from.Length) m._points = new GearVertex[from.Length];
+            m._indices = _indices; m._skins = _skins; m._solids = _solids; m._groups = _groups;
+            for (int i = 0; i < from.Length; i++)
+            {
+                GearVertex v = from[i];
+                float k = low + (high - low) * Math.Max(0f, Math.Min(1f, (v.P.Y + half) / (2f * half)));
+                v.P.X *= k;
+                v.P.Z *= k;
+                m._points[i] = v;
+            }
+            return m;
+        }
+
         // A smooth sheet. s and t run 0..1; uv: how often the pattern repeats along each.
         public GearMesh Sheet(GearMat mat, int ns, int nt, float us, float vt, Surface f)
         {

@@ -210,6 +210,7 @@ namespace DesktopDragon3D
         // Only in the big arena
         private readonly PkGlass _map;
         private readonly LayeredCanvas _canvas;
+        private LayeredCanvas _veil;                    // for somebody who can hardly be seen
         private readonly PkScenery _scenery;
         private readonly Bitmap _mapBack;
         private readonly Dictionary<string, Bitmap> _faces = new Dictionary<string, Bitmap>();
@@ -480,6 +481,7 @@ namespace DesktopDragon3D
                 _actors.Clear();
                 if (_fight == null) _scene.Dispose();
                 if (_canvas != null) _canvas.Dispose();
+                if (_veil != null) _veil.Dispose();
                 _panel.Dispose();
                 if (_map != null) _map.Dispose();
                 if (_mapBack != null) _mapBack.Dispose();
@@ -683,7 +685,7 @@ namespace DesktopDragon3D
             if (!me.Alive) _held = -1;
             PointF at = CursorAt;
             _arena.Follow(at.X, at.Y);
-            me.Firing = _firing && _held < 0 && !me.Resting;
+            me.Firing = _firing && _held < 0 && !me.Resting && me.Whirl == null;
             if (_fight != null)
             {
                 me.Firing &= me.Alive && me.StunLeft <= 0f && me.Beam == null && me.VolleysLeft == 0;
@@ -877,8 +879,9 @@ namespace DesktopDragon3D
                 order.Sort(delegate(PkFighter a, PkFighter b) { return a.Y.CompareTo(b.Y); });
                 foreach (PkFighter f in order)
                 {
-                    if (!f.Alive || !InView(f, 420f)) continue;
+                    if (!f.Alive || f.Unseen || !InView(f, 420f)) continue;
                     Actor a = _actors[f];
+                    if (f.Shown < 0.99f) { DrawFaint(f, a, camX, camY); continue; }
                     a.R.Target = _canvas;
                     a.R.RenderDragon(g, camX, camY, _w, _h, f.Look, f.Gear, a.Scale, f.Look.SpineCount, a.Speed, false, f.Firing || f.Beam != null ? 1f : 0.3f);
                 }
@@ -886,12 +889,38 @@ namespace DesktopDragon3D
                 _scene.DrawFire(g, _canvas, true);
                 _canvas.Finish(g);
 
-                foreach (PkFighter f in order) if (f.Alive && InView(f, 90f)) DrawBars(g, f, _actors[f]);
+                foreach (PkFighter f in order) if (f.Alive && !f.Unseen && InView(f, 90f)) DrawBars(g, f, BarOf(_actors[f]));
+                foreach (PkShot s in _scene.Doubles)
+                {
+                    float scale, room;
+                    PointF head = _scene.DoubleHead(s, out scale, out room);
+                    if (head.X > 0f && head.Y > 0f && head.X < _w && head.Y < _h) DrawBars(g, s.Owner, BarOf(head.X, head.Y, scale, room));
+                }
                 foreach (PkFighter f in _arena.Fighters)
                     if (!f.Alive && !f.IsMe && f.RespawnLeft > 0f) DrawLabel(g, "Hồi sinh " + f.RespawnLeft.ToString("F1", CultureInfo.InvariantCulture) + "s", _scene.NameFont, Color.FromArgb(255, 180, 140), _scene.SeenX(f.NestX), _scene.SeenY(f.NestY));
-                foreach (PkFighter f in order) if (InView(f, 90f)) _scene.DrawWords(g, f, BarOf(_actors[f]), _w);
+                foreach (PkFighter f in order) if (!f.Unseen && InView(f, 90f)) _scene.DrawWords(g, f, BarOf(_actors[f]), _w);
                 if (!me.Alive) DrawText(g, "HỒI SINH SAU " + Math.Max(1, (int)Math.Ceiling(me.RespawnLeft)), _scene.HugeFont, Color.FromArgb(255, 214, 120), _w * 0.5f, _h * 0.40f);
             }
+        }
+
+        // Somebody who can hardly be seen: drawn on a surface of its own first, then laid thinly over the picture.
+        private void DrawFaint(PkFighter f, Actor a, int camX, int camY)
+        {
+            RectangleF box = a.R.GetFlightBox();
+            int side = Math.Min(1200, (int)(Math.Max(box.Width, box.Height) * a.Scale * 1.7f) + 40);
+            if (_veil == null || _veil.Width < side) { if (_veil != null) _veil.Dispose(); _veil = new LayeredCanvas(side, side); }
+            int left = (int)(_scene.ToX(f.X) - _veil.Width * 0.5f), top = (int)(_scene.ToY(f.Y) - _veil.Height * 0.5f);
+            _canvas.Finish(null);       // an earlier one may still be waiting on the veil
+            using (Graphics g = _veil.BeginFrame())
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                a.R.Target = _veil;
+                a.R.RenderDragon(g, left, top, _veil.Width, _veil.Height, f.Look, f.Gear, a.Scale, f.Look.SpineCount, a.Speed, false, 0.3f);
+                _veil.Finish(g);
+                g.Flush(FlushIntention.Sync);
+            }
+            _veil.EndFrame();
+            _canvas.Overlay(_veil, left - camX, top - camY, (int)(256f * f.Shown));
         }
 
         private void Braziers()
@@ -934,16 +963,18 @@ namespace DesktopDragon3D
 
         private static readonly Color ManaTop = Color.FromArgb(96, 178, 255), ManaLow = Color.FromArgb(28, 92, 220);
 
-        private RectangleF BarOf(Actor a)
+        private RectangleF BarOf(Actor a) { return BarOf(a.HeadX - _scene.CamX, a.HeadY - _scene.CamY, a.Scale, a.R.HeadRoom); }
+
+        // Over a head at (headX, headY) on the screen.
+        private RectangleF BarOf(float headX, float headY, float scale, float room)
         {
             float w = 132f * Math.Max(0.72f, _k), h = Math.Max(8f, 12f * _k) + Math.Max(3f, 4.5f * _k);
-            float x = a.HeadX - _scene.CamX - w * 0.5f, y = a.HeadY - _scene.CamY - Math.Max(52f * a.Scale, a.R.HeadRoom) - h - 9f;
+            float x = headX - w * 0.5f, y = headY - Math.Max(52f * scale, room) - h - 9f;
             return new RectangleF(Math.Max(4f, Math.Min(_w - w - 4f, x)), Math.Max(34f * Math.Max(0.8f, _k), y), w, h);     // the name above it has to fit too
         }
 
-        private void DrawBars(Graphics g, PkFighter f, Actor a)
+        private void DrawBars(Graphics g, PkFighter f, RectangleF bar)
         {
-            RectangleF bar = BarOf(a);
             float w = bar.Width, low = Math.Max(3f, 4.5f * _k), h = bar.Height - low, x = bar.X, y = bar.Y;
             using (SolidBrush back = new SolidBrush(Color.FromArgb(225, 12, 8, 20)))
             using (Pen rim = new Pen(f.FlashLeft > 0.02f ? Color.White : f.IsMe ? Color.FromArgb(230, 110, 245, 170) : Color.FromArgb(230, 255, 110, 90), 1.4f))
@@ -1080,14 +1111,17 @@ namespace DesktopDragon3D
                 }
                 g.DrawRectangle(view, _scene.CamX * per, _scene.CamY * per, _w * per - 1f, _h * per - 1f);
                 // The own mascot last, on top of the others.
-                foreach (PkFighter f in _arena.Fighters) if (!f.IsMe && f.Alive) DrawFace(g, f, k);
+                foreach (PkFighter f in _arena.Fighters) if (!f.IsMe && f.Alive && !f.Unseen) DrawFace(g, f, k);
+                foreach (PkShot s in _scene.Doubles) DrawFace(g, s.Owner, s.X, s.Y, k);
                 if (_arena.Me.Alive) DrawFace(g, _arena.Me, k);
             }
         }
 
         private static Color SideColor(PkFighter f) { return f.IsMe ? Color.FromArgb(255, 110, 245, 170) : Color.FromArgb(255, 255, 96, 78); }
 
-        private void DrawFace(Graphics g, PkFighter f, float k)
+        private void DrawFace(Graphics g, PkFighter f, float k) { DrawFace(g, f, f.X, f.Y, k); }
+
+        private void DrawFace(Graphics g, PkFighter f, float x, float y, float k)
         {
             int side = (int)(25f * _u);
             string key = f.Kind + "/" + f.Form + "/" + f.IsMe;
@@ -1101,7 +1135,7 @@ namespace DesktopDragon3D
                     DrawDisc(d, _assets.GetPortrait(_state, f.Kind, f.Form), side * 0.5f, side * 0.5f, side * 0.5f - 1.6f * _u, SideColor(f), 2f * _u);
                 }
             }
-            g.DrawImageUnscaled(face, (int)(f.X * k - side * 0.5f), (int)(f.Y * k - side * 0.5f));
+            g.DrawImageUnscaled(face, (int)(x * k - side * 0.5f), (int)(y * k - side * 0.5f));
         }
 
         private void RefreshIcons(PkFighter me)
@@ -1212,7 +1246,7 @@ namespace DesktopDragon3D
             float r = 29f * _u;
             MascotSkill skill = me.Skill(slot);
             RectangleF rc = new RectangleF(c.X - r, c.Y - r, r * 2f, r * 2f);
-            bool locked = !me.Unlocked(slot), cooling = me.Cooldown[slot] > 0f, poor = me.Mana < me.Cost(slot), split = _arena.CanSplit(me, slot);
+            bool locked = !me.Unlocked(slot), cooling = me.Cooldown[slot] > 0f, poor = me.Mana < me.Cost(slot), split = _arena.CanSplit(me, slot), again = me.InCombo(slot);
             if (_icons[slot] != null) g.DrawImageUnscaled(_icons[slot], (int)Math.Round(c.X - _icons[slot].Width * 0.5f), (int)Math.Round(c.Y - _icons[slot].Height * 0.5f));
 
             if (locked)
@@ -1222,6 +1256,12 @@ namespace DesktopDragon3D
                 DrawText(g, SkillBook.UnlockStar(slot) + "★", _fBold, Color.FromArgb(255, 214, 110), c.X, c.Y + 14f * _u);
             }
             else if (split) DrawLabel(g, skill.Shape == SkillShape.Trail ? "TẮT" : "TÁCH", _fBold, Color.FromArgb(255, 246, 190), c.X, c.Y);     // the same key once more
+            else if (again)
+            {
+                // The next blow with the same key, and how much time is left for it.
+                using (Pen left = new Pen(Color.FromArgb(255, 255, 214, 96), 3.4f * _u)) g.DrawArc(left, rc.X + 5f * _u, rc.Y + 5f * _u, rc.Width - 10f * _u, rc.Height - 10f * _u, -90f, 360f * Math.Min(1f, me.ComboLeft / skill.Window));
+                DrawLabel(g, "LẦN " + (me.ComboNext + 1), _fBold, Color.FromArgb(255, 246, 190), c.X, c.Y);
+            }
             else if (cooling)
             {
                 // The dark part shrinks clockwise until the skill is ready again.
@@ -1239,6 +1279,7 @@ namespace DesktopDragon3D
                 using (SolidBrush blue = new SolidBrush(Color.FromArgb(150, 18, 44, 128))) g.FillEllipse(blue, rc);
 
             bool ready = !locked && !cooling && !poor;
+            split |= again;
             Color edge = _held == slot || split ? Color.FromArgb(255, 255, 246, 190) : ready ? Color.FromArgb(245, 238, 186, 78) : Color.FromArgb(220, 112, 102, 128);
             using (Pen rim = new Pen(edge, (_held == slot || split ? 3.6f : 2.4f) * _u)) g.DrawEllipse(rim, rc);
             if (_readyFlash[slot] > 0f && ready)
@@ -1307,7 +1348,7 @@ namespace DesktopDragon3D
                 MascotSkill s = me.Skill(i);
                 title = SkillBook.KeyNames[i] + " • " + s.Name;
                 info = s.Info;
-                cost = "Tốn " + me.Cost(i) + (s.Shape == SkillShape.Trail ? " mana mỗi giây" : " mana") + "  •  Hồi chiêu " + s.Cooldown.ToString("0.#", CultureInfo.InvariantCulture) + " giây" + (me.Unlocked(i) ? "" : "  •  Mở khi đạt " + SkillBook.UnlockStar(i) + "★");
+                cost = "Tốn " + s.CostAt(me.Star) + (s.Shape == SkillShape.Trail ? " mana mỗi giây" : " mana") + "  •  Hồi chiêu " + s.Cooldown.ToString("0.#", CultureInfo.InvariantCulture) + " giây" + (me.Unlocked(i) ? "" : "  •  Mở khi đạt " + SkillBook.UnlockStar(i) + "★");
             }
             if (title == null && OverNestButton(_cursor))
             {
