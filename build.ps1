@@ -51,12 +51,11 @@ for ($s = 1; $s -le 5; $s++) {
     }
 }
 $resArgs += "/resource:$dir\assets\goat_armor_5.png,goat_armor_5.png"
-$resArgs += "/resource:$dir\assets\pikachu.png,pikachu.png"
+foreach ($file in "pikachu_idle_1.jpg", "pikachu_idle_1_alpha.png") { $resArgs += "/resource:$dir\assets\$file,$file" }
 for ($s = 1; $s -le 5; $s++) {
-    if (Test-Path "$dir\assets\pikachu_$s.png") {
-        $resArgs += "/resource:$dir\assets\pikachu_$s.png,pikachu_$s.png"
-    }
-    foreach ($file in "wukong_idle_$s.png", "wukong_run_$s.jpg", "wukong_run_${s}_alpha.png",
+    foreach ($file in "pikachu_portrait_$s.png", "pikachu_fly_$s.jpg", "pikachu_fly_${s}_alpha.png",
+        "pikachu_sleep_$s.jpg", "pikachu_sleep_${s}_alpha.png", "pikachu_thunder_$s.jpg", "pikachu_thunder_${s}_alpha.png",
+        "wukong_idle_$s.png", "wukong_run_$s.jpg", "wukong_run_${s}_alpha.png",
         "wukong_kick_$s.jpg", "wukong_kick_${s}_alpha.png", "wukong_jump_$s.jpg", "wukong_jump_${s}_alpha.png") {
         $resArgs += "/resource:$dir\assets\$file,$file"
     }
@@ -93,6 +92,7 @@ $resArgs += "$dir\PkArena.cs"
 $resArgs += "$dir\GoatSkills.cs"
 $resArgs += "$dir\RockArt.cs"
 $resArgs += "$dir\PkEffects.cs"
+$resArgs += "$dir\PkVolt.cs"
 $resArgs += "$dir\PkScene.cs"
 $resArgs += "$dir\PkArenaForm.cs"
 $resArgs += "$dir\UiKit.cs"

@@ -40,6 +40,7 @@ namespace DesktopDragon3D
         public int Count = 1;                   // Bolt: số viên mỗi đợt. Orbit: số sao. Herd: số con mỗi đợt
         public float Spread;                    // Bolt: góc giữa hai viên cạnh nhau (độ)
         public bool Pierce;                     // Bolt: xuyên qua mục tiêu, bay tiếp
+        public bool Spear;                      // Bolt: vẽ thành tia sét dài lao đi, không phải quả cầu. Chỉ dành cho sấm sét
         public int Volleys = 1;                 // Bolt, Herd: số đợt
         public float VolleyGap = 0.3f;          // Bolt, Herd: hai đợt cách nhau bao lâu
         public float Hold;                      // Beam: phun trong bao lâu. Orbit: xoay trong bao lâu. Trail: lửa cháy bao lâu. Mirror: phản chiêu bao lâu
@@ -63,7 +64,7 @@ namespace DesktopDragon3D
 
         // Hình ảnh
         public Color Glow = Color.FromArgb(255, 150, 60);
-        public int Flame;                       // 0-1 lửa, 2 tàn lửa, 3 băng, 4 mảnh băng, 5 lửa ngọc, 6 sấm tím, 7 tinh hà
+        public int Flame;                       // 0-1 lửa, 2 tàn lửa, 3 băng, 4 mảnh băng, 5 lửa ngọc, 6 sấm tím, 7 tinh hà, 8 toàn sấm sét, không có lửa
         public bool WearsBreath;                // đổi màu theo Phun Lửa đang mặc
 
         // Phần sát thương của mỗi viên đạn, mỗi nhịp của luồng lửa, hoặc mỗi lần một ngôi sao quét qua.
@@ -246,38 +247,38 @@ namespace DesktopDragon3D
 
         private static readonly MascotSkill[] Pikachu = new MascotSkill[]
         {
-            new MascotSkill { Name = "Điện Cầu Liên Hoàn", Info = "Phóng 3 đợt điện cầu, mỗi đợt 2 quả làm chậm mục tiêu. Trúng hết mất 15% máu.",
-                Shape = SkillShape.Bolt, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 780f, Radius = 24f, Speed = 960f,
-                Count = 2, Spread = 8f, Volleys = 3, VolleyGap = 0.24f, Slow = 0.25f, SlowFor = 1.2f, Glow = Thunder, Flame = 6, WearsBreath = true },
-            new MascotSkill { Name = "Điện Quang Thiểm", Info = "Hóa tia chớp lao nhanh về phía con trỏ: húc trúng mất 12% máu, choáng 0,5 giây và tăng tốc.",
-                Shape = SkillShape.Dash, Cooldown = 6.5f, Mana = 0.06f, Power = 0.12f, Range = 440f, Radius = 46f, Speed = 1420f,
-                Stun = 0.5f, Haste = 0.25f, HasteFor = 2.5f, Glow = VoltCyan, Flame = 6, WearsBreath = true },
-            new MascotSkill { Name = "Lôi Giáp Hộ Thân", Info = "Tụ điện quang quanh thân, tạo khiên bằng 26% máu trong 4 giây và tăng tốc 22%.",
-                Shape = SkillShape.Aura, Cooldown = 9f, Mana = 0.085f, Range = 0f, Shield = 0.26f, ShieldFor = 4f, Haste = 0.22f, HasteFor = 3.5f,
-                Glow = Thunder, Flame = 6, WearsBreath = true },
-            new MascotSkill { Name = "Thập Vạn Vôn Thần Lôi", Info = "Gồng nửa giây rồi phóng luồng Thần Lôi cực dài trong 2 giây, trúng trọn mất 50% máu.",
-                Shape = SkillShape.Beam, Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 860f, Radius = 48f, Delay = 0.45f, Hold = 2f, Turn = 44f,
-                Glow = Thunder, Flame = 6, WearsBreath = true }
+            new MascotSkill { Name = "Điện Cầu", Info = "Quăng ra một quả cầu điện lớn, trúng ai thì người đó mất 15% máu và chậm 30%.",
+                Shape = SkillShape.Bolt, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 820f, Radius = 44f, Speed = 1000f,
+                Slow = 0.30f, SlowFor = 1.2f, Glow = Thunder, Flame = Volt.Kind, WearsBreath = true },
+            new MascotSkill { Name = "Siêu Tốc Điện Quang", Info = "Lao đi với siêu tốc độ về phía con trỏ: húc trúng ai thì người đó choáng 1 giây và mất 12% máu.",
+                Shape = SkillShape.Dash, Cooldown = 7f, Mana = 0.06f, Power = 0.12f, Range = 520f, Radius = 48f, Speed = 2200f,
+                Stun = 1f, Haste = 0.25f, HasteFor = 2.5f, Glow = VoltCyan, Flame = Volt.Kind, WearsBreath = true },
+            new MascotSkill { Name = "Thiên La Điện Võng", Info = "Quăng ra một lưới điện, chạm ai hoặc tới nơi thì bung rộng: ai dính lưới bị choáng 1,25 giây và mất 10% máu.",
+                Shape = SkillShape.Net, Cooldown = 9f, Mana = 0.085f, Power = 0.10f, Range = 640f, Radius = 120f, Speed = 900f,
+                Stun = 1.25f, Glow = Thunder, Flame = Volt.Kind, WearsBreath = true },
+            new MascotSkill { Name = "Thập Lôi Vạn Vôn", Info = "Bắn liên tiếp 10 tia điện ngàn vôn về phía con trỏ, xuyên qua mọi mục tiêu. Mỗi tia mất 7% máu, trúng đủ 10 tia mất 70% máu.",
+                Shape = SkillShape.Bolt, Cooldown = 22.5f, Mana = 0.25f, Power = 0.70f, Range = 900f, Radius = 34f, Speed = 2000f,
+                Volleys = 10, VolleyGap = 0.16f, Pierce = true, Spear = true, Glow = Thunder, Flame = Volt.Kind, WearsBreath = true }
         };
 
         private static readonly MascotSkill[] PikachuBest = new MascotSkill[]
         {
             Pikachu[0].Better(delegate(MascotSkill s)
             {
-                s.Info = "Phóng 3 đợt điện cầu, mỗi đợt 3 quả bay siêu nhanh, làm chậm 35%. Trúng hết mất 15% máu.";
-                s.Count = 3; s.Spread = 7f; s.Speed = 1050f; s.Slow = 0.35f; s.SlowFor = 1.5f;
+                s.Info = "Quăng ra một quả cầu điện khổng lồ, trúng ai thì người đó mất 15% máu và chậm 40%.";
+                s.Radius = 54f; s.Range = 880f; s.Speed = 1100f; s.Slow = 0.40f; s.SlowFor = 1.5f;
             }),
             Pikachu[1].Better(delegate(MascotSkill s)
             {
-                s.Info = "Hóa tia chớp lao cực xa: húc trúng mất 12% máu, choáng 0,75 giây và tăng tốc 35%.";
-                s.Range = 520f; s.Speed = 1580f; s.Stun = 0.75f; s.Haste = 0.35f; s.HasteFor = 3f;
+                s.Info = "Lao đi với siêu tốc độ, xa hơn nữa: húc trúng ai thì người đó choáng 1,25 giây và mất 12% máu.";
+                s.Range = 600f; s.Speed = 2500f; s.Stun = 1.25f; s.Haste = 0.35f; s.HasteFor = 3f;
             }),
             Pikachu[2].Better(delegate(MascotSkill s)
             {
-                s.Info = "Tụ điện quang Lục Đạo, tạo khiên bằng 32% máu trong 4,5 giây và tăng tốc 30%.";
-                s.Shield = 0.32f; s.ShieldFor = 4.5f; s.Haste = 0.30f; s.HasteFor = 4f;
+                s.Info = "Quăng ra một lưới điện rộng, chạm ai hoặc tới nơi thì bung ra: ai dính lưới bị choáng 1,5 giây và mất 10% máu.";
+                s.Stun = 1.5f; s.Radius = 145f; s.Range = 700f;
             }),
-            Pikachu[3].Better(delegate(MascotSkill s) { s.Radius = 62f; s.Range = 940f; s.Turn = 50f; })
+            Pikachu[3].Better(delegate(MascotSkill s) { s.Radius = 42f; s.Range = 980f; s.Speed = 2200f; })
         };
 
         // ------------------------------------------------------------ chiêu tạm
@@ -321,7 +322,8 @@ namespace DesktopDragon3D
         // Màu và loại lửa của chiêu khi linh thú mặc Phun Lửa này.
         public static int FlameOf(MascotSkill skill, int breathCode)
         {
-            if (!skill.WearsBreath) return skill.Flame;
+            if (skill.WearsBreath && Volt.StyleOf(breathCode) > 0) return Volt.Kind + Volt.StyleOf(breathCode);
+            if (!skill.WearsBreath || Volt.Is(skill.Flame)) return skill.Flame;      // sấm sét chỉ đổi màu, không bao giờ thành lửa
             switch (breathCode)
             {
                 case 2: return 3;
@@ -335,6 +337,7 @@ namespace DesktopDragon3D
         public static Color GlowOf(MascotSkill skill, int breathCode)
         {
             if (!skill.WearsBreath) return skill.Glow;
+            if (Volt.StyleOf(breathCode) > 0) return Volt.StyleColour(Volt.StyleOf(breathCode));
             switch (breathCode)
             {
                 case 2: return Color.FromArgb(80, 205, 255);

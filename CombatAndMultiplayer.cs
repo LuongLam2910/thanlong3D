@@ -107,6 +107,10 @@ namespace DesktopDragon3D
                 case "breath_jade":      breathMult = 1.58f; steal += 0.12f; reachBonus += 0.10f; break;
                 case "breath_lightning": breathMult = 1.82f; pen += 0.16f; reachBonus += 0.14f; break;
                 case "breath_cosmic":    breathMult = 2.18f; pen += 0.20f; splash = true; reachBonus += 0.20f; break;
+                case "breath_volt_azure":  breathMult = 1.68f; pen += 0.10f; reachBonus += 0.12f; break;
+                case "breath_volt_twin":   breathMult = 1.95f; pen += 0.13f; steal += 0.08f; reachBonus += 0.16f; break;
+                case "breath_volt_blood":  breathMult = 2.32f; pen += 0.18f; atkPct += 0.18f; reachBonus += 0.20f; break;
+                case "breath_volt_heaven": breathMult = 2.55f; pen += 0.23f; slow = 0.20f; splash = true; reachBonus += 0.24f; break;
             }
 
             // The phoenix's own gear
@@ -258,6 +262,10 @@ namespace DesktopDragon3D
                 case "breath_jade":      breathMult = 1.58f; steal += 0.12f; reachBonus = 1.12f; break;
                 case "breath_lightning": breathMult = 1.82f; pen += 0.18f; reachBonus = 1.18f; break;
                 case "breath_cosmic":    breathMult = 2.18f; pen += 0.22f; splash = true; reachBonus = 1.24f; break;
+                case "breath_volt_azure":  breathMult = 1.68f; pen += 0.10f; reachBonus = 1.14f; break;
+                case "breath_volt_twin":   breathMult = 1.95f; pen += 0.14f; steal += 0.08f; reachBonus = 1.20f; break;
+                case "breath_volt_blood":  breathMult = 2.32f; pen += 0.20f; atkPct += 0.18f; reachBonus = 1.24f; break;
+                case "breath_volt_heaven": breathMult = 2.55f; pen += 0.25f; slow = 0.20f; splash = true; reachBonus = 1.28f; break;
             }
 
             // 3. ÁO GIÁP TAY CHÂN (Heavy Defense & Tankiness!)
@@ -395,6 +403,10 @@ namespace DesktopDragon3D
                 case "breath_jade":      return "158% hỏa lực, hút 12% máu";
                 case "breath_lightning": return "182% hỏa lực, +18% xuyên giáp";
                 case "breath_cosmic":    return "218% hỏa lực, nổ lan +22% xuyên giáp";
+                case "breath_volt_azure":  return "168% lôi lực, +10% xuyên giáp";
+                case "breath_volt_twin":   return "195% lôi lực, +14% xuyên giáp, hút 8% máu";
+                case "breath_volt_blood":  return "232% lôi lực, +18% công, +20% xuyên giáp";
+                case "breath_volt_heaven": return "255% lôi lực, nổ lan, +25% xuyên giáp, chậm 20%";
                 // Armor
                 case "armor_none":    return "Giáp tự nhiên (+0 giáp)";
                 case "armor_steel":   return "+190 giáp, +380 máu";

@@ -16,7 +16,7 @@ namespace DesktopDragon3D
         private const int S = 320;      // a tile is painted at twice its size
         private const int Cell = 160;
         private const int Cols = 8;
-        private const int Rows = 6;
+        private const int Rows = 7;
         private const float Dt = 1f / 60f;
 
         public static void GenerateBoth(DragonAssetBundle assets, string assetsDir)
