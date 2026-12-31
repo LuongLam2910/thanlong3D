@@ -1,3 +1,4 @@
-- PK: bình mana giảm một nửa, tự hồi 0,5% mỗi giây (trước là 2%).
-- Một bình đầy đủ cho khoảng 10 Q, 5 W, 5 E và 2 R cộng lại. Hết mana thì bấm B về tổ nghỉ 5 giây là đầy.
-- Đấu cho công bằng thì mọi người trong phòng cần cập nhật lên 1.11.2.
+- Ngộ Không làm lại hoàn toàn: thân 3D có khớp xương, xoay người, múa gậy, lộn nhào lên mây, giáp và lông trĩ bay theo chuyển động.
+- Ngộ Không không phun lửa nữa mà đánh liên hoàn côn. Bốn chiêu PK có hình ảnh riêng: côn khí, gậy khổng lồ từ trời giáng xuống, cú lướt cân đẩu vân.
+- Cửa hàng có đồ riêng cho Ngộ Không: 8 chiến giáp, 6 thiết bổng, 5 kim cô và mũ, 6 loại mây. Chiến giáp, mũ và mây chỉ đổi hình dáng, không cộng sức mạnh.
+- Bạn bè cần cập nhật lên 1.12.0 thì mới thấy Ngộ Không mới và đồ bạn đang mặc.
