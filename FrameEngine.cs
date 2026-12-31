@@ -159,6 +159,37 @@ namespace DesktopDragon3D
             _layers.Clear();
         }
 
+        // What the last frame has drawn on; known after EndFrame.
+        public Rectangle Used { get { return _used; } }
+
+        // Lays another surface that was drawn twice as large over this one, four of its pixels in one. left, top: where its corner goes.
+        // That is how edges and fine lines stay smooth on something small. Its content has to stay until this one is finished.
+        public void AddHalved(LayeredCanvas big, int left, int top)
+        {
+            Rectangle u = big.Used;
+            if (u.IsEmpty) return;
+            int x0 = Math.Max(u.Left >> 1, -left), x1 = Math.Min(Math.Min(u.Right + 1 >> 1, big.Width >> 1), Width - left);
+            if (x0 >= x1) return;
+            Add(top + (u.Top >> 1), top + Math.Min(u.Bottom + 1 >> 1, big.Height >> 1), delegate(int from, int to)
+            {
+                const uint Two = 0x00FF00FFu, Round = 0x00020002u;
+                for (int y = from; y < to; y++)
+                {
+                    int* to_ = Row(y) + left;
+                    uint* a = (uint*)big.Row((y - top) * 2), b = a + big.Width;
+                    for (int x = x0; x < x1; x++)
+                    {
+                        uint p = a[x * 2], q = a[x * 2 + 1], r = b[x * 2], s = b[x * 2 + 1];
+                        if ((p | q | r | s) == 0u) continue;
+                        uint rb = (p & Two) + (q & Two) + (r & Two) + (s & Two) + Round >> 2 & Two;
+                        uint ag = (p >> 8 & Two) + (q >> 8 & Two) + (r >> 8 & Two) + (s >> 8 & Two) + Round >> 2 & Two;
+                        uint c = ag << 8 | rb;
+                        to_[x] = c >= 0xFF000000u ? (int)c : (int)Blend(c, (uint)to_[x]);
+                    }
+                }
+            });
+        }
+
         // Empties the surface for a new frame.
         public Graphics BeginFrame()
         {

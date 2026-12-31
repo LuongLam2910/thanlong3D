@@ -1986,7 +1986,7 @@ namespace DesktopDragon3D
         public void LoadAll()
         {
             BodyMeta.Load();
-            CloudNest = AssetLoader.LoadPng("cloud_nest.png");
+            CloudNest = NestCloud.Portrait(420);
             for (int p = 0; p < 9; p++)
             {
                 DragonPaletteSprites ps = new DragonPaletteSprites();

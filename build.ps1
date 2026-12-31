@@ -23,7 +23,6 @@ $resArgs = @(
     "/unsafe",
     "/reference:System.dll,System.Core.dll,System.Security.dll,System.Drawing.dll,System.Windows.Forms.dll",
     "/resource:$dir\assets\body_meta.cfg,body_meta.cfg",
-    "/resource:$dir\assets\cloud_nest.png,cloud_nest.png",
     "/resource:$dir\assets\shop_icons_atlas.png,shop_icons_atlas.png",
     "/resource:$dir\assets\shop_icons_phoenix.png,shop_icons_phoenix.png",
     "/resource:$dir\assets\shop_icons_wukong.png,shop_icons_wukong.png"
@@ -82,6 +81,8 @@ $resArgs += "$dir\GoatMascot.cs"
 $resArgs += "$dir\PictureMascot.cs"
 $resArgs += "$dir\PikachuMascot.cs"
 $resArgs += "$dir\CloudBank.cs"
+$resArgs += "$dir\NestCloud.cs"
+$resArgs += "$dir\DragonStroll.cs"
 $resArgs += "$dir\WukongRig.cs"
 $resArgs += "$dir\WukongGear.cs"
 $resArgs += "$dir\WukongBody.cs"

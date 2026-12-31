@@ -303,6 +303,7 @@ namespace DesktopDragon3D
         {
             _surfaces.Clear();
             if (_own != null) { _own.Dispose(); _own = null; }
+            if (_double != null) { _double.Dispose(); _double = null; }
         }
 
         public virtual void ResetPose(float x, float y)
@@ -459,6 +460,8 @@ namespace DesktopDragon3D
             float dt, float headX, float headY, float headAng,
             float scale, int jointCount, float speed, int whiskerCode, PointF perch, RealmInfo realm)
         {
+            if (_home) LeaveHome();
+            _homeLegs = Math.Max(0f, _homeLegs - dt * 3f);
             // How the joint in front moved during this step, in space. Turning around does not count: that only swings the body.
             V3 pull = new V3(headX - Jx[0], headY - Jy[0], 0f);
             Jx[0] = headX;
@@ -560,6 +563,8 @@ namespace DesktopDragon3D
                 Jang[i] = (float)(Math.Atan2(Jy[i - 1] - Jy[i], Jx[i - 1] - Jx[i]) * 180.0 / Math.PI);
             }
 
+            FadeFromHome(dt, jointCount);
+
             StepSleepBubbles(dt, headX, headY, scale);
             StepWhiskers(dt, headX, headY, scale, whiskerCode);
             StepEyeTrail(dt, headX, headY, scale);
@@ -610,6 +615,8 @@ namespace DesktopDragon3D
             GearFrame head = HeadFrame(headX, headY, hs);
             float right = _way[0].NearSide * 9f;        // one on each side of the snout
             V3 far = head.At(52f, 6f, -right), near = head.At(52f, -10f, right);
+            far = InFront(far, 0, 0, hs);
+            near = InFront(near, 0, 0, hs);
             _w1x[0] = far.X;
             _w1y[0] = far.Y;
             _w2x[0] = near.X;
@@ -1116,7 +1123,7 @@ namespace DesktopDragon3D
             float baseTopExt = BodyMeta.CenterY * texScale;
             float baseBotExt = (BodyMeta.TexH - BodyMeta.CenterY) * texScale;
 
-            float drawn = Math.Max(4f, (float)Math.Round(texScale * 50f)) / 50f;      // in steps, so a growing dragon does not need a new picture every frame
+            float drawn = Math.Max(4f, (float)Math.Round(texScale * ArtRatio * 50f)) / 50f;      // in steps, so a growing dragon does not need a new picture every frame
             SkinSurface skin = GetSurface(slot, stripBmp, Math.Max(64f, stripBmp.Width * drawn), Math.Max(16f, stripBmp.Height * drawn));
             for (int c = 0; c < skin.Columns; c++)
             {
@@ -1474,9 +1481,29 @@ namespace DesktopDragon3D
             Target.Finish(g);
         }
 
+        private void LayFlames()
+        {
+            DrawLights();
+            if (_flames.Count == 0) return;
+            Rectangle fire = _vfxUsed;
+            LayeredCanvas target = Target;
+            if (!fire.IsEmpty) target.Add(fire.Top, fire.Bottom, delegate(int from, int to)
+            {
+                FillAllFlameRows(from, to);
+                target.BlendRows(_vfxPixels, fire, from, to, true);
+            });
+            _vfxUsed = Rectangle.Empty;
+        }
+
+        // The layer is empty between two uses, so one block of memory does for windows of any size.
         private void EnsureVfxLayerSize(int w, int h)
         {
-            if (_vfxPixels != null && _vfxW == w && _vfxH == h) return;
+            if (_vfxPixels != null && _vfxPixels.Length >= w * h)
+            {
+                _vfxW = w;
+                _vfxH = h;
+                return;
+            }
             _vfxW = w;
             _vfxH = h;
             _vfxPixels = new int[w * h];
@@ -1551,18 +1578,7 @@ namespace DesktopDragon3D
                 AddFlame(p.VfxSpriteIdx, frame, p.X - winX, p.Y - winY, p.Size * p.Stretch, p.Size, p.AngleRad, (int)(fade * (p.IsIceShard ? 256f : 240f)), clipW, clipH);
             }
 
-            DrawLights();
-            if (_flames.Count > 0)
-            {
-                Rectangle fire = _vfxUsed;
-                LayeredCanvas target = Target;
-                if (!fire.IsEmpty) target.Add(fire.Top, fire.Bottom, delegate(int from, int to)
-                {
-                    FillAllFlameRows(from, to);
-                    target.BlendRows(_vfxPixels, fire, from, to, true);
-                });
-                _vfxUsed = Rectangle.Empty;
-            }
+            LayFlames();
 
             if (breathing)
             {
@@ -1837,6 +1853,7 @@ namespace DesktopDragon3D
             {
                 if (_renderer != null) _renderer.Dispose();
                 _renderer = MascotCatalog.CreateRenderer(kind, _assets);
+                _renderer.MayRefine = true;
                 _renderer.FreeAim = true;       // the friend's own computer has already decided how far down it may aim
             }
             _renderer.FormStar = Math.Max(1, star);
@@ -2044,6 +2061,8 @@ namespace DesktopDragon3D
         private Point _lastActiveCursor;
         private double _mouseIdleSeconds = 0.0;
         private bool _isPerchedOnNest = false;
+        private bool _wasHome;              // walked or slept on the nest in the last step, with its head there
+        private float _homeX, _homeY, _homeSize = 1f;
         private float _offScreenVisibility = 1.0f;
         private PointF _offScreenExitTarget;
         private bool _hasOffScreenTarget = false;
@@ -2068,6 +2087,8 @@ namespace DesktopDragon3D
 
         public PkRoomFight Fight;               // the skills of the room battle; null when there is nobody to use them with
 
+        public bool IsAwakeAtNest { get { return _renderer.IsHome && !_renderer.HomeAsleep; } }
+
         public bool IsSleepingAtNest
         {
             get { return _isPerchedOnNest && _renderer.SleepBlend > 0.45f && !_state.NestHidden; }
@@ -2078,7 +2099,7 @@ namespace DesktopDragon3D
             _state = state;
             _nestForm = nestForm;
             _room = room;
-            _dragonRenderer = new Dragon3DRenderer(assets);
+            _dragonRenderer = new Dragon3DRenderer(assets) { Ground = nestForm.Cloud, MayRefine = true };
             _phoenixRenderer = new PhoenixRenderer(assets);
             _goatRenderer = new GoatRenderer(assets);
             _pikachuRenderer = new PikachuRenderer(assets);
@@ -2233,7 +2254,7 @@ namespace DesktopDragon3D
                 _renderer.Particles.Add(p);
             }
 
-            if (_offScreenVisibility > 0.4f && _renderer.SleepBlend < 0.25f && _comboHeat > 0.66f && _rng.NextDouble() < 0.48)
+            if (_offScreenVisibility > 0.4f && !_isPerchedOnNest && _renderer.SleepBlend < 0.25f && _comboHeat > 0.66f && _rng.NextDouble() < 0.48)
             {
                 DragonVisualLoadout gear = _state.GetActiveLoadout();
                 _renderer.SpawnBreathBurst(gear.BreathCode, _state.GetActiveScale(), _velX, _velY, 4);
@@ -2450,9 +2471,18 @@ namespace DesktopDragon3D
             bool isIdleOrRest = steered ? goesHome : _portal == null && !_manualFlameDragging && !autoPkActive && (!_state.FollowMouseMode
                 || (_state.IdleReturnSeconds > 0.1f && _mouseIdleSeconds >= _state.IdleReturnSeconds));
 
+            // A dragon that lives on its nest makes itself fit.
+            bool livesHere = isIdleOrRest && !_state.NestHidden && !steered && _renderer.Strolls;
+            float fits = livesHere ? Dragon3DRenderer.HomeShrink(scale, jointCount, _state.NestScale) : 1f;
+            _homeSize += (fits - _homeSize) * Ease(3.2f, dt);
+            if (Math.Abs(fits - _homeSize) < 0.001f) _homeSize = fits;
+            _renderer.ArtRatio = fits / _homeSize;
+            scale *= _homeSize;
+
             PointF perch = _nestForm.GetPerchScreenPoint();
             float targetX, targetY;
             PointF? activeBreathTarget = null;
+            bool strolls = false;       // lives on the nest by itself instead of only resting there
 
             if (steered && !goesHome)
             {
@@ -2558,12 +2588,22 @@ namespace DesktopDragon3D
                 _hasOffScreenTarget = false;
                 _offScreenVisibility = Math.Min(1.0f, _offScreenVisibility + dt * 4.5f);
 
-                PointF restHead = _renderer.GetPerchHeadOffset(scale);
+                PointF restHead;
                 Screen nestScr = Screen.FromPoint(new Point((int)perch.X, (int)perch.Y));
                 bool onRight = perch.X > (nestScr.Bounds.Left + nestScr.Bounds.Width * 0.5f);
                 float restFace = onRight ? -1.0f : 1.0f;
+                strolls = livesHere;
+                if (strolls)
+                {
+                    restHead = _renderer.LandingSpot(scale, jointCount, _state.NestScale);
+                    restHead.Y += NestCloud.SeatBelowPerch * _state.NestScale;
+                }
+                else restHead = _renderer.GetPerchHeadOffset(scale);
 
-                if (_isPerchedOnNest) _renderer.FacingSign = restFace;
+                if (_isPerchedOnNest)
+                {
+                    if (!strolls) _renderer.FacingSign = restFace;
+                }
                 else
                 {
                     float dxHome = perch.X - _headX;
@@ -2621,7 +2661,8 @@ namespace DesktopDragon3D
             float targetPerch = (_isPerchedOnNest && !_state.NestHidden) ? 1.0f : 0.0f;
             _renderer.PerchBlend += (targetPerch - _renderer.PerchBlend) * Ease(3.6f, dt);
 
-            float targetSleep = (_isPerchedOnNest && !_state.NestHidden && _renderer.PerchBlend > 0.65f) ? 1.0f : 0.0f;
+            strolls &= _isPerchedOnNest && _portal == null;
+            float targetSleep = (_isPerchedOnNest && !_state.NestHidden && _renderer.PerchBlend > 0.65f && (!strolls || _renderer.HomeAsleep)) ? 1.0f : 0.0f;
             _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Ease(targetSleep > 0.5f ? 1.8f : 7.5f, dt);
 
             float slowMult = (_room != null && _room.LocalSlowTimer > 0.01f) ? 0.72f : 1.0f;
@@ -2740,7 +2781,22 @@ namespace DesktopDragon3D
             }
 
             _renderer.FollowFighter(fighter);
-            _renderer.StepKinematics(dt, _headX, _headY, _headAng, scale, jointCount, speed, gear.WhiskerCode, perch, realm);
+            if (strolls)
+            {
+                // At home it goes where it likes; the flight takes over again from there.
+                if (!_renderer.IsHome) _renderer.ComeHome(_renderer.FacingSign, scale, jointCount, _state.NestScale);
+                _renderer.StepHome(dt, _nestForm.GetSeatScreenPoint(), _state.NestScale, scale, jointCount, _mouseIdleSeconds > 150.0, gear.WhiskerCode, realm);
+                float per = 1f / Math.Max(0.004f, dt);
+                _velX = Math.Max(-300f, Math.Min(300f, (_renderer.Jx[0] - _homeX) * per)) * (_wasHome ? 1f : 0f);
+                _velY = Math.Max(-300f, Math.Min(300f, (_renderer.Jy[0] - _homeY) * per)) * (_wasHome ? 1f : 0f);
+                _headX = _homeX = _renderer.Jx[0];
+                _headY = _homeY = _renderer.Jy[0];
+                _headAng = _renderer.Jang[0];
+                _headFacing = _renderer.FacingSign;
+                speed = (float)Math.Sqrt(_velX * _velX + _velY * _velY);
+            }
+            else _renderer.StepKinematics(dt, _headX, _headY, _headAng, scale, jointCount, speed, gear.WhiskerCode, perch, realm);
+            _wasHome = strolls;
 
             bool isActivelyFiring = activeBreathTarget.HasValue && (_room == null || _room.LocalRespawnTimer <= 0f);
             bool pours = fighter != null && fighter.Beam != null && fighter.Beam.Pouring && look.HasValue;
@@ -2794,6 +2850,11 @@ namespace DesktopDragon3D
                 if (Fight != null) Fight.DrawAura(Fight.Arena.Me, g, _canvas, winX, winY, true);
                 _renderer.Target = _canvas;
                 _renderer.RenderDragon(g, winX, winY, _canvasSize, _canvasSize, realm, gear, scale, jointCount, speed, false, _comboHeat);
+                if (_renderer.PerchBlend > 0.03f && !_state.NestHidden)
+                {
+                    PointF seat = _nestForm.GetSeatScreenPoint();
+                    _nestForm.Cloud.PaintOver(_canvas, seat.X - winX, seat.Y - winY, _state.NestScale, _renderer.PerchBlend, _renderer.IsHome ? 0f : 1f);
+                }
                 if (Fight != null) Fight.DrawAura(Fight.Arena.Me, g, _canvas, winX, winY, false);
                 if (_portal != null) _portal.Compose(_canvas, g, winX, winY);
 
@@ -2955,7 +3016,7 @@ namespace DesktopDragon3D
             // Models, metals, flames and scale patterns are made ahead of time: putting something on must not make the mascot stutter.
             ThreadPool.QueueUserWorkItem(delegate { GearModels.Warm(); FlameBook.Warm(); });
 
-            _nestForm = new CloudNestForm(_state, _assets.CloudNest);
+            _nestForm = new CloudNestForm(_state);
             _edgeOrbForm = new EdgeMenuOrbForm(_state, _assets.Palettes[1].HeadAwake);
             _quickMenuForm = new QuickMenuPopupForm(_state);
             _dragonForm = new Dragon3DOverlayForm(_state, _nestForm, _assets, _room);
@@ -3429,7 +3490,7 @@ namespace DesktopDragon3D
                 KeepFight();
                 _dragonForm.StepSimulationAndRender(dt);
                 SyncAndStepRemotePeerWindows(dt);
-                _nestForm.UpdateAndRender(dt, _dragonForm.IsSleepingAtNest);
+                _nestForm.UpdateAndRender(dt, _dragonForm.IsSleepingAtNest, _dragonForm.IsAwakeAtNest);
                 if (_pkForm != null) _pkForm.StepArena(dt);
                 else if (_fight != null) _fight.Step(dt);
             }

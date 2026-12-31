@@ -393,7 +393,7 @@ namespace DesktopDragon3D
             {
                 float cw = GetCloudSize().Width;
                 float ch = GetCloudSize().Height;
-                float cloudY = _previewSleeping ? (CushionY - ch * 0.32f) : (Height - ch * 0.78f);
+                float cloudY = _previewSleeping ? (CushionY - ch * 0.32f) : (Height - ch * 0.91f);
                 g.DrawImage(_assets.CloudNest, cx - cw * 0.5f, cloudY, cw, ch);
             }
 
@@ -1588,7 +1588,7 @@ namespace DesktopDragon3D
             _btnHideNest.Text = _state.NestHidden ? "Hiện tổ mây" : "Ẩn tổ mây";
             _btnHideNest.BackColor = _state.NestHidden ? Color.FromArgb(115, 68, 22) : Color.FromArgb(54, 42, 78);
 
-            _btnFollowToggle.Text = _state.FollowMouseMode ? "Đang bay theo chuột" : "Đang ngủ ở tổ";
+            _btnFollowToggle.Text = _state.FollowMouseMode ? "Đang bay theo chuột" : "Đang ở tổ";
             _btnFollowToggle.BackColor = _state.FollowMouseMode ? Color.FromArgb(28, 95, 68) : Color.FromArgb(72, 50, 110);
             _syncing = false;
 

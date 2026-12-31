@@ -392,6 +392,9 @@ namespace DesktopDragon3D
 
         private static float Turn(float a) { return (float)Math.IEEERemainder(a, Math.PI * 2.0); }
 
+        // Everything k times as far from the corner of the screen; back again with 1 / k.
+        public void Zoom(float k) { for (int i = 0; i < Nodes; i++) { X[i] *= k; Y[i] *= k; } }
+
         // A point along it (0..1), on a smooth curve through the nodes.
         public PointF At(float t)
         {

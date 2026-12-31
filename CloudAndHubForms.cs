@@ -17,13 +17,16 @@ namespace DesktopDragon3D
         private const int BaseH = 244;
 
         private readonly DragonStateData _state;
-        private readonly Bitmap _cloudBitmap;
         private LayeredCanvas _canvas;
-        private const float RedrawEvery = 1f / 32f;     // the cloud bobs slowly; more frames would not be visible
+        private const float RedrawEvery = 1f / 32f;     // the cloud drifts slowly; more frames would not be visible
+        private const float FineBelow = 0.8f;           // up to this size the cloud is drawn twice as large, so it stays sharp
+        private const float PlainBelow = 0.62f;         // smaller than this, fine ornaments would be thinner than a pixel
+        private const float CompactBelow = 0.76f;       // smaller than this, the plaque and its buttons could not be read
+        private LayeredCanvas _double;                  // for that
         private float _sinceDraw = 1f;
         private bool _drawnHover;
         private bool _hiddenShown;
-        private PremulTextureBuffer _cloudTexture;      // the cloud at its size on screen
+        private readonly NestCloud _cloud = new NestCloud();
         private PremulTextureBuffer _plaque;            // score plaque, redrawn when its text changes
         private string _plaqueKey = "";
         private int _winW;
@@ -61,10 +64,9 @@ namespace DesktopDragon3D
         public event Action ToggleQuickMenuRequested;
         public event Action<bool, Point> GlobalInputDetected;
 
-        public CloudNestForm(DragonStateData state, Bitmap cloudBmp)
+        public CloudNestForm(DragonStateData state)
         {
             _state = state;
-            _cloudBitmap = cloudBmp;
 
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -252,7 +254,6 @@ namespace DesktopDragon3D
 
             if (_canvas != null) _canvas.Dispose();
             _canvas = new LayeredCanvas(_winW, _winH);
-            _cloudTexture = null;
             _plaqueKey = "";
             _sinceDraw = RedrawEvery;
             Size = new Size(_winW, _winH);
@@ -301,13 +302,22 @@ namespace DesktopDragon3D
             if (StateChanged != null) StateChanged();
         }
 
+        // Where mascots rest, in units of the nest from the top of its window.
+        private float PerchY { get { return (_state.ShowHudAlways ? 66f : 86f) + (float)Math.Sin(_animTime * 1.5) * 3.2f; } }
+
         public PointF GetPerchScreenPoint()
         {
-            float sc = _state.NestScale;
-            float bob = (float)Math.Sin(_animTime * 2.0) * 3.8f * sc;
-            float cloudTopOffset = _state.ShowHudAlways ? 66f : 86f;
-            return new PointF(_state.NestX + _winW * 0.50f, _state.NestY + cloudTopOffset * sc + bob);
+            return new PointF(_state.NestX + _winW * 0.50f, _state.NestY + PerchY * _state.NestScale);
         }
+
+        // The middle of the round seat on top of the cloud.
+        public PointF GetSeatScreenPoint()
+        {
+            PointF perch = GetPerchScreenPoint();
+            return new PointF(perch.X, perch.Y + NestCloud.SeatBelowPerch * _state.NestScale);
+        }
+
+        public NestCloud Cloud { get { return _cloud; } }
 
         private void OnNestMouseWheel(object sender, MouseEventArgs e)
         {
@@ -401,14 +411,15 @@ namespace DesktopDragon3D
                     return;
                 }
 
-                // Clicking the 3D Cloud toggles Follow Mouse <-> Sleep at Nest!
+                // Clicking the 3D Cloud switches between following the mouse and staying on the nest.
                 _state.FollowMouseMode = !_state.FollowMouseMode;
                 _state.Save();
                 if (StateChanged != null) StateChanged();
             }
         }
 
-        public void UpdateAndRender(float dt, bool dragonSleepingAtNest)
+        // lively: somebody walks on it. Then a small nest, which costs little, moves in step with them, frame by frame.
+        public void UpdateAndRender(float dt, bool dragonSleepingAtNest, bool lively)
         {
             _animTime += dt;
             if (_energyPulse > 0f) _energyPulse = Math.Max(0f, _energyPulse - dt * 2.8f);
@@ -435,7 +446,8 @@ namespace DesktopDragon3D
             }
 
             _sinceDraw += dt;
-            if (_sinceDraw < RedrawEvery && _drawnHover == _isHovered && !_isDragging) return;
+            if (!(lively && _state.NestScale < FineBelow) && _sinceDraw < RedrawEvery && _drawnHover == _isHovered && !_isDragging) return;
+            _cloud.Step(Math.Min(_sinceDraw, 0.1f), _energyPulse, _state.GetActiveLook().GlowColor);
             _sinceDraw = 0f;
             _drawnHover = _isHovered;
             _hiddenShown = false;
@@ -443,7 +455,8 @@ namespace DesktopDragon3D
             float sc = _state.NestScale;
             RealmInfo realm = _state.GetActiveLook();
             float prog = _state.GetActiveProgress01();
-            float bobY = (float)Math.Sin(_animTime * 2.0) * 3.8f;
+            float seatY = PerchY + NestCloud.SeatBelowPerch;
+            bool compact = sc < CompactBelow;
 
             using (Graphics g = _canvas.BeginFrame())
             {
@@ -453,35 +466,12 @@ namespace DesktopDragon3D
 
                 g.ScaleTransform(sc, sc);
 
-                float cloudW = 248f;
-                float cloudH = cloudW * ((float)_cloudBitmap.Height / (float)_cloudBitmap.Width);
-                float cloudX = (BaseW - cloudW) * 0.5f;
-                float cloudY = (_state.ShowHudAlways ? 14f : 34f) + bobY;
-
-                // Soft mystical glow behind Cloud Nest
-                int glowAlpha = Math.Min(175, (int)(42 + (_isHovered ? 38 : 0) + _energyPulse * 55 + (dragonSleepingAtNest ? 24 : 0)));
-                using (GraphicsPath gp = new GraphicsPath())
-                {
-                    gp.AddEllipse(new RectangleF(cloudX + 14f, cloudY + 10f, cloudW - 28f, cloudH - 20f));
-                    using (PathGradientBrush pgb = new PathGradientBrush(gp))
-                    {
-                        pgb.CenterColor = Color.FromArgb(glowAlpha, realm.GlowColor);
-                        pgb.SurroundColors = new Color[] { Color.FromArgb(0, realm.GlowColor) };
-                        g.FillPath(pgb, gp);
-                    }
-                }
-
-                if (_cloudTexture == null)
-                {
-                    using (Bitmap fit = ScaledSpriteCache.ResizeHq(_cloudBitmap, Math.Max(2, (int)Math.Round(cloudW * sc)), Math.Max(2, (int)Math.Round(cloudH * sc))))
-                        _cloudTexture = new PremulTextureBuffer(fit);
-                }
-                using (Matrix place = new Matrix(1f, 0f, 0f, 1f, cloudX * sc, cloudY * sc))
-                    _canvas.DrawSprite(_cloudTexture, place, 0f, 0f);
+                PaintCloud(_winW * 0.5f, seatY * sc, sc, _isHovered || !dragonSleepingAtNest);
                 _canvas.Finish(g);
 
-                // Hover mini-pills at top of cloud: mascots, arena, score on/off, hide the nest
-                if (_isHovered)
+                // Hover mini-pills at top of cloud: mascots, arena, score on/off, hide the nest. A small nest has no room for them;
+                // the menu on the right mouse button offers the same.
+                if (_isHovered && !compact)
                 {
                     RectangleF mascotBase = new RectangleF(8f, 5f, 64f, 19f);
                     _rectMascotBtn = new RectangleF(mascotBase.X * sc, mascotBase.Y * sc, mascotBase.Width * sc, mascotBase.Height * sc);
@@ -512,8 +502,8 @@ namespace DesktopDragon3D
                 {
                     float t = _plusOneTimer / 0.65f;
                     int aTxt = (int)(230 * Math.Min(1f, t * 1.4f));
-                    float fy = cloudY + 4f - (1.0f - t) * 18f;
-                    using (Font fPop = new Font("Segoe UI", 8.2f, FontStyle.Bold))
+                    float fy = seatY - 70f - (1.0f - t) * 18f;
+                    using (Font fPop = new Font("Segoe UI", compact ? 6.4f / sc : 8.2f, FontStyle.Bold))
                     using (SolidBrush bGold = new SolidBrush(Color.FromArgb(aTxt, 255, 238, 130)))
                     {
                         StringFormat sf = new StringFormat();
@@ -537,8 +527,12 @@ namespace DesktopDragon3D
                             {
                                 pg.SmoothingMode = SmoothingMode.AntiAlias;
                                 pg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-                                pg.ScaleTransform(sc, sc);
-                                DrawPlaque(pg, sc, realm, prog, pulse / 3f);
+                                if (compact) DrawCompactPlaque(pg, sc, realm, prog, pulse / 3f);
+                                else
+                                {
+                                    pg.ScaleTransform(sc, sc);
+                                    DrawPlaque(pg, sc, realm, prog, pulse / 3f);
+                                }
                             }
                             _plaque = new PremulTextureBuffer(picture);
                         }
@@ -554,6 +548,70 @@ namespace DesktopDragon3D
             }
 
             _canvas.Push(Handle, _state.NestX, _state.NestY, 255);
+        }
+
+        private void PaintCloud(float x, float y, float sc, bool awake)
+        {
+            if (sc >= FineBelow)
+            {
+                _cloud.Paint(_canvas, x, y, sc, awake, true, false, true);
+                return;
+            }
+            if (_double == null || _double.Width != _winW * 2 || _double.Height != _winH * 2)
+            {
+                if (_double != null) _double.Dispose();
+                _double = new LayeredCanvas(_winW * 2, _winH * 2);
+            }
+            using (Graphics big = _double.BeginFrame())
+            {
+                _cloud.Paint(_double, x * 2f, y * 2f, sc * 2f, awake, true, sc < PlainBelow, false);
+                _double.Finish(big);
+            }
+            _double.EndFrame();
+            _canvas.AddHalved(_double, 0, 0);
+        }
+
+        // For a small nest: only star, level, points and the EXP bar, in letters of a size that can be read. In pixels of the screen.
+        private void DrawCompactPlaque(Graphics g, float sc, RealmInfo realm, float prog, float pulse)
+        {
+            _rectShopBtn = RectangleF.Empty;
+            float cardW = (float)Math.Round(276f * sc), cardH = (float)Math.Round(Math.Max(23f, 40f * sc));
+            float cardX = (float)Math.Round((_winW - cardW) * 0.5f) + 0.5f, cardY = _winH - cardH - 1.5f;
+            using (GraphicsPath card = UiDraw.RoundRect(cardX, cardY, cardW, cardH, 6f))
+            using (SolidBrush back = new SolidBrush(Color.FromArgb(_isHovered ? 244 : 222, 16, 12, 24)))
+            using (Pen edge = new Pen(Color.FromArgb(Math.Min(255, (int)(150 + (_isHovered ? 70 : 0) + pulse * 35)), realm.PrimaryColor), 1f))
+            {
+                g.FillPath(back, card);
+                g.DrawPath(edge, card);
+            }
+
+            float barH = 4f, barX = cardX + 5.5f, barY = cardY + cardH - barH - 3.5f, barW = cardW - 11f;
+            using (SolidBrush rest = new SolidBrush(Color.FromArgb(62, 54, 82))) g.FillRectangle(rest, barX, barY, barW, barH);
+            float fill = Math.Max(3f, barW * Math.Min(1f, prog));
+            using (LinearGradientBrush full = new LinearGradientBrush(new RectangleF(barX, barY, fill + 1f, barH), realm.PrimaryColor, realm.GlowColor, LinearGradientMode.Horizontal))
+                g.FillRectangle(full, barX, barY, fill, barH);
+
+            string title = string.Format("{0}★ Lv.{1}", _state.GetFormStar(_state.ActiveMascot), _state.GetMascotLevel(_state.ActiveMascot));
+            string points = string.Format("{0:N0}", _state.AvailablePoints);
+            using (Font font = new Font("Segoe UI", Math.Max(11f, 17f * sc), FontStyle.Bold, GraphicsUnit.Pixel))
+            using (SolidBrush name = new SolidBrush(Mix(realm.PrimaryColor, Color.White, 0.35f)))
+            using (SolidBrush gold = new SolidBrush(Color.FromArgb(255, 226, 125)))
+            using (StringFormat tight = new StringFormat(StringFormat.GenericTypographic))
+            {
+                tight.FormatFlags |= StringFormatFlags.NoWrap;
+                SizeF left = g.MeasureString(title, font, 1000, tight), right = g.MeasureString(points, font, 1000, tight);
+                float y = (float)Math.Round(cardY + (barY - cardY - left.Height) * 0.5f);
+                g.DrawString(title, font, name, (float)Math.Round(barX), y, tight);
+                if (left.Width + right.Width + 16f > barW) return;
+                float x = (float)Math.Round(barX + barW - right.Width);
+                g.DrawString(points, font, gold, x, y, tight);
+                UiDraw.DrawGemIcon(g, x - 6f, y + left.Height * 0.54f, 3.6f, Color.FromArgb(95, 240, 200));
+            }
+        }
+
+        private static Color Mix(Color a, Color b, float t)
+        {
+            return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
         }
 
         // Title, buttons, EXP bar and totals below the cloud.
@@ -581,7 +639,7 @@ namespace DesktopDragon3D
                 }
             }
 
-            // Line 1: star, level and name of the mascot + [Cửa Hàng] + [Theo chuột / Ngủ ở tổ]
+            // Line 1: star, level and name of the mascot + [Cửa Hàng] + [Theo chuột / Ở tổ]
             using (Font fTitle = new Font("Segoe UI", 7.8f, FontStyle.Bold))
             using (SolidBrush bRealm = new SolidBrush(realm.PrimaryColor))
             using (StringFormat oneLine = new StringFormat(StringFormatFlags.NoWrap))
@@ -595,7 +653,7 @@ namespace DesktopDragon3D
             _rectShopBtn = new RectangleF(shopBase.X * sc, shopBase.Y * sc, shopBase.Width * sc, shopBase.Height * sc);
             DrawMiniPill(g, shopBase, "Cửa hàng", Color.FromArgb(220, 102, 64, 18), Color.FromArgb(240, 255, 210, 90));
 
-            string modeStr = _state.FollowMouseMode ? "Theo chuột" : "Ngủ ở tổ";
+            string modeStr = _state.FollowMouseMode ? "Theo chuột" : "Ở tổ";
             Color mBg = _state.FollowMouseMode ? Color.FromArgb(210, 26, 92, 66) : Color.FromArgb(210, 74, 52, 110);
             Color mBd = _state.FollowMouseMode ? Color.FromArgb(235, 90, 240, 170) : Color.FromArgb(235, 195, 155, 255);
             DrawMiniPill(g, new RectangleF(cardX + cardW - 71f, cardY + 4f, 63f, 17f), modeStr, mBg, mBd);
@@ -654,6 +712,8 @@ namespace DesktopDragon3D
         protected override void Dispose(bool disposing)
         {
             if (disposing && _canvas != null) _canvas.Dispose();
+            if (disposing && _double != null) _double.Dispose();
+            if (disposing) _cloud.Dispose();
             base.Dispose(disposing);
         }
     }

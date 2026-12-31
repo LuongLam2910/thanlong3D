@@ -29,10 +29,12 @@
 - **Sắc nét 100% ở mọi kích cỡ (`35%` → `200%`)**: Bộ đệm Mipmap lọc `HighQualityBicubic` tự động khớp mật độ điểm ảnh thực tế.
 - **Click xuyên qua hoàn toàn (`WS_EX_TRANSPARENT`)**: Không bao giờ cản trở thao tác làm việc, lập trình, lướt web hay chơi game.
 
-### 3. ☁ Tổ Mây Vân Đài 3D & Ngủ Nghỉ Bình Yên (`Zzz`)
-- **Tự động bay về tổ ngủ**: Khi buông chuột rảnh sau `4 giây`, Rồng tự bay về đặt 4 chân lên đài vàng của Tổ Mây, **nhắm khít mí mắt vảy 3D** và thở chậm thả bong bóng `Zzz`.
+### 3. ☁ Tổ Mây Vân Đài 3D sống động
+- **Đám mây dựng 3D trực tiếp**: các tầng mây tự xoay ngược chiều nhau, dải sương lượn quanh, sương đổ qua mép, vòng kim hoàn nạm ngọc quay quanh thân mây và đài sen vàng trên mặt. Ánh sáng đổi theo màu linh vật đang nuôi, mỗi lần gõ phím hay click lại tỏa một vòng sáng.
+- **Rồng sống trên tổ**: rảnh chuột `4 giây`, Rồng bay về tổ, đứng ngó quanh, **đi vòng quanh đám mây** với thân uốn theo vòng tròn, mệt thì cuộn mình ngủ thả bong bóng `Zzz`, rồi lại dậy đi tiếp. Rồng to hơn tổ sẽ tự thu mình cho vừa.
+- Phượng hoàng, Xích Dương, Pikachu và Ngộ Không về nghỉ trên cùng đài mây đó.
 - **Phóng to / Thu nhỏ & Ẩn Tổ Mây thông minh**:
-  - Lăn con lăn chuột trên Tổ Mây (hoặc kéo thanh trượt trong `MENU`) để chỉnh kích thước Tổ Mây (`40% – 165%`).
+  - Lăn con lăn chuột trên Tổ Mây (hoặc kéo thanh trượt trong `MENU`) để chỉnh kích thước Tổ Mây (`40% – 165%`). Tổ nhỏ dưới 76% dùng bảng điểm rút gọn chữ to dễ đọc; các nút của tổ khi đó nằm trong menu chuột phải.
   - Có thể **ẩn riêng bảng điểm** dưới tổ để chỉ giữ lại đám mây 3D thuần khiết, hoặc **ẩn hẳn Tổ Mây** (khi ẩn tổ, lúc rảnh chuột Rồng sẽ tự bay khuất ra ngoài mép màn hình và bay trở lại ngay khi bạn dùng chuột!).
 
 ### 4. 🛒 Nút `MENU` Nổi Cạnh Màn Hình, Cày Chay & Phòng Mặc Thử 3D
@@ -232,6 +234,8 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `WukongArts.cs`: Động tác trên thân 3D khi ra chiêu: cây gậy phóng to trong tay, dựng cột, xoay người và phân thân.
 - `WukongFlight.cs`: Cân đẩu vân: lộn lên mây, nhún theo lò xo, vệt mây và vệt gió.
 - `CloudBank.cs`: Dựng đám mây 3D có ánh sáng từ nhiều khối tròn hòa vào nhau.
+- `NestCloud.cs`: Tổ mây: các tầng mây xoay, vòng kim hoàn, đài sen, sương và ánh sáng.
+- `DragonStroll.cs`: Rồng ở tổ: đứng, đi vòng quanh mây, cuộn mình ngủ, thức dậy.
 - `MascotTurn.cs`: Quay đầu trái/phải của rồng, phượng hoàng và dê: đầu vòng qua phía người xem, cổ, thân và đuôi lần lượt theo sau; dựng khối cho ảnh phẳng trong lúc quay.
 - `MascotCatalog.cs`: Danh sách linh thú dùng chung (tên, EXP, kích cỡ, bộ dựng hình). Thêm linh thú mới thì bắt đầu từ đây.
 - `Gear3D.cs`: Bộ dựng khối 3D cho trang bị: lưới tam giác, vật liệu (vàng, thép, đá quý, lụa) và ánh sáng.
@@ -262,4 +266,4 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
 - `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
 - `release.ps1`, `release/`: Phát hành và ký bản mới.
-- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu.png` (1★) và `pikachu_{2..5}.png`. Ngộ Không có `wukong_idle_{1..5}.png` (ảnh chân dung), `wukong_skin_{1..5}.png` (da phủ lên khối 3D) và `wukong_mask_{1..5}.png` (vùng đổi màu của chiến giáp). `wukong_{run|kick|jump}_{1..5}` là ảnh của bản cũ, không còn được đóng vào exe.
+- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu.png` (1★) và `pikachu_{2..5}.png`. Ngộ Không có `wukong_idle_{1..5}.png` (ảnh chân dung), `wukong_skin_{1..5}.png` (da phủ lên khối 3D) và `wukong_mask_{1..5}.png` (vùng đổi màu của chiến giáp).
