@@ -1,4 +1,2 @@
-- Xích Dương có bộ chiêu riêng: Q chạy để lại vệt lửa, W chạy một vòng thả xích trói chân, E dựng sừng vàng dội chiêu về người tung, R phân thân thành bầy dê húc liên tục.
-- Sửa lỗi chiêu lao của Pikachu (W) và Ngộ Không (E): đặt con trỏ đúng vào đối thủ mà không trúng.
-- Chiêu R của Phượng Hoàng và Pikachu chuyển từ gồng sang phun lửa liền mạch, không còn chớp trống.
-- Muốn thấy đúng chiêu của nhau, mọi người trong phòng cần cập nhật lên 1.11.0.
+- Thêm mã quà Tết: mọi skin, trang bị và cấp 4 sao cho mọi linh thú trong 3 ngày. Có mã thì vào MENU, bấm Nhập mã quà tặng.
+- Hết 3 ngày, linh thú về lại cấp sao và đồ của bạn. EXP và điểm giữ nguyên.
