@@ -3148,7 +3148,7 @@ namespace DesktopDragon3D
                 _state.EndTrial();
                 _state.SaveInBackground();
                 OnTrialChanged();
-                ShowBalloon("Thần Long 3D", over != null && over.LendsStars
+                ShowBalloon("Thần Long 3D", over != null && over.LentStar > 0
                     ? "Đã hết giờ dùng thử. Linh thú đã về cấp sao và đồ của bạn." : "Đã hết giờ dùng thử. Linh thú đã mặc lại đồ của bạn.", false);
             }
             if (_giftForm != null && !_giftForm.IsDisposed) _giftForm.RefreshTimeLeft();

@@ -1221,11 +1221,11 @@ namespace DesktopDragon3D
         }
 
         // Every mascot has its own EXP, and with it its own level. While a gift code lends stars it has at least
-        // the EXP of the highest one; what it has earned itself does not change.
+        // the EXP of that one; what it has earned itself does not change.
         public long GetMascotExp(MascotKind kind)
         {
             long own = GetOwnExp(kind);
-            return AreStarsLent ? Math.Max(own, MascotCatalog.GetRequiredExp(kind, MascotCatalog.MaxStar)) : own;
+            return LentStar > 0 ? Math.Max(own, MascotCatalog.GetRequiredExp(kind, LentStar)) : own;
         }
 
         public bool IsStarLent(MascotKind kind)
@@ -1418,9 +1418,9 @@ namespace DesktopDragon3D
             get { return TrialEndUtc > TrialClockUtc && GiftCodes.Find(TrialCode) != null; }
         }
 
-        public bool AreStarsLent
+        public int LentStar         // 0 = none
         {
-            get { return IsTrialActive && GiftCodes.Find(TrialCode).LendsStars; }
+            get { return IsTrialActive ? GiftCodes.Find(TrialCode).LentStar : 0; }
         }
 
         public TimeSpan TrialLeft
