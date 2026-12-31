@@ -134,7 +134,7 @@ namespace DesktopDragon3D
         private const double LevelGrowth = 0.01;            // mỗi cấp thêm 1% máu của sao đó, 10 cấp là 10%
         // Giá các chiêu: Q 3% (hồi chiêu nhanh hơn thì 2%, bật liên tục thì 1,5% mỗi giây), W 4%, E 6%, R 20%. 10 Q + 5 W + 5 E + 2 R là 120%, bằng một bình đầy và phần tự hồi trong 40 giây đánh.
         public const float ManaRegen = 0.005f;              // phần mana tự hồi mỗi giây
-        public const float NestMana = 0.2f;                 // nghỉ trong tổ: phần mana hồi mỗi giây
+        public const float NestMana = 0.2f, NestHeal = 0.2f;    // nghỉ trong tổ: phần mana và phần máu hồi mỗi giây
         public const float Regen = 0.01f;                   // phần máu tự hồi mỗi giây
         public const float FireTick = 0.125f;               // lửa thường và luồng lửa gây sát thương mỗi 1/8 giây
         public const float TrailTick = 0.25f;               // vệt lửa trên đất gây sát thương mỗi 1/4 giây

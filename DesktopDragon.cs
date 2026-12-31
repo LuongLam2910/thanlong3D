@@ -2667,10 +2667,11 @@ namespace DesktopDragon3D
             _renderer.SleepBlend += (targetSleep - _renderer.SleepBlend) * Ease(targetSleep > 0.5f ? 1.8f : 7.5f, dt);
 
             float slowMult = (_room != null && _room.LocalSlowTimer > 0.01f) ? 0.72f : 1.0f;
-            float speedMult = (steered ? 1.0f : _state.SpeedMultiplier) * slowMult * skillSpeed;     // with PK on everybody is equally fast
+            bool amongFriends = steered || _room != null && _room.InRoom;       // there everybody is equally fast, and too slow to outrun the skills
+            float speedMult = (amongFriends ? 1.0f : _state.SpeedMultiplier) * slowMult * skillSpeed;
             float stiffness = (isIdleOrRest && !_isPerchedOnNest) ? (19f * speedMult) : (26f * speedMult);
             float damping = 8.8f * (float)Math.Sqrt(speedMult);
-            float maxSpd = steered ? PkArena.WalkSpeed * Fight.Scene.K * speedMult : _manualFlameDragging ? (1150f * speedMult) : (2600f * speedMult);
+            float maxSpd = amongFriends ? PkArena.WalkSpeed * PkRoomFight.PixelsPerUnit(priScr) * speedMult : _manualFlameDragging ? (1150f * speedMult) : (2600f * speedMult);
 
             // Fixed 240 Hz sub-steps: the flight path is identical at 60, 144 or 240 FPS and never wobbles on uneven frames.
             int subSteps = Math.Max(1, Math.Min(24, (int)Math.Ceiling(dt * 240f)));
@@ -2812,6 +2813,7 @@ namespace DesktopDragon3D
             if (_room != null)
             {
                 PointF mouthWorld = _renderer.GetMouthWorldPos(scale);
+                _room.LocalAtNest = !steered && _portal == null && _isPerchedOnNest && !_state.NestHidden;
                 _room.StepRoomAndCombat(
                     dt, priScr,
                     _headX, _headY, _velX, _velY,

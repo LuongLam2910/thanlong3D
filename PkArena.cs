@@ -149,17 +149,17 @@ namespace DesktopDragon3D
     {
         public const float ViewWidth = 1600f, ViewHeight = 900f, BodyRadius = 52f;      // the view: what one screen shows
         public const float RestSeconds = 5f, NestCooldown = 15f, BreathReach = 280f;
-        public const float WalkSpeed = 430f;
+        public const float WalkSpeed = 215f;            // everybody in a room flies this fast, PK on or not: slow enough for skills to hit
         public const float LeastSize = 0.55f, MostSize = 2f;
         private const float StageSize = 0.74f;
-        private const float Margin = 60f, RespawnSeconds = 4f, SafeSeconds = 2f;
+        private const float Margin = 60f, SafeSeconds = 2f;
         private const float HaltNear = 115f, HaltFoe = 300f;    // how far from the cursor the mascot stops
         private const float RootBreak = 3f, Tick = SkillBook.FireTick;
 
         private readonly DragonStateData _state;
         private readonly DragonRoomManager _room;
         private readonly Random _rng = new Random();
-        private float _tellAccum, _regenAccum;
+        private float _tellAccum, _regenAccum, _nestAccum;
         private float _lookX = 1f, _lookY;      // from the player's mascot to the cursor
         private float _stayX = float.NaN, _stayY;
 
@@ -383,7 +383,7 @@ namespace DesktopDragon3D
             if (tell && s.Owner.IsMe) TellSkill(OnDesktop ? "SKF" : "PKF", s.Slot, new PointF(s.X, s.Y), new PointF(s.VX, s.VY), null);
         }
 
-        // Flies to its nest and rests there to win back mana. False when it has only just been there.
+        // Flies to its nest and rests there to win back health and mana. False when it has only just been there.
         public bool GoHome(PkFighter f)
         {
             if (!f.Alive || f.NestWait > 0f || f.Resting || f.Beam != null || f.Whirl != null) return false;
@@ -962,7 +962,11 @@ namespace DesktopDragon3D
             if (OnDesktop) _room.LocalInvulnTimer = Math.Max(_room.LocalInvulnTimer, 0.1f);
             f.BurnLeft = 0f;
             f.Mana = Math.Min(f.MaxMana, f.Mana + f.MaxMana * SkillBook.NestMana * dt);
-            if (f.Mana >= f.MaxMana || !f.Alive) f.RestLeft = 0f;
+            _nestAccum += f.MaxHp * SkillBook.NestHeal * dt;
+            int healed = (int)_nestAccum;
+            _nestAccum -= healed;
+            Heal(f, healed, false);
+            if (f.Mana >= f.MaxMana && f.Hp >= f.MaxHp || !f.Alive) f.RestLeft = 0f;
             if (!f.Resting) f.NestWait = NestCooldown;
         }
 
@@ -1354,7 +1358,7 @@ namespace DesktopDragon3D
                 return;
             }
             f.Deaths++;
-            f.RespawnLeft = RespawnSeconds;
+            f.RespawnLeft = DragonRoomManager.RespawnAfter(f.Deaths);
             Drop(f);
             Say(f, "GỤC NGÃ!", Color.FromArgb(255, 120, 90), true);
             if (!by.IsRemote) by.Kills++;

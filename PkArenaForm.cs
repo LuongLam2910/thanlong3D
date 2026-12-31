@@ -599,7 +599,7 @@ namespace DesktopDragon3D
             {
                 case CastResult.Locked: Notice("Cần " + SkillBook.UnlockStar(slot) + "★ để mở " + _arena.Me.Skill(slot).Name); break;
                 case CastResult.Cooling: Notice("Chiêu " + SkillBook.KeyNames[slot] + " còn hồi " + Math.Ceiling(_arena.Me.Cooldown[slot]) + " giây"); break;
-                case CastResult.NoMana: Notice("Chưa đủ mana. Bấm B để về tổ hồi mana"); break;
+                case CastResult.NoMana: Notice("Chưa đủ mana. Bấm B để về tổ hồi máu và mana"); break;
                 case CastResult.NoTarget: Notice("Không có ai trong tầm để ngắm"); break;
                 case CastResult.Busy: Notice("Đang bị khống chế hoặc đang ra chiêu"); break;
             }
@@ -1204,7 +1204,7 @@ namespace DesktopDragon3D
             DrawValueBar(g, bx, by + 17f * _u, bw, 13f * _u, me.Mana / me.MaxMana, ManaTop, ManaLow, ((int)me.Mana).ToString("N0") + " / " + me.MaxMana.ToString("N0"));
 
             if (_noticeLeft > 0f) DrawLabel(g, _notice, _scene.WordFont, Color.FromArgb((int)(255 * Math.Min(1f, _noticeLeft * 2f)), 255, 214, 120), _w * 0.5f, y - 20f * _u);
-            else if (me.Resting) DrawLabel(g, "Đang nghỉ trong tổ, hồi mana nhanh…", _scene.WordFont, Color.FromArgb(150, 210, 255), _w * 0.5f, y - 20f * _u);
+            else if (me.Resting) DrawLabel(g, "Đang nghỉ trong tổ, hồi máu và mana nhanh…", _scene.WordFont, Color.FromArgb(150, 210, 255), _w * 0.5f, y - 20f * _u);
             else if (me.GoingHome) DrawLabel(g, "Đang bay về tổ…", _scene.WordFont, Color.FromArgb(150, 210, 255), _w * 0.5f, y - 20f * _u);
             else if (Lonely != null) DrawLabel(g, Lonely, _scene.WordFont, Color.FromArgb(214, 214, 226), _w * 0.5f, y - 20f * _u);
             DrawTip(g, me, y);
@@ -1353,7 +1353,7 @@ namespace DesktopDragon3D
             if (title == null && OverNestButton(_cursor))
             {
                 title = "B • Về tổ";
-                info = "Bay về tổ và nghỉ tối đa " + (int)PkArena.RestSeconds + " giây: mana hồi rất nhanh, không ai đánh được bạn. Ra chiêu hoặc bấm B lần nữa là hết nghỉ.";
+                info = "Bay về tổ và nghỉ tối đa " + (int)PkArena.RestSeconds + " giây: máu và mana hồi rất nhanh, không ai đánh được bạn. Ra chiêu hoặc bấm B lần nữa là hết nghỉ.";
                 cost = "Dùng lại sau " + (int)PkArena.NestCooldown + " giây";
             }
             if (title == null) return;

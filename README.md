@@ -64,17 +64,20 @@
 - **Đánh nhau theo sức mạnh trang bị**: máu, công, giáp, chí mạng, xuyên giáp, hút máu, làm chậm. Giữ con lăn chuột và kéo để ngắm bắn, hoặc bật **Tự động đánh**. Tắt **Cho phép đánh nhau** nếu chỉ muốn bay cùng.
 - **Trong phòng, cấp của linh thú quyết định độ to và máu**. Ai cũng bắt đầu nhỏ như mức 35% của mục **Cỡ linh thú**, cứ 10 cấp thì to thêm 10% và thanh máu dài thêm 10%. Không chỉnh cỡ được khi đang ở trong phòng, ra khỏi phòng thì về cỡ bạn đã chọn.
 - **Máu theo sao và cấp của linh thú đang xuất chiến**: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, mỗi cấp thêm 1% (10 cấp là 10%). Trang bị cộng thêm đúng số máu ghi trên thẻ. Mỗi vạch trên thanh máu là 10.000.
+- **Bay chậm trong phòng**: con nào cũng nhanh như nhau, bật PK hay không, băng ngang màn hình mất chừng 7 giây, nên né chiêu phải tính trước chứ không chạy theo chuột được.
+- **Gục càng nhiều, hồi sinh càng lâu**: lần 1 chờ 10 giây, lần 2 15 giây, lần 3 20 giây, lần 4 30 giây, từ lần 5 trở đi 1 phút. Vào phòng mới hoặc đặt lại tỷ số thì tính lại từ đầu.
+- **Về tổ là hồi máu**: chưa bật PK thì linh thú đậu ở tổ mỗi giây hồi 20% máu, trúng đòn thì 3 giây sau mới hồi tiếp.
 - **Trò chuyện trong phòng** hiện thành bong bóng trên đầu linh thú.
 
 #### ⚔ PK: đánh bạn bè bằng 4 chiêu `Q W E R`, ngay trong phòng đấu
 - Vào phòng với bạn bè, rồi bấm **`MENU` → PK**. Thanh chiêu hiện ra ngay trên màn hình, linh thú của mọi người vẫn ở chỗ đang bay. Bấm **`MENU` → Tắt PK** (hoặc `Esc`) là chiêu biến mất, mọi thứ như thường.
 - **Phím và chuột không dính vào cửa sổ phía sau** trong lúc bật PK. Chuyển sang ứng dụng khác bằng `Alt+Tab` hay phím Windows thì PK tự tắt.
-- **Điều khiển**: linh thú bay theo chuột, giữ chuột trái để phun lửa thường, giữ `Q W E R` để xem tầm chiêu rồi thả ra để tung (chuột phải để thôi), `B` về tổ hồi mana. Trỏ vào đối thủ thì linh thú giữ khoảng cách để ngắm.
+- **Điều khiển**: linh thú bay theo chuột, giữ chuột trái để phun lửa thường, giữ `Q W E R` để xem tầm chiêu rồi thả ra để tung (chuột phải để thôi), `B` về tổ hồi máu và mana. Trỏ vào đối thủ thì linh thú giữ khoảng cách để ngắm.
 - **Đánh được mọi người trong phòng**, kể cả bạn chưa bấm PK: họ vẫn thấy chiêu, mất máu và bị trói như thường. Cả hai bên cần cùng phiên bản; bạn nào dùng bản cũ thì trên đầu hiện chữ nhắc cập nhật.
-- **Máu, hồi sinh, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
+- **Máu, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
 - **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; dê: `Q` 8% mỗi giây; Pikachu: `W` 12%; Ngộ Không: `Q` 15% khi trúng cả 3 cú, `E` 10%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
 - **Linh thú càng to, chiêu càng to và càng xa**, áp dụng cho mọi con. To gấp đôi thì chiêu rộng gấp đôi và xa gấp rưỡi, sát thương giữ nguyên; bù lại thân to cũng dễ bị trúng hơn. Trong phòng và ở võ đài, cỡ chỉ tính theo cấp.
-- Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 250 • 2★ 375 • 3★ 563 • 4★ 844 • 5★ 1.266, tự hồi 0,5% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Đánh dồn dập thì một bình được khoảng 10 `Q`, 5 `W`, 5 `E`, 2 `R` cộng lại, chừng 30 đến 40 giây.
+- Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 250 • 2★ 375 • 3★ 563 • 4★ 844 • 5★ 1.266, tự hồi 0,5% mỗi giây; nghỉ trong tổ (`B`) 5 giây là đầy cả máu lẫn mana và không ai đánh được. Đánh dồn dập thì một bình được khoảng 10 `Q`, 5 `W`, 5 `E`, 2 `R` cộng lại, chừng 30 đến 40 giây.
 - **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, máu cũng theo sao và cấp như trong phòng, nhưng trang bị không cộng máu, công, giáp.
 
 | Phượng Hoàng | Chiêu | Mana | Hồi chiêu |

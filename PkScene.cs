@@ -712,6 +712,8 @@ namespace DesktopDragon3D
             Arena.Open();
         }
 
+        public static float PixelsPerUnit(Rectangle area) { return (float)Math.Sqrt(area.Width / PkArena.ViewWidth * (area.Height / PkArena.ViewHeight)); }
+
         public static float SizeOfTexts(int height) { return Math.Max(0.74f, Math.Min(1.35f, height / 860f)); }
 
         public void Dispose()

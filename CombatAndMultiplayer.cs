@@ -1616,6 +1616,8 @@ namespace DesktopDragon3D
         public float LocalNirvanaCooldown = 0f;
         public int LocalKills = 0;
         public int LocalDeaths = 0;
+        public bool LocalAtNest = false;    // sits on its nest while PK is off; with PK on the arena looks after its rest
+        private float _unhurtFor = 0f;      // seconds since it last lost health
 
         public string LocalSpeechBubble = "";
         public float LocalSpeechTimer = 0f;
@@ -1641,6 +1643,12 @@ namespace DesktopDragon3D
         public Func<string> SkillState;
         public Func<int, int> SkillShield;
         private Rectangle _battleScreen;
+
+        // The more often a mascot has fallen, the longer it stays down: 10, 15, 20, 30 and from the fifth time on 60 seconds.
+        public static float RespawnAfter(int deaths)
+        {
+            return deaths <= 1 ? 10f : deaths == 2 ? 15f : deaths == 3 ? 20f : deaths == 4 ? 30f : 60f;
+        }
 
         public void SendArenaPacket(string plain)
         {
@@ -1939,7 +1947,8 @@ namespace DesktopDragon3D
             // 1. Drain incoming decrypted packets
             DrainIncomingPackets(screenBounds);
 
-            // 2. Local Respawn & Passive Gear HP Regen
+            // 2. Local Respawn, Passive Gear HP Regen & healing on the nest once nobody has hit it for a while
+            _unhurtFor += dt;
             if (LocalRespawnTimer > 0f)
             {
                 LocalRespawnTimer -= dt;
@@ -1953,7 +1962,7 @@ namespace DesktopDragon3D
             }
             else if (PvpEnabled && LocalHp > 0 && LocalHp < LocalMaxHp)
             {
-                _regenAccum += LocalStats.RegenPerSec * dt;
+                _regenAccum += (LocalStats.RegenPerSec + (LocalAtNest && _unhurtFor > 3f ? LocalMaxHp * SkillBook.NestHeal : 0f)) * dt;
                 if (_regenAccum >= 1f)
                 {
                     int heal = (int)_regenAccum;
@@ -2447,6 +2456,7 @@ namespace DesktopDragon3D
                         int clampedNova = Math.Max(20, Math.Min(phoenixPeer.Stats.NirvanaNovaDamage + 20, rawNova));
                         int myDmg = Math.Max(15, (int)Math.Round(clampedNova * (600f / (600f + LocalStats.Defense))));
                         LocalHp = Math.Max(1, LocalHp - myDmg); // Nova burns heavily down to 1 HP
+                        _unhurtFor = 0f;
                         LocalHitFlashTimer = 0.25f;
                         SpawnFloatingText(_lastLocalHeadX, _lastLocalHeadY + 16f, "Hỏa hoàn -" + myDmg, Color.FromArgb(255, 165, 55), true);
                     }
@@ -2491,6 +2501,7 @@ namespace DesktopDragon3D
         private void LoseHealth(RemoteDragonPeer attacker, int damage)
         {
             LocalHp = Math.Max(0, LocalHp - damage);
+            _unhurtFor = 0f;
             if (LocalHp > 0) return;
 
             // PHOENIX SIGNATURE PASSIVE: NIẾT BÀN TRÙNG SINH (Nirvana Rebirth + Fire Nova AoE!)
@@ -2534,12 +2545,12 @@ namespace DesktopDragon3D
             else
             {
                 LocalDeaths++;
-                LocalRespawnTimer = 5.0f;
+                LocalRespawnTimer = RespawnAfter(LocalDeaths);
                 string koId = Guid.NewGuid().ToString("N").Substring(0, 8);
                 _seenEventIds.Add(koId);
                 SendEncryptedPacket("KO|" + koId + "|" + attacker.Uid + "|" + SanitizeField(attacker.Nickname) + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname));
                 string myKind = MascotCatalog.GetName(_state.ActiveMascot);
-                AddSystemChat(myKind + " của bạn bị " + attacker.Nickname + " hạ gục. Hồi sinh sau 5 giây.");
+                AddSystemChat(myKind + " của bạn bị " + attacker.Nickname + " hạ gục lần " + LocalDeaths + ". Hồi sinh sau " + (int)LocalRespawnTimer + " giây.");
             }
             NotifyUi();
         }
