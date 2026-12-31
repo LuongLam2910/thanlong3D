@@ -718,6 +718,12 @@ namespace DesktopDragon3D
             Items.Add(new ShopItemDef(idx++, "breath_lightning", EquipCategory.Breath, "Tử Lôi Thần Điện",      "Phun tia sét hồ quang tím-lam xé không gian!", 18000, 4, Color.FromArgb(195, 115, 255)));
             Items.Add(new ShopItemDef(idx++, "breath_cosmic",    EquipCategory.Breath, "Tinh Hà Hủy Diệt",      "Phun luồng quang phổ thất sắc & vòng xung kích!", 60000, 5, Color.FromArgb(255, 225, 95)));
 
+            // Sấm sét: linh thú nào mặc cũng phun sét thay cho lửa. Hình thẻ nằm ở hàng cuối của hai tấm ảnh.
+            Items.Add(new ShopItemDef(48, "breath_volt_azure",  EquipCategory.Breath, "Thanh Lôi Phá Không",  "Một tia sét lam thẳng tắp, đâm nhánh tua tủa!", 9000, 6, Color.FromArgb(70, 165, 255)));
+            Items.Add(new ShopItemDef(49, "breath_volt_twin",   EquipCategory.Breath, "Kim Lôi Song Long",    "Hai luồng sét vàng xoắn lấy nhau như song long!", 30000, 7, Color.FromArgb(255, 205, 50)));
+            Items.Add(new ShopItemDef(50, "breath_volt_blood",  EquipCategory.Breath, "Huyết Lôi Cuồng Nộ",   "Chùm sét đỏ xòe rộng như móng vuốt xé trời!", 90000, 8, Color.FromArgb(255, 60, 70)));
+            Items.Add(new ShopItemDef(51, "breath_volt_heaven", EquipCategory.Breath, "Thiên Kiếp Thần Lôi",  "Thần lôi tím trắng, gọi sét trời giáng liên hồi!", 150000, 9, Color.FromArgb(175, 130, 255)));
+
             // 3. ÁO GIÁP TAY CHÂN (5 items: 14..18)
             Items.Add(new ShopItemDef(idx++, "armor_none",    EquipCategory.Armor, "Không mặc giáp",        "Thân rồng tự nhiên thanh thoát.", 0, 0, Color.FromArgb(160, 160, 175)));
             Items.Add(new ShopItemDef(idx++, "armor_steel",   EquipCategory.Armor, "Thiết Giáp Chiến Long", "Giáp vai, chân & hộ tâm phiến thép bạc 3D.", 500, 1, Color.FromArgb(200, 218, 240)));
@@ -894,6 +900,10 @@ namespace DesktopDragon3D
             OnWukong("breath_jade", "Thanh Long Bổng", "Gậy ngọc bích có rồng vàng quấn quanh.");
             OnWukong("breath_lightning", "Lôi Đình Côn", "Gậy thép lam, mỗi đòn đánh ra tia sét.");
             OnWukong("breath_cosmic", "Định Hải Thần Châm", "Gậy tinh hà trấn biển, côn khí rắc đầy sao!");
+            OnWukong("breath_volt_azure", "Thanh Lôi Côn", "Gậy lam thép xanh, mỗi đòn đâm ra tia sét lam.");
+            OnWukong("breath_volt_twin", "Kim Lôi Song Long Bổng", "Gậy vàng ròng, sét vàng chạy quanh hai đầu.");
+            OnWukong("breath_volt_blood", "Huyết Lôi Ma Bổng", "Gậy đỏ rực, đòn nào cũng xé ra sét đỏ!");
+            OnWukong("breath_volt_heaven", "Thiên Kiếp Thần Châm", "Gậy tím mang thần lôi của thiên kiếp!");
             OnWukong("robe_none", "Không khoác áo", "Để lộ trọn bộ giáp sau lưng.");
             OnWukong("robe_red", "Hồng Vân Chiến Bào", "Áo choàng đỏ thêu mây vàng tung bay sau lưng.");
             OnWukong("robe_emperor", "Tề Thiên Hoàng Bào", "Áo choàng vàng kim của Tề Thiên Đại Thánh!");
@@ -1771,7 +1781,7 @@ namespace DesktopDragon3D
     {
         public Bitmap CloudNest;
         public readonly DragonPaletteSprites[] Palettes = new DragonPaletteSprites[9];
-        private const int IconTiles = 48;       // 8 x 6 on each sheet
+        private const int IconTiles = 56;       // 8 x 7 on each sheet
         private readonly Bitmap[] _dragonCards = new Bitmap[IconTiles], _dragonTabs = new Bitmap[IconTiles];
         private readonly Bitmap[] _phoenixCards = new Bitmap[IconTiles], _phoenixTabs = new Bitmap[IconTiles];
         private readonly Bitmap[] _wukongCards = new Bitmap[IconTiles], _wukongTabs = new Bitmap[IconTiles];
@@ -1781,9 +1791,8 @@ namespace DesktopDragon3D
         private readonly Dictionary<int, GoatStageArt> _goat = new Dictionary<int, GoatStageArt>();
         private readonly Dictionary<int, Bitmap> _goatPortraits = new Dictionary<int, Bitmap>();
         private readonly Bitmap[] _furCards = new Bitmap[GoatFur.Count], _furTabs = new Bitmap[GoatFur.Count];
-        private readonly Bitmap[] _pikachuStars = new Bitmap[PikachuCatalog.MaxStar];
-        private readonly bool[] _pikachuFacesLeft = new bool[PikachuCatalog.MaxStar];
         private readonly Bitmap[] _pikachuPortraits = new Bitmap[PikachuCatalog.MaxStar];
+        private readonly Dictionary<int, PikachuStageArt> _pikachu = new Dictionary<int, PikachuStageArt>();
         private readonly Bitmap[] _wukongPortraits = new Bitmap[WukongCatalog.MaxStar], _wukongFaces = new Bitmap[WukongCatalog.MaxStar];
 
         // Small full-body picture of the dragon at a given star (1★..5★), for cards and star tiles.
@@ -1850,27 +1859,29 @@ namespace DesktopDragon3D
         public Bitmap GetPikachuPortrait(int star)
         {
             int idx = Math.Max(1, Math.Min(PikachuCatalog.MaxStar, star)) - 1;
-            if (_pikachuPortraits[idx] == null) _pikachuPortraits[idx] = PikachuPicture.MakePortrait(idx + 1);
+            if (_pikachuPortraits[idx] == null) _pikachuPortraits[idx] = AssetLoader.LoadPng("pikachu_portrait_" + (idx + 1) + ".png");
             return _pikachuPortraits[idx];
         }
 
-        public Bitmap GetPikachuPicture(int star, out bool facesLeft)
+        // The movements of one star. What nobody asked for in the last minute is dropped again.
+        public PikachuStageArt GetPikachuArt(int star)
         {
-            int idx = Math.Max(1, Math.Min(PikachuCatalog.MaxStar, star)) - 1;
-            if (_pikachuStars[idx] == null)
+            int now = Environment.TickCount;
+            PikachuStageArt art;
+            if (!_pikachu.TryGetValue(star, out art)) _pikachu[star] = art = new PikachuStageArt(star);
+            art.LastUsed = now;
+            art.DropUnused();
+            if (_pikachu.Count > 1)
             {
-                bool fl;
-                _pikachuStars[idx] = PikachuPicture.LoadForStar(idx + 1, out fl);
-                _pikachuFacesLeft[idx] = fl;
+                foreach (KeyValuePair<int, PikachuStageArt> kv in _pikachu)
+                {
+                    if (unchecked(now - kv.Value.LastUsed) < (_pikachu.Count > 3 ? 5000 : 60000)) continue;
+                    kv.Value.Dispose();
+                    _pikachu.Remove(kv.Key);
+                    break;      // the next one goes with the next picture
+                }
             }
-            facesLeft = _pikachuFacesLeft[idx];
-            return _pikachuStars[idx];
-        }
-
-        public Bitmap GetPikachuPicture()
-        {
-            bool fl;
-            return GetPikachuPicture(1, out fl);
+            return art;
         }
 
         public Bitmap GetWukongPortrait(int star)
@@ -1968,7 +1979,7 @@ namespace DesktopDragon3D
             return made[fur];
         }
 
-        // Cuts the sheet of 8 x 6 tiles and sharpens every picture at the size it is shown.
+        // Cuts the sheet of 8 x 7 tiles and sharpens every picture at the size it is shown.
         private void LoadIcons(MascotKind kind)
         {
             bool bird = kind == MascotKind.Phoenix, ape = kind == MascotKind.Wukong;
@@ -2015,12 +2026,11 @@ namespace DesktopDragon3D
                 if (Palettes[i] != null) Palettes[i].Dispose();
 
             foreach (GoatStageArt art in _goat.Values) art.Dispose();
-            foreach (Bitmap b in _pikachuStars)
-                if (b != null) b.Dispose();
             PictureSheet.Dispose(_wukongPortraits);
             PictureSheet.Dispose(_wukongFaces);
             foreach (Bitmap b in _pikachuPortraits)
                 if (b != null) b.Dispose();
+            foreach (PikachuStageArt art in _pikachu.Values) art.Dispose();
             foreach (Bitmap b in _goatPortraits.Values) b.Dispose();
             foreach (PhoenixStageArt art in _phoenix.Values) art.Dispose();
             foreach (Bitmap b in _phoenixPortraits.Values) b.Dispose();

@@ -7,7 +7,7 @@ namespace DesktopDragon3D
     // =========================================================================
     internal static class WukongGear
     {
-        public const int Staffs = 6, Crowns = 5;
+        public const int Staffs = 10, Crowns = 5;
         private const float Head = 30.5f;           // radius of a ring around it
 
         private static readonly GearMesh[] _staffs = new GearMesh[Staffs];
@@ -82,15 +82,18 @@ namespace DesktopDragon3D
             return m;
         }
 
-        // 1 fire, 2 ice, 3 jade dragon, 4 thunder, 5 stars. 0 is all gold: his own is painted on the skin, but in the sky it is this one.
+        // 1 fire, 2 ice, 3 jade dragon, 4 thunder, 5 stars, 6 to 9 the lightnings of the shop: blue, gold, red, violet. 0 is all gold: his own is painted on the skin, but in the sky it is this one.
         private static GearMesh MakeStaff(int code)
         {
             GearMesh m = new GearMesh();
             const float Half = WukongBody.StaffHalf;
             GearMat shaft = code == 0 ? GearMat.Gold : code == 1 ? GearMat.RedLacquer : code == 2 ? GearMat.Ice : code == 3 ? GearMat.Jade : code == 4 ? GearMat.SkySteel : GearMat.Amethyst;
             GearMat ends = code == 0 ? GearMat.SunGold : code == 1 ? GearMat.Lava : code == 2 ? GearMat.BlueCrystal : code == 3 ? GearMat.Gold : code == 4 ? GearMat.Steel : GearMat.SunGold;
+            if (code == 6) { shaft = GearMat.BlueCrystal; ends = GearMat.SkySteel; }
+            else if (code == 7) { shaft = GearMat.Gold; ends = GearMat.SunGold; }
+            else if (code == 8) { shaft = GearMat.RedLacquer; ends = GearMat.Steel; }
             GearMat trim = code == 0 ? GearMat.RedLacquer : code == 2 ? GearMat.Steel : code == 4 ? GearMat.GoldThread : GearMat.SunGold;
-            GearMat stone = code == 0 ? GearMat.Ruby : code == 1 ? GearMat.Topaz : code == 2 ? GearMat.Sapphire : code == 3 ? GearMat.Emerald : code == 4 ? GearMat.StormOrb : GearMat.Star;
+            GearMat stone = code == 0 ? GearMat.Ruby : code == 1 ? GearMat.Topaz : code == 2 ? GearMat.Sapphire : code == 3 ? GearMat.Emerald : code == 7 ? GearMat.Topaz : code == 8 ? GearMat.Ruby : code == 4 || code > 5 ? GearMat.StormOrb : GearMat.Star;
             bool coarse = GearMesh.Coarse;
             float body = code == 5 ? 5.4f : 5.0f;
             m.Wire(shaft, coarse ? 10 : 18, coarse ? 7 : 10, delegate(float s) { return new V3(0f, (s * 2f - 1f) * (Half - 40f), 0f); }, delegate(float s) { return body; });
@@ -115,7 +118,7 @@ namespace DesktopDragon3D
                     V3 out_ = new V3(Cos(a), 0f, Sin(a));
                     m.Gem(stone, trim, out_ * 7.6f + new V3(0f, sd * (Half - 25f), 0f), out_, new V3(0f, 1f, 0f), 3.4f, 5.6f);
                 }
-                if (code == 1 || code == 4)
+                if (code == 1 || code == 4 || code > 5)
                     for (int k = 0; k < 4; k++)
                     {
                         // Flames, or the prongs of a thunderbolt, stand off around the end.

@@ -9,14 +9,14 @@ namespace DesktopDragon3D
 {
     // =========================================================================
     // PICTURES OF THE SHOP: every item, worn by the mascot, taken with the real renderer.
-    // Three sheets of 8 x 6 tiles: with the dragon, the phoenix and Ngộ Không as model.
+    // Three sheets of 8 x 7 tiles: with the dragon, the phoenix and Ngộ Không as model.
     // =========================================================================
     internal static class ShopAtlasGenerator
     {
         private const int S = 320;      // a tile is painted at twice its size
         private const int Cell = 160;
         private const int Cols = 8;
-        private const int Rows = 6;
+        private const int Rows = 7;
         private const float Dt = 1f / 60f;
 
         public static void GenerateBoth(DragonAssetBundle assets, string assetsDir)

@@ -185,6 +185,7 @@ namespace DesktopDragon3D
         // By staff: gold, fire, ice, jade, thunder, stars.
         public static Color ElementColour(int code)
         {
+            if (Volt.StyleOf(code) > 0) return Volt.StyleColour(Volt.StyleOf(code));
             switch (code)
             {
                 case 1: return Color.FromArgb(255, 92, 26);
@@ -271,12 +272,13 @@ namespace DesktopDragon3D
         private void Element(Wave w, float cx, float cy, float grown, float t, float power, Color hot, Color cool)
         {
             if (w.Code == 0) return;
-            int n = w.Code == 4 ? 3 : 7;
+            bool bolts = w.Code == 4 || Volt.StyleOf(w.Code) > 0;
+            int n = w.Code == 4 ? 3 : bolts ? 5 : 7;
             for (int i = 0; i < n; i++)
             {
                 float h = Hash(w.Seed * 13 + i, 21), side = (i + 0.5f) / n * 2f - 1f, a = w.Angle + side * 1.1f;
                 float r = grown * (0.62f + 0.35f * h) , px = cx + (float)Math.Cos(a) * r - (float)Math.Cos(w.Angle) * grown * 0.55f, py = cy + (float)Math.Sin(a) * r * Math.Max(0.55f, w.Flat) - (float)Math.Sin(w.Angle) * grown * 0.55f;
-                if (w.Code == 4)
+                if (bolts)
                 {
                     PointF[] bolt = new PointF[7];
                     float[] thick = new float[7];
