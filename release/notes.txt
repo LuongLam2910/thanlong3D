@@ -1,2 +1,3 @@
-- Thêm mã quà Tết: mọi skin, trang bị và cấp 4 sao cho mọi linh thú trong 3 ngày. Có mã thì vào MENU, bấm Nhập mã quà tặng.
-- Hết 3 ngày, linh thú về lại cấp sao và đồ của bạn. EXP và điểm giữ nguyên.
+- PK: bình mana giảm một nửa, tự hồi 0,5% mỗi giây (trước là 2%).
+- Một bình đầy đủ cho khoảng 10 Q, 5 W, 5 E và 2 R cộng lại. Hết mana thì bấm B về tổ nghỉ 5 giây là đầy.
+- Đấu cho công bằng thì mọi người trong phòng cần cập nhật lên 1.11.2.

@@ -1,9 +1,9 @@
 TL3D-UPDATE 1
-K8C64hnsuV9eg66e+14fFNTRATbgNvLuziQjYeEbjfO2JMY9XEYE1vrElkWAyH9tzIrxqfVtDMsvqxSy569a9yIX4RHMztLED4f8i/qGLHH1O9W73V2dWm/wSCPKk58Vkg3yXgRwHWgRjYoi04GYDTACQOAOdqWgWzeS0g65VZ0vYcjJWXUlMNX4pwX68xDAvCtQgMqMlVFGv/IyDatFqvDgW8mRQ7/9+NIrxsEbkQYcNi3dddG8OQdDjLT2oCdLtGJIP2Y2orqYmP0GokVjzHz5irYK9Og6nNokQiazNUYEMl9eB7pRU3Hi5uOgOBV6LUMQlbnqNOcxLgu7Z9u6CoYJ8EOXruweZFlATDJegUSTYczpm3HWBMBr6tPRIkS7PEHHYdZjcPIWK6yaH4flzwhPr2/nX7tX85//oDA4FG1UAzx+3oWxFvZgrH82pu4efn8SaJFjpXcdfwVcVt9HcrRCljnB/CEp4car1s2rGpCxKOiHPgtWxxmsm3du/666
+d89UqcY8dGa+0weIHqZAfsZu73882eAbnOu1ZNu6z+Rk9eatxPxQHVWDarM5ZoPkSM1G2HR1l/J9FvVoutV0qcBA76YQcLCBCbOL+vsL0CH5MrLZRZ1R/sKr7ENfCWGSijtA1sE83tQF5LAxrRqqk6QuitvkPMs69vfSzp2pfO/PVHI5B0RlLaVwHt+Qo2RP9TzQ6FdP7k5XqLZBsksZdfDK/jLFp5NpO9NAB8UlMmjnjPgQc0IAwlqFfyMxgSEaP+z29VkB7Mx3dYmQiPvB45esjeCGnIlChn2dHgBxj+o35sw8w0aLT6Z8keMPiHzsWDQparyf97lcCQE/65FAAZ8CU2ahNrkL4op/HRv/okVI39+ldlWzIVByufy26EBdsj1XNcW6XwEdF0YtINcv9k/y/Wbac0ZHjMXUsr5Ni0Jfil+zKPCs01k61WZPF247L2mwZ4+nkswMLVTjvuiB6M6D1K+jXnlGYlTjoGpVL+J+VlvGHbu2rmA5MK/y8OKF
 product=ThanLong3D
-version=1.11.1
+version=1.11.2
 size=43782656
-sha256=6ff5a53fd106d6f7fc7912f3bb3e73c176303ddb8fb9857bbd69d253d4fe5a92
+sha256=3e3d4de136365062680d5a93d404361e72711e39bf61e3592c2153785ca369a7
 part=536140,78,bc967186f12ee68ddb706083b15310939b05fcfb23bd374c429e92670a370ab8
 raw=536218,AAAAAAAAUAwCAA==
 part=536228,134224,c2a0f324e2d200dda003d9cc98e3088484f579b32f7e5fdef8b5e3052dbe5baa
@@ -318,5 +318,6 @@ part=41824268,1459659,41bc0ee773eaf8ac3b4b59305e568c07225b04afdca07b02f72580d6a2
 raw=43283927,AJbXAAA=
 part=43283932,55190,c87329f1189a214cbc93bd8c5848dcf8234d11fa068886ac41c0a180339d7a43
 notes:
-- Thêm mã quà Tết: mọi skin, trang bị và cấp 4 sao cho mọi linh thú trong 3 ngày. Có mã thì vào MENU, bấm Nhập mã quà tặng.
-- Hết 3 ngày, linh thú về lại cấp sao và đồ của bạn. EXP và điểm giữ nguyên.
+- PK: bình mana giảm một nửa, tự hồi 0,5% mỗi giây (trước là 2%).
+- Một bình đầy đủ cho khoảng 10 Q, 5 W, 5 E và 2 R cộng lại. Hết mana thì bấm B về tổ nghỉ 5 giây là đầy.
+- Đấu cho công bằng thì mọi người trong phòng cần cập nhật lên 1.11.2.
