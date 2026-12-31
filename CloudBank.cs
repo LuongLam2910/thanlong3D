@@ -114,7 +114,7 @@ namespace DesktopDragon3D
 
         private struct Lamp { public Color Shade, Body, Light, Glow; public float Middle, Size; }
 
-        private struct Spot { public float Cover, Z, X, Y, N; }
+        private struct Spot { public float Cover, Z, X, Y, N, Crease; }
 
         // One row of the cloud as premultiplied colours; false = nothing in it, then "to" is all empty.
         private static bool FillRow(CloudLobe[] lobes, int left, int y, Spot[] line, uint[] to, Lamp lamp)
@@ -137,7 +137,7 @@ namespace DesktopDragon3D
                     if (a > b) continue;
                     first = Math.Min(first, a);
                     last = Math.Max(last, b);
-                    float melt = 0.95f * l.R, su = l.Seed * 37.7f + 400f, sv = l.Seed * 61.3f + 400f;
+                    float melt = 0.54f * l.R, su = l.Seed * 37.7f + 400f, sv = l.Seed * 61.3f + 400f;
                     // Small lobes show a small part of the pattern: its bumps stay about as big in all of them.
                     float grain = 22f;
                     for (int x = a; x <= b; x++)
@@ -161,16 +161,18 @@ namespace DesktopDragon3D
                         Spot* s = spots + (x - left);
                         if (s->Cover <= 0f)
                         {
-                            s->Cover = c; s->Z = z; s->X = nx; s->Y = ny; s->N = rise;
+                            s->Cover = c; s->Z = z; s->X = nx; s->Y = ny; s->N = rise; s->Crease = 0f;
                             continue;
                         }
                         float k = 0.5f + 0.5f * (z - s->Z) / melt;
                         k = k <= 0f ? 0f : k >= 1f ? 1f : k;
                         float take = k * c;
-                        s->Z += (z - s->Z) * take + melt * k * (1f - k) * c;
+                        float seam = 4f * k * (1f - k) * Math.Min(s->Cover, c);
+                        s->Z += (z - s->Z) * take + 0.32f * melt * k * (1f - k) * c;
                         s->X += (nx - s->X) * take;
                         s->Y += (ny - s->Y) * take;
                         s->N += (rise - s->N) * take;
+                        s->Crease = Math.Min(0.48f, s->Crease * (1f - take * 0.50f) + seam * 0.36f);
                         s->Cover += (1f - s->Cover) * c;
                     }
                 }
@@ -184,19 +186,19 @@ namespace DesktopDragon3D
                     if (s->Cover <= 0f) continue;
                     float n = s->N + 0.12f, len = 1f / (float)Math.Sqrt(s->X * s->X + s->Y * s->Y + n * n);
                     float nx = s->X * len, ny = s->Y * len, nz = n * len;
-                    float lit = (-0.44f * nx - 0.74f * ny + 0.51f * nz + 0.50f) * 0.76f - 0.30f * below;
+                    float lit = (-0.44f * nx - 0.72f * ny + 0.53f * nz + 0.46f) * 0.74f - 0.28f * below - s->Crease;
                     lit = lit < 0f ? 0f : lit > 1f ? 1f : lit;
                     float r, g, b;
-                    if (lit < 0.52f)
+                    if (lit < 0.48f)
                     {
-                        float t = lit / 0.52f;
+                        float t = lit / 0.48f;
                         t = t * t * (3f - 2f * t);
                         r = shade.R + (body.R - shade.R) * t; g = shade.G + (body.G - shade.G) * t; b = shade.B + (body.B - shade.B) * t;
                     }
                     else
                     {
-                        float t = (lit - 0.52f) / 0.40f;
-                        t = t > 1f ? 1f : t;
+                        float t = (lit - 0.48f) / 0.50f;
+                        t = t > 1f ? 1f : t * t * (3f - 2f * t);
                         r = body.R + (light.R - body.R) * t; g = body.G + (light.G - body.G) * t; b = body.B + (light.B - body.B) * t;
                     }
                     // Light shines through where it is thin, most of all along the lower edge.
@@ -209,6 +211,7 @@ namespace DesktopDragon3D
                     if (ib > ia) ib = ia;
                     to[x - left] = ia << 24 | ir << 16 | ig << 8 | ib;
                     s->Cover = 0f;
+                    s->Crease = 0f;
                 }
                 return true;
             }

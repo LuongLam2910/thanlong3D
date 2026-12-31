@@ -1570,6 +1570,9 @@ namespace DesktopDragon3D
         public string Text;
         public Color NameColor;
         public bool IsSystemOrKillFeed;
+        public bool IsMine;
+        public string ImageId;
+        public string ImageBase64;
     }
 
     internal sealed class FloatingCombatText
@@ -1599,6 +1602,7 @@ namespace DesktopDragon3D
         private readonly Queue<string> _incomingPlainQueue = new Queue<string>();
         private readonly object _queueLock = new object();
         private readonly HashSet<string> _seenEventIds = new HashSet<string>();
+        private readonly ChatImageAssembler _roomImages = new ChatImageAssembler();
 
         public readonly Dictionary<string, RemoteDragonPeer> Peers = new Dictionary<string, RemoteDragonPeer>();
         public readonly List<RoomChatMessage> ChatMessages = new List<RoomChatMessage>();
@@ -1856,18 +1860,77 @@ namespace DesktopDragon3D
             else if (!IsOnlineRelay && _lanTransport != null) _lanTransport.Publish(enc);
         }
 
+        public void SendChatSticker(DragonStickerDef sticker)
+        {
+            if (sticker == null) return;
+            SendChatMessage(DragonStickerBook.EncodeWire(sticker));
+            LocalSpeechTimer = 5.2f;
+        }
+
+        public bool SendChatImage(byte[] jpegBytes)
+        {
+            if (jpegBytes == null || jpegBytes.Length == 0 || jpegBytes.Length > 64000) return false;
+            string b64 = Convert.ToBase64String(jpegBytes);
+            string imgId = Guid.NewGuid().ToString("N").Substring(0, 10);
+
+            LocalSpeechBubble = "Đã gửi một ảnh";
+            LocalSpeechTimer = 3.8f;
+
+            RealmInfo myRealm = _state.GetCurrentRealm();
+            RoomChatMessage localMsg = new RoomChatMessage
+            {
+                TimeLocal = DateTime.Now,
+                SenderName = _state.PlayerNickname,
+                Text = "[Hình ảnh]",
+                NameColor = myRealm.PrimaryColor,
+                IsMine = true,
+                ImageId = imgId,
+                ImageBase64 = b64
+            };
+            ChatMessages.Add(localMsg);
+            if (ChatMessages.Count > 120) ChatMessages.RemoveAt(0);
+            if (ChatMessageAdded != null) ChatMessageAdded(localMsg);
+
+            if (InRoom && IsTransportConnected)
+            {
+                int chunkSize = ChatImageCodec.ChunkBytes;
+                int total = (jpegBytes.Length + chunkSize - 1) / chunkSize;
+                for (int idx = 0; idx < total; idx++)
+                {
+                    int offset = idx * chunkSize;
+                    int len = Math.Min(chunkSize, jpegBytes.Length - offset);
+                    string partB64 = Convert.ToBase64String(jpegBytes, offset, len);
+                    string eid = Guid.NewGuid().ToString("N").Substring(0, 8);
+                    _seenEventIds.Add(eid);
+                    SendEncryptedPacket(string.Format(CultureInfo.InvariantCulture,
+                        "IMGC|{0}|{1}|{2}|{3}|{4}|{5}|{6}",
+                        eid, imgId, _state.PlayerUid, SanitizeField(_state.PlayerNickname), idx, total, partB64));
+                }
+            }
+            return true;
+        }
+
+        public void SendOnlineGif(OnlineGifItem item)
+        {
+            if (item == null || !OnlineGifService.IsSafeHttpsGifUrl(item.GifUrl)) return;
+            SendChatMessage(OnlineGifService.EncodeWire(item.GifUrl, item.Title, item.IsSticker));
+            LocalSpeechTimer = 5.4f;
+        }
+
         public void SendChatMessage(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
             string clean = SanitizeField(text.Trim());
             if (clean.Length == 0) return;
-            if (clean.Length > 140) clean = clean.Substring(0, 140);
+            string gifUrl;
+            int limit = OnlineGifService.TryParseUrl(clean, out gifUrl) ? 420 : 180;
+            if (clean.Length > limit) clean = clean.Substring(0, limit);
 
             LocalSpeechBubble = clean;
-            LocalSpeechTimer = 4.6f;
+            LocalSpeechTimer = 4.8f;
 
             RealmInfo myRealm = _state.GetCurrentRealm();
-            AppendChatLog(_state.PlayerNickname, clean, myRealm.PrimaryColor, false);
+            AppendChatLog(_state.PlayerNickname, clean, myRealm.PrimaryColor, false, true);
 
             if (InRoom && IsTransportConnected)
             {
@@ -2357,10 +2420,54 @@ namespace DesktopDragon3D
                 if (Peers.TryGetValue(uid, out peer))
                 {
                     peer.SpeechBubbleText = body;
-                    peer.SpeechBubbleTimer = 4.6f;
+                    DragonStickerDef st;
+                    string gUrl;
+                    peer.SpeechBubbleTimer = (DragonStickerBook.TryParse(body, out st) || OnlineGifService.TryParseUrl(body, out gUrl)) ? 5.4f : 4.6f;
                     col = CombatStatsCalculator.GetRealmForLevel(peer.Level).PrimaryColor;
                 }
-                AppendChatLog(sender, body, col, false);
+                AppendChatLog(sender, body, col, false, false);
+            }
+            else if (kind == "IMGC" && p.Length >= 8)
+            {
+                string eid = p[1];
+                string imgId = p[2];
+                string uid = p[3];
+                if (uid == _state.PlayerUid || !_seenEventIds.Add(eid)) return;
+                string sender = p[4];
+                int idx, total;
+                if (!int.TryParse(p[5], out idx) || !int.TryParse(p[6], out total)) return;
+                byte[] chunk;
+                try { chunk = Convert.FromBase64String(p[7]); }
+                catch { return; }
+
+                byte[] full = _roomImages.AddChunk(uid + "|" + imgId, idx, total, chunk);
+                if (full != null)
+                {
+                    using (Bitmap check = ChatImageCodec.DecodeSafe(full))
+                    {
+                        if (check == null) return;
+                    }
+                    Color col = Color.FromArgb(115, 235, 255);
+                    RemoteDragonPeer peer;
+                    if (Peers.TryGetValue(uid, out peer))
+                    {
+                        peer.SpeechBubbleText = "Đã gửi một ảnh";
+                        peer.SpeechBubbleTimer = 3.8f;
+                        col = CombatStatsCalculator.GetRealmForLevel(peer.Level).PrimaryColor;
+                    }
+                    RoomChatMessage m = new RoomChatMessage
+                    {
+                        TimeLocal = DateTime.Now,
+                        SenderName = sender,
+                        Text = "[Hình ảnh]",
+                        NameColor = col,
+                        ImageId = imgId,
+                        ImageBase64 = Convert.ToBase64String(full)
+                    };
+                    ChatMessages.Add(m);
+                    if (ChatMessages.Count > 120) ChatMessages.RemoveAt(0);
+                    if (ChatMessageAdded != null) ChatMessageAdded(m);
+                }
             }
             else if (kind == "FQ" && p.Length >= 5)
             {
@@ -2604,10 +2711,10 @@ namespace DesktopDragon3D
 
         private void AddSystemChat(string text)
         {
-            AppendChatLog("Hệ thống", text, Color.FromArgb(255, 215, 90), true);
+            AppendChatLog("Hệ thống", text, Color.FromArgb(255, 215, 90), true, false);
         }
 
-        private void AppendChatLog(string sender, string text, Color col, bool isSys)
+        private void AppendChatLog(string sender, string text, Color col, bool isSys, bool isMine = false)
         {
             RoomChatMessage m = new RoomChatMessage();
             m.TimeLocal = DateTime.Now;
@@ -2615,6 +2722,7 @@ namespace DesktopDragon3D
             m.Text = text;
             m.NameColor = col;
             m.IsSystemOrKillFeed = isSys;
+            m.IsMine = isMine;
 
             ChatMessages.Add(m);
             if (ChatMessages.Count > 120) ChatMessages.RemoveAt(0);

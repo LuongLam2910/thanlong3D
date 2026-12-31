@@ -475,7 +475,8 @@ namespace DesktopDragon3D
                     CatmullRom(_depth[j0], _depth[j1], _depth[j2], _depth[j3], t));
                 _mz[s] = Jz[j1] * (1f - t) + Jz[j2] * t;
                 _tubeJoint[s] = j1 - t;
-                Heading h = Heading.Round(_way[j1].Angle + (_way[j2].Angle - _way[j1].Angle) * t);
+                float da = (float)Math.IEEERemainder(_way[j2].Angle - _way[j1].Angle, Math.PI * 2.0);
+                Heading h = Heading.Round(_way[j1].Angle + da * t);
                 _tubeRight[s] = new V3(-h.Sin, 0f, h.Cos);
             }
             for (int s = 0; s < MeshStations; s++)
@@ -524,6 +525,13 @@ namespace DesktopDragon3D
             if (last < 0) return;
             first = Math.Max(0, first - 1);
             last = Math.Min(MeshStations - 1, last + 1);
+            DrawTrunkStations(tex, first, last, scale, clipW, clipH, shadow);
+        }
+
+        // Exact station interval [firstStation .. lastStation - 1] with zero overlap across adjacent spans.
+        private void DrawTrunkStations(PremulTextureBuffer tex, int first, int last, float scale, int clipW, int clipH, bool shadow)
+        {
+            if (first >= last) return;
             float um = tex.Width - 1.001f, vm = tex.Height - 1.001f;
             for (int pass = shadow ? 0 : 1; pass < 2; pass++)
                 for (int s = first; s < last; s++)

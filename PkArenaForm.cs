@@ -976,38 +976,44 @@ namespace DesktopDragon3D
         private void DrawBars(Graphics g, PkFighter f, RectangleF bar)
         {
             float w = bar.Width, low = Math.Max(3f, 4.5f * _k), h = bar.Height - low, x = bar.X, y = bar.Y;
-            using (SolidBrush back = new SolidBrush(Color.FromArgb(225, 12, 8, 20)))
-            using (Pen rim = new Pen(f.FlashLeft > 0.02f ? Color.White : f.IsMe ? Color.FromArgb(230, 110, 245, 170) : Color.FromArgb(230, 255, 110, 90), 1.4f))
+            using (GraphicsPath plate = UiDraw.RoundRect(x - 2f, y - 2f, w + 4f, h + low + 5f, 4.5f))
+            using (SolidBrush back = new SolidBrush(Color.FromArgb(228, 12, 8, 22)))
+            using (Pen rim = new Pen(f.FlashLeft > 0.02f ? Color.White : f.IsMe ? Color.FromArgb(235, 110, 245, 175) : Color.FromArgb(235, 255, 110, 90), 1.4f))
             {
-                g.FillRectangle(back, x - 2f, y - 2f, w + 4f, h + low + 5f);
-                g.DrawRectangle(rim, x - 2f, y - 2f, w + 4f, h + low + 5f);
+                g.FillPath(back, plate);
+                // The shield lies on top of the health; together they never leave the bar.
+                float all = Math.Max(f.MaxHp, f.Hp + f.Shield), hp = f.Hp / all;
+                if (f.IsMe) FillBar(g, x, y, w, h, hp, Color.FromArgb(120, 250, 150), Color.FromArgb(28, 150, 70));
+                else FillBar(g, x, y, w, h, hp, Color.FromArgb(255, 128, 100), Color.FromArgb(178, 28, 34));
+                if (f.Shield > 0f) FillBar(g, x + w * hp, y, w * f.Shield / all, h, 1f, Color.FromArgb(250, 252, 255), Color.FromArgb(168, 196, 226));
+                using (Pen notch = new Pen(Color.FromArgb(110, 0, 0, 0), 1f))
+                    for (float v = 10000f; v < all; v += 10000f) g.DrawLine(notch, x + w * v / all, y, x + w * v / all, y + h * 0.6f);
+                FillBar(g, x, y + h + 1.5f, w, low, f.Mana / f.MaxMana, ManaTop, ManaLow);
+                g.DrawPath(rim, plate);
             }
-            // The shield lies on top of the health; together they never leave the bar.
-            float all = Math.Max(f.MaxHp, f.Hp + f.Shield), hp = f.Hp / all;
-            if (f.IsMe) FillBar(g, x, y, w, h, hp, Color.FromArgb(120, 250, 150), Color.FromArgb(28, 150, 70));
-            else FillBar(g, x, y, w, h, hp, Color.FromArgb(255, 128, 100), Color.FromArgb(178, 28, 34));
-            if (f.Shield > 0f) FillBar(g, x + w * hp, y, w * f.Shield / all, h, 1f, Color.FromArgb(250, 252, 255), Color.FromArgb(168, 196, 226));
-            using (Pen notch = new Pen(Color.FromArgb(110, 0, 0, 0), 1f))
-                for (float v = 10000f; v < all; v += 10000f) g.DrawLine(notch, x + w * v / all, y, x + w * v / all, y + h * 0.6f);
-            FillBar(g, x, y + h + 1.5f, w, low, f.Mana / f.MaxMana, ManaTop, ManaLow);
             DrawLabel(g, f.Star + "★ " + f.Name, _scene.NameFont, f.IsMe ? Color.FromArgb(190, 255, 214) : Color.FromArgb(255, 222, 150), x + w * 0.5f, y - 14f * Math.Max(0.8f, _k));
         }
 
-        private static readonly Color PlateTop = Color.FromArgb(226, 44, 30, 60), PlateLow = Color.FromArgb(238, 15, 10, 26);
+        private static readonly Color PlateTop = Color.FromArgb(232, 42, 30, 64), PlateLow = Color.FromArgb(242, 15, 11, 28);
 
         // To the left of the skill bar.
         private void DrawScore(Graphics g)
         {
             RectangleF bar = BarPlace();
-            float line = 19f * _u, w = 232f * _u, h = line * _arena.Fighters.Count + 12f * _u, x = bar.X - w - 8f * _u + 10f * _u, y = bar.Bottom - h + 6f * _u;
-            using (GraphicsPath plate = UiDraw.RoundRect(bar.X - w - 8f * _u, y - 6f * _u, w, h, 9f * _u))
-            using (SolidBrush back = new SolidBrush(Color.FromArgb(214, 18, 12, 30)))
-            using (Pen rim = new Pen(Color.FromArgb(120, 214, 168, 78), 1.2f * _u))
+            float line = 19f * _u, headH = 20f * _u, w = 236f * _u, h = headH + line * _arena.Fighters.Count + 12f * _u;
+            float px = bar.X - w - 8f * _u, py = bar.Bottom - h, x = px + 10f * _u, y = py + headH + 5f * _u;
+            using (GraphicsPath plate = UiDraw.RoundRect(px, py, w, h, 10f * _u))
+            using (LinearGradientBrush back = new LinearGradientBrush(new RectangleF(px, py, w, h + 1f), Color.FromArgb(228, 28, 21, 46), Color.FromArgb(235, 14, 10, 24), LinearGradientMode.Vertical))
+            using (Pen rim = new Pen(Color.FromArgb(165, 224, 178, 86), 1.3f * _u))
+            using (Pen div = new Pen(Color.FromArgb(85, 224, 178, 86), 1f))
+            using (SolidBrush hdr = new SolidBrush(Color.FromArgb(255, 218, 105)))
             using (SolidBrush mine = new SolidBrush(Color.FromArgb(190, 255, 214)))
-            using (SolidBrush other = new SolidBrush(Color.FromArgb(255, 222, 150)))
+            using (SolidBrush other = new SolidBrush(Color.FromArgb(245, 232, 185)))
             {
                 g.FillPath(back, plate);
                 g.DrawPath(rim, plate);
+                g.DrawString("BẢNG ĐIỂM PK", _fBold, hdr, x, py + 3.5f * _u);
+                g.DrawLine(div, px + 8f * _u, py + headH + 1f * _u, px + w - 8f * _u, py + headH + 1f * _u);
                 foreach (PkFighter f in _arena.Fighters)
                 {
                     string name = f.Name.Length > 17 ? f.Name.Substring(0, 16) + "…" : f.Name;
@@ -1047,13 +1053,17 @@ namespace DesktopDragon3D
             RectangleF rc = ChipPlace();
             bool over = rc.Contains(_cursor);
             using (GraphicsPath plate = UiDraw.RoundRect(rc.X, rc.Y, rc.Width, rc.Height, 9f * _u))
-            using (SolidBrush back = new SolidBrush(Color.FromArgb(over ? 245 : 226, 128, 54, 30)))
-            using (Pen rim = new Pen(over ? Color.FromArgb(255, 255, 224, 130) : Color.FromArgb(150, 214, 168, 78), 1.3f * _u))
+            using (LinearGradientBrush back = new LinearGradientBrush(
+                new RectangleF(rc.X, rc.Y, rc.Width, rc.Height + 1f),
+                over ? Color.FromArgb(248, 164, 78, 32) : Color.FromArgb(236, 124, 54, 28),
+                over ? Color.FromArgb(248, 118, 46, 24) : Color.FromArgb(236, 84, 34, 22),
+                LinearGradientMode.Vertical))
+            using (Pen rim = new Pen(over ? Color.FromArgb(255, 255, 228, 136) : Color.FromArgb(175, 224, 178, 86), 1.35f * _u))
             {
                 g.FillPath(back, plate);
                 g.DrawPath(rim, plate);
             }
-            DrawText(g, "Nơi đấu: " + (Place == PkPlace.Stage ? "Võ đài" : "Màn hình"), _fBold, Color.White, rc.X + rc.Width * 0.5f, rc.Y + rc.Height * 0.5f);
+            DrawText(g, "⚔ Nơi đấu: " + (Place == PkPlace.Stage ? "Võ đài" : "Màn hình"), _fBold, Color.White, rc.X + rc.Width * 0.5f, rc.Y + rc.Height * 0.5f);
             RemoteDragonPeer there = _arena.Elsewhere;
             if (there == null) return;
             string name = there.Nickname.Length > 14 ? there.Nickname.Substring(0, 13) + "…" : there.Nickname;
@@ -1212,8 +1222,21 @@ namespace DesktopDragon3D
 
         private void DrawValueBar(Graphics g, float x, float y, float w, float h, float part, Color a, Color b, string text)
         {
-            using (SolidBrush back = new SolidBrush(Color.FromArgb(240, 8, 5, 14))) g.FillRectangle(back, x - 1.5f, y - 1.5f, w + 3f, h + 3f);
-            FillBar(g, x, y, w, h, part, a, b);
+            float rad = h * 0.46f;
+            using (GraphicsPath track = UiDraw.RoundRect(x - 1f, y - 1f, w + 2f, h + 2f, rad))
+            using (SolidBrush back = new SolidBrush(Color.FromArgb(236, 10, 7, 18)))
+            using (Pen rim = new Pen(Color.FromArgb(95, 255, 232, 175), 1f))
+            {
+                g.FillPath(back, track);
+                float fillW = w * Math.Max(0f, Math.Min(1f, part));
+                if (fillW >= 2f)
+                {
+                    using (GraphicsPath fp = UiDraw.RoundRect(x, y, Math.Max(h * 0.8f, fillW), h, rad * 0.9f))
+                    using (LinearGradientBrush br = new LinearGradientBrush(new RectangleF(x, y - 1f, w, h + 2f), a, b, LinearGradientMode.Vertical))
+                        g.FillPath(br, fp);
+                }
+                g.DrawPath(rim, track);
+            }
             DrawText(g, text, _fSmall, Color.White, x + w * 0.5f, y + h * 0.5f);
         }
 

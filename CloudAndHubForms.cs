@@ -47,6 +47,7 @@ namespace DesktopDragon3D
         private RectangleF _rectToggleScoreBtn;
 
         private double _animTime = 0.0;
+        private double _drawnAnimTime = 0.0;
         private float _energyPulse = 0.0f;
         private float _plusOneTimer = 0.0f;
 
@@ -302,8 +303,8 @@ namespace DesktopDragon3D
             if (StateChanged != null) StateChanged();
         }
 
-        // Where mascots rest, in units of the nest from the top of its window.
-        private float PerchY { get { return (_state.ShowHudAlways ? 66f : 86f) + (float)Math.Sin(_animTime * 1.5) * 3.2f; } }
+        // Where mascots rest, in units of the nest from the top of its window (locked to the last drawn cloud frame so overlays never jitter).
+        private float PerchY { get { return (_state.ShowHudAlways ? 66f : 86f) + (float)Math.Sin(_drawnAnimTime * 1.5) * 3.2f; } }
 
         public PointF GetPerchScreenPoint()
         {
@@ -446,7 +447,9 @@ namespace DesktopDragon3D
             }
 
             _sinceDraw += dt;
-            if (!(lively && _state.NestScale < FineBelow) && _sinceDraw < RedrawEvery && _drawnHover == _isHovered && !_isDragging) return;
+            float cadence = lively ? 1f / 60f : RedrawEvery;
+            if (_sinceDraw < cadence && _drawnHover == _isHovered && !_isDragging) return;
+            _drawnAnimTime = _animTime;
             _cloud.Step(Math.Min(_sinceDraw, 0.1f), _energyPulse, _state.GetActiveLook().GlowColor);
             _sinceDraw = 0f;
             _drawnHover = _isHovered;
@@ -554,7 +557,7 @@ namespace DesktopDragon3D
         {
             if (sc >= FineBelow)
             {
-                _cloud.Paint(_canvas, x, y, sc, awake, true, false, true);
+                _cloud.Paint(_canvas, x, y, sc, awake, false, false, true);
                 return;
             }
             if (_double == null || _double.Width != _winW * 2 || _double.Height != _winH * 2)
@@ -564,7 +567,7 @@ namespace DesktopDragon3D
             }
             using (Graphics big = _double.BeginFrame())
             {
-                _cloud.Paint(_double, x * 2f, y * 2f, sc * 2f, awake, true, sc < PlainBelow, false);
+                _cloud.Paint(_double, x * 2f, y * 2f, sc * 2f, awake, false, sc < PlainBelow, false);
                 _double.Finish(big);
             }
             _double.EndFrame();
@@ -965,17 +968,17 @@ namespace DesktopDragon3D
     // =========================================================================
     // ONE OF THE FOUR BIG DOORS OF THE MENU, WITH THE NUMBER OF NEW THINGS BEHIND IT
     // =========================================================================
-    internal sealed class MenuTile : Button
+    internal sealed class MenuTile : ProButton
     {
         private int _count;
 
-        public MenuTile(string text, Color back)
+        public MenuTile(string text, Color back, UiGlyph glyph = UiGlyph.None)
         {
             UseMnemonic = false;
             Text = text;
-            FlatStyle = FlatStyle.Flat;
-            FlatAppearance.BorderSize = 1;
-            Font = UiKit.Text(14f, true);
+            Glyph = glyph;
+            CornerRadius = 9f;
+            Font = UiKit.Text(13.5f, true);
             ForeColor = Color.White;
             Cursor = Cursors.Hand;
             UiKit.Paint(this, back);
@@ -993,11 +996,10 @@ namespace DesktopDragon3D
             }
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void PaintForeground(Graphics g)
         {
-            base.OnPaint(e);
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            UiKit.Badge(e.Graphics, Width - UiKit.U(7), UiKit.U(14), _count);
+            base.PaintForeground(g);
+            UiKit.Badge(g, Width - UiKit.U(7), UiKit.U(14), _count);
         }
     }
 
@@ -1010,6 +1012,8 @@ namespace DesktopDragon3D
         private const string StartupValueName = "DesktopDragonFollower";
 
         private readonly DragonStateData _state;
+        private readonly Panel _slidersCard = new Panel();
+        private readonly Panel _switchesCard = new Panel();
         private Label _title;
         private Label _points;
         private MenuTile _btnFriends, _btnPk;
@@ -1031,6 +1035,7 @@ namespace DesktopDragon3D
         public event Action OpenShopRequested;
         public event Action OpenMultiplayerRequested;
         public event Action OpenFriendsRequested;
+        public event Action OpenTikTokRequested;
         public event Action PkRequested;
         public event Action OpenMascotRoomRequested;
         public event Action GiftCodeRequested;
@@ -1057,8 +1062,13 @@ namespace DesktopDragon3D
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (Pen outer = new Pen(Color.FromArgb(220, _state.GetActiveLook().PrimaryColor), 2f))
-                e.Graphics.DrawRectangle(outer, 1, 1, Width - 3, Height - 3);
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Color accent = _state.GetActiveLook().PrimaryColor;
+            UiKit.PaintWindowBackdrop(g, this, accent);
+            UiKit.PaintHeaderBar(g, new Rectangle(0, 0, Width, UiKit.U(60)), accent);
+            UiDraw.DrawGemIcon(g, UiKit.U(20), UiKit.U(43), UiKit.U(4.6f), Color.FromArgb(95, 245, 195));
+            UiKit.PaintWindowFrame(g, this, accent, 12);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
@@ -1069,54 +1079,74 @@ namespace DesktopDragon3D
 
         private void Build()
         {
-            const int left = 14, wide = 292, half = 143;
+            const int left = 14, wide = 300, half = 147;
             _title = UiKit.Label("", 15f, true, UiKit.Gold);
-            _title.Bounds = UiKit.R(left, 11, 252, 22);
+            _title.Bounds = UiKit.R(left, 10, 260, 22);
             _title.AutoEllipsis = true;
             Controls.Add(_title);
-            Button close = AddButton("✕", UiKit.End, 278, 8, 32, 28, Hide);
+
+            Button close = AddButton("", UiKit.End, 284, 8, 30, 28, Hide, UiGlyph.Close);
             close.AccessibleName = "Đóng";
+
             _points = UiKit.Label("", 12f, false, UiKit.Quiet);
-            _points.Bounds = UiKit.R(left, 34, wide, 18);
+            _points.Bounds = UiKit.R(left + 15, 34, wide - 15, 18);
             Controls.Add(_points);
 
-            int y = 60;
-            AddTile("Linh thú", UiKit.Main, left, y, delegate { return OpenMascotRoomRequested; });
-            AddTile("Cửa hàng", UiKit.Main, left + half + 6, y, delegate { return OpenShopRequested; });
+            int y = 68;
+            AddTile("Linh thú", UiKit.Main, left, y, UiGlyph.Dragon, delegate { return OpenMascotRoomRequested; });
+            AddTile("Cửa hàng", Color.FromArgb(146, 86, 22), left + half + 6, y, UiGlyph.Shop, delegate { return OpenShopRequested; });
             y += 50;
-            _btnFriends = AddTile("Bạn bè", UiKit.Go, left, y, delegate { return OpenFriendsRequested; });
-            AddTile("Phòng đấu", Color.FromArgb(132, 44, 48), left + half + 6, y, delegate { return OpenMultiplayerRequested; });
+            _btnFriends = AddTile("Bạn bè", UiKit.Go, left, y, UiGlyph.Friends, delegate { return OpenFriendsRequested; });
+            AddTile("Phòng đấu", Color.FromArgb(164, 38, 58), left + half + 6, y, UiGlyph.Swords, delegate { return OpenMultiplayerRequested; });
 
             y += 50;
-            _btnPk = AddTile("", UiKit.Plain, left, y, delegate { return PkRequested; });
-            _btnPk.Bounds = UiKit.R(left, y, wide, 44);
+            _btnPk = AddTile("", UiKit.Plain, left, y, UiGlyph.Swords, delegate { return PkRequested; });
+            _btnPk.Bounds = UiKit.R(left, y, half, 44);
             PkOn = false;
+            MenuTile btnTikTok = AddTile("Lướt TikTok", UiKit.TikTokTone, left + half + 6, y, UiGlyph.TikTok, delegate { return OpenTikTokRequested; });
+            btnTikTok.Bounds = UiKit.R(left + half + 6, y, half, 44);
 
-            y += 56;
-            _sldMascot = AddSlider("Cỡ linh thú", y, 35, 200, out _mascotSize, delegate(int v) { _state.UserDragonScale = v / 100f; });
+            y += 50;
+            _slidersCard.BackColor = UiKit.Panel;
+            _slidersCard.Bounds = UiKit.R(left, y, wide, 66);
+            _slidersCard.Paint += delegate(object s, PaintEventArgs e)
+            {
+                UiKit.PaintCard(e.Graphics, _slidersCard.ClientRectangle, UiKit.U(9), UiKit.Panel, UiKit.Line, 1f);
+            };
+            _sldMascot = AddSlider(_slidersCard, "Cỡ linh thú", 7, 35, 200, out _mascotSize, delegate(int v) { _state.UserDragonScale = v / 100f; });
             _sizeNote = UiKit.Label("theo cấp khi ở trong phòng", 12f, false, UiKit.Quiet);
-            _sizeNote.Bounds = UiKit.R(108, y + 4, 198, 20);
+            _sizeNote.Bounds = UiKit.R(98, 11, 194, 20);
             _sizeNote.Visible = false;
-            Controls.Add(_sizeNote);
-            y += 28;
-            _sldNest = AddSlider("Cỡ tổ mây", y, 40, 165, out _nestSize, delegate(int v) { _state.NestScale = v / 100f; });
+            _slidersCard.Controls.Add(_sizeNote);
+            _sldNest = AddSlider(_slidersCard, "Cỡ tổ mây", 35, 40, 165, out _nestSize, delegate(int v) { _state.NestScale = v / 100f; });
+            Controls.Add(_slidersCard);
 
-            y += 34;
-            _follow = AddSwitch("Bay theo chuột", ref y, delegate { _state.FollowMouseMode = !_state.FollowMouseMode; });
-            _nest = AddSwitch("Hiện tổ mây", ref y, delegate { _state.NestHidden = !_state.NestHidden; });
-            _score = AddSwitch("Hiện điểm dưới tổ mây", ref y, delegate { _state.ShowHudAlways = !_state.ShowHudAlways; });
-            _fire = AddSwitch("Giữ con lăn chuột để tấn công", ref y, delegate { _state.MiddleDragFireEnabled = !_state.MiddleDragFireEnabled; });
-            _smooth = AddSwitch("", ref y, delegate { _state.TargetFpsMode = _state.TargetFpsMode == 0 ? 1 : 0; });
-            _startup = AddSwitch("Mở cùng Windows", ref y, ToggleStartup);
+            y += 74;
+            _switchesCard.BackColor = UiKit.Panel;
+            int swY = 5;
+            _follow = AddSwitch(_switchesCard, "Bay theo chuột", ref swY, delegate { _state.FollowMouseMode = !_state.FollowMouseMode; });
+            _nest = AddSwitch(_switchesCard, "Hiện tổ mây", ref swY, delegate { _state.NestHidden = !_state.NestHidden; });
+            _score = AddSwitch(_switchesCard, "Hiện điểm dưới tổ mây", ref swY, delegate { _state.ShowHudAlways = !_state.ShowHudAlways; });
+            _fire = AddSwitch(_switchesCard, "Giữ con lăn chuột để tấn công", ref swY, delegate { _state.MiddleDragFireEnabled = !_state.MiddleDragFireEnabled; });
+            _smooth = AddSwitch(_switchesCard, "", ref swY, delegate { _state.TargetFpsMode = _state.TargetFpsMode == 0 ? 1 : 0; });
+            _startup = AddSwitch(_switchesCard, "Mở cùng Windows", ref swY, ToggleStartup);
+            _switchesCard.Bounds = UiKit.R(left, y, wide, swY + 5);
+            _switchesCard.Paint += delegate(object s, PaintEventArgs e)
+            {
+                UiKit.PaintCard(e.Graphics, _switchesCard.ClientRectangle, UiKit.U(9), UiKit.Panel, UiKit.Line, 1f);
+            };
+            Controls.Add(_switchesCard);
 
-            y += 8;
-            _btnGiftCode = AddButton("", UiKit.Plain, left, y, wide, 32, delegate { Go(GiftCodeRequested); });
-            y += 38;
-            _btnUpdate = AddButton("", UiKit.Plain, left, y, wide, 32, delegate { if (UpdateRequested != null) UpdateRequested(); });
-            y += 38;
+            y += swY + 12;
+            _btnGiftCode = AddButton("", UiKit.Plain, left, y, wide, 32, delegate { Go(GiftCodeRequested); }, UiGlyph.Gift);
+            y += 37;
+            _btnUpdate = AddButton("", UiKit.Plain, left, y, wide, 32, delegate { if (UpdateRequested != null) UpdateRequested(); }, UiGlyph.Refresh);
+            y += 37;
             AddButton("Đặt lại vị trí", UiKit.Plain, left, y, half, 32, delegate { if (ResetPositionsRequested != null) ResetPositionsRequested(); });
             AddButton("Thoát", UiKit.End, left + half + 6, y, half, 32, delegate { Go(ExitRequested); });
-            Size = new Size(UiKit.U(320), UiKit.U(y + 46));
+
+            Size = new Size(UiKit.U(328), UiKit.U(y + 44));
+            UiKit.ApplyRoundedWindow(this, 12);
         }
 
         private void Go(Action open)
@@ -1125,28 +1155,28 @@ namespace DesktopDragon3D
             if (open != null) open();
         }
 
-        private MenuTile AddTile(string text, Color back, int x, int y, Func<Action> open)
+        private MenuTile AddTile(string text, Color back, int x, int y, UiGlyph glyph, Func<Action> open)
         {
-            MenuTile t = new MenuTile(text, back);
-            t.Bounds = UiKit.R(x, y, 143, 44);
+            MenuTile t = new MenuTile(text, back, glyph);
+            t.Bounds = UiKit.R(x, y, 147, 44);
             t.Click += delegate { Go(open()); };
             Controls.Add(t);
             return t;
         }
 
-        private Button AddButton(string text, Color back, int x, int y, int w, int h, Action click)
+        private Button AddButton(string text, Color back, int x, int y, int w, int h, Action click, UiGlyph glyph = UiGlyph.None)
         {
-            Button b = UiKit.Button(text, back);
+            Button b = UiKit.Button(text, back, glyph);
             b.Bounds = UiKit.R(x, y, w, h);
             b.Click += delegate { click(); };
             Controls.Add(b);
             return b;
         }
 
-        private SwitchRow AddSwitch(string text, ref int y, Action flip)
+        private SwitchRow AddSwitch(Control host, string text, ref int y, Action flip)
         {
             SwitchRow s = new SwitchRow(text);
-            s.Bounds = UiKit.R(6, y, 308, 30);
+            s.Bounds = UiKit.R(5, y, 290, 29);
             s.Toggled += delegate
             {
                 flip();
@@ -1154,21 +1184,21 @@ namespace DesktopDragon3D
                 RefreshMenuState();
                 if (SettingsChanged != null) SettingsChanged();
             };
-            Controls.Add(s);
-            y += 30;
+            host.Controls.Add(s);
+            y += 29;
             return s;
         }
 
-        private GoldenSliderControl AddSlider(string text, int y, int min, int max, out Label percent, Action<int> set)
+        private GoldenSliderControl AddSlider(Control host, string text, int y, int min, int max, out Label percent, Action<int> set)
         {
-            Label name = UiKit.Label(text, 13f, false, UiKit.White);
-            name.Bounds = UiKit.R(14, y + 3, 88, 20);
-            Controls.Add(name);
-            Label shown = UiKit.Label("", 13f, true, UiKit.Gold);
-            shown.Bounds = UiKit.R(256, y + 3, 50, 20);
+            Label name = UiKit.Label(text, 12.5f, false, UiKit.White);
+            name.Bounds = UiKit.R(10, y + 3, 84, 20);
+            host.Controls.Add(name);
+            Label shown = UiKit.Label("", 12.5f, true, UiKit.Gold);
+            shown.Bounds = UiKit.R(242, y + 3, 48, 20);
             shown.TextAlign = ContentAlignment.TopRight;
-            Controls.Add(shown);
-            GoldenSliderControl s = new GoldenSliderControl { Minimum = min, Maximum = max, Bounds = UiKit.R(102, y, 152, 24) };
+            host.Controls.Add(shown);
+            GoldenSliderControl s = new GoldenSliderControl { Minimum = min, Maximum = max, Bounds = UiKit.R(94, y, 146, 24) };
             s.AccessibleName = text;
             s.ValueChanged += delegate
             {
@@ -1178,7 +1208,7 @@ namespace DesktopDragon3D
                 _state.Save();
                 if (SettingsChanged != null) SettingsChanged();
             };
-            Controls.Add(s);
+            host.Controls.Add(s);
             percent = shown;
             return s;
         }
@@ -1189,8 +1219,8 @@ namespace DesktopDragon3D
         {
             set
             {
-                _btnPk.Text = value ? "Tắt PK" : "PK: đánh bằng chiêu Q W E R";
-                UiKit.Paint(_btnPk, value ? UiKit.End : Color.FromArgb(168, 62, 24));
+                _btnPk.Text = value ? "Tắt chế độ PK" : "PK (Q W E R)";
+                UiKit.Paint(_btnPk, value ? UiKit.End : Color.FromArgb(182, 68, 22));
             }
         }
 

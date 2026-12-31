@@ -346,6 +346,7 @@ namespace DesktopDragon3D
 
             DrawSwitch(g, curStar);
             for (int s = 1; s <= maxStar; s++) DrawStarTile(g, s, curStar);
+            UiKit.StrokeRound(g, new Rectangle(0, 0, Width - 1, Height - 1), 10f, Color.FromArgb(85, 76, 114), 1.1f);
             if (!HasHint) return;
             using (Font fHint = new Font("Segoe UI", 7.8f, FontStyle.Regular))
             using (SolidBrush bHint = new SolidBrush(Color.FromArgb(190, 184, 210)))
@@ -484,20 +485,28 @@ namespace DesktopDragon3D
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
-            BackColor = Color.FromArgb(18, 15, 26);
+            KeyPreview = true;
+            BackColor = UiKit.Back;
             ForeColor = Color.FromArgb(242, 238, 248);
             Font = new Font("Segoe UI", 9f, FontStyle.Regular);
             DoubleBuffered = true;
             Size = new Size(700, 698);
+            UiKit.ApplyRoundedWindow(this, 12);
 
             Panel header = new Panel();
             header.BackColor = Color.FromArgb(28, 22, 40);
-            header.Bounds = new Rectangle(2, 2, Width - 4, 38);
+            header.Bounds = new Rectangle(2, 2, Width - 4, 40);
+            header.Paint += delegate(object s, PaintEventArgs pe)
+            {
+                UiKit.PaintHeaderBar(pe.Graphics, header.ClientRectangle, _state.GetActiveLook().PrimaryColor);
+            };
             Label title = new Label();
-            title.Text = "Linh thú";
-            title.Font = new Font("Segoe UI", 9.8f, FontStyle.Bold);
+            title.UseMnemonic = false;
+            title.Text = "Điện Linh Thú & Tiến Hóa 1★ → 5★";
+            title.Font = new Font("Segoe UI", 10.2f, FontStyle.Bold);
             title.ForeColor = Color.FromArgb(255, 218, 90);
-            title.Location = new Point(14, 9);
+            title.BackColor = Color.Transparent;
+            title.Location = new Point(14, 10);
             title.AutoSize = true;
             foreach (Control c in new Control[] { header, title })
             {
@@ -506,7 +515,7 @@ namespace DesktopDragon3D
                 c.MouseUp += delegate { _draggingHeader = false; };
             }
             header.Controls.Add(title);
-            Button close = DragonShopForm.MakeFlatBtn("✕", new Point(Width - 42, 5), new Size(34, 28), Color.FromArgb(88, 28, 38));
+            Button close = DragonShopForm.MakeFlatBtn("✕", new Point(Width - 42, 6), new Size(34, 28), Color.FromArgb(124, 38, 50));
             close.Click += delegate { Hide(); };
             header.Controls.Add(close);
             Controls.Add(header);
@@ -540,9 +549,10 @@ namespace DesktopDragon3D
 
             Label hint = new Label();
             hint.Text = "Mỗi lần gõ phím hoặc bấm chuột, linh thú đang xuất chiến nhận 1 EXP và bạn nhận 1 điểm.\n\nBấm các mốc từ 1★ đến 5★ để xem trước hình dáng.\n\nBật “Chọn hình dáng xuất chiến” để dùng bất kỳ sao nào đã đạt. Sức đấu vẫn tính theo sao cao nhất.";
-            hint.ForeColor = Color.FromArgb(190, 184, 210);
+            hint.ForeColor = Color.FromArgb(198, 192, 218);
+            hint.BackColor = UiKit.Panel;
             hint.Font = new Font("Segoe UI", 8.2f, FontStyle.Regular);
-            hint.Bounds = new Rectangle(12, 520, 214, 166);
+            hint.Bounds = new Rectangle(22, 525, 194, 154);
             Controls.Add(hint);
 
             _growth = new MascotGrowthControl(_state, _assets);
@@ -622,11 +632,19 @@ namespace DesktopDragon3D
             g.DrawImage(b, box.X + (box.Width - w) * 0.5f, box.Y + (box.Height - h) * 0.5f, w, h);
         }
 
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape) { Hide(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (Pen outer = new Pen(Color.FromArgb(215, _state.GetActiveLook().PrimaryColor), 2f))
-                e.Graphics.DrawRectangle(outer, 1, 1, Width - 3, Height - 3);
+            Color accent = _state.GetActiveLook().PrimaryColor;
+            UiKit.PaintWindowBackdrop(e.Graphics, this, accent);
+            UiKit.PaintCard(e.Graphics, new Rectangle(12, 516, 214, 170), 10f, UiKit.Panel, UiKit.Line, 1f);
+            UiKit.PaintWindowFrame(e.Graphics, this, accent, 12);
         }
 
         private void OnHeaderMouseDown(object sender, MouseEventArgs e)

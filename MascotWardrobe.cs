@@ -86,7 +86,7 @@ namespace DesktopDragon3D
 
             if (Target != null && Target.Width == clipW && Target.Height == clipH)
             {
-                if (MayRefine && Kind == MascotKind.Dragon && (scale < 0.6f || scale < 0.85f && (Loose || SpineTurning(jointCount))))
+                if (MayRefine && Kind == MascotKind.Dragon && (scale < 0.65f || scale < 1.20f && (Loose || SpineTurning(jointCount))))
                 {
                     RenderFine(g, winX, winY, clipW, clipH, realm, gear, scale, jointCount, speed, forceEyesClosed, comboHeat);
                     return;
@@ -438,7 +438,7 @@ namespace DesktopDragon3D
         }
 
         // On the nest the ends are gathered up, so they do not hang over its edge.
-        private float SilkLength(int jointCount, float scale) { return Math.Min(190f, jointCount * 5.4f) * scale * (1f - 0.45f * _homeLegs); }
+        private float SilkLength(int jointCount, float scale) { return Math.Min(190f, jointCount * 5.4f) * scale * (1f - 0.50f * _homeLegs); }
 
         // Things on the head grow towards the viewer just as the head itself does while it is turned.
         private V3 InFront(V3 p, int winX, int winY, float hs)
@@ -529,9 +529,10 @@ namespace DesktopDragon3D
             // Backwards, swinging through below while the body turns around.
             float back = (float)Math.Atan2(-along.Y + 0.8f * (1f - Math.Abs(_way[j].Cos)), -along.X), long_ = SilkLength(jointCount, scale);
             float upX = up.X, upY = up.Y;
-            float air = 1f - PerchBlend, lift = -0.10f * _way[j].NearSide;
-            _scarfNear.Step(dt, new PointF(Jx[j] - upX * 4f * scale, Jy[j] - upY * 4f * scale), back + lift, 0.30f + 0.5f * PerchBlend, long_, 0.24f * air + 0.03f, 5.0f, _cloth, air);
-            _scarfFar.Step(dt, new PointF(Jx[j] + upX * 14f * scale, Jy[j] + upY * 14f * scale), back - lift * 4f, 0.10f + 0.5f * PerchBlend, long_ * 1.08f, 0.28f * air + 0.03f, 4.4f, _cloth * 0.93 + 1.4, air);
+            float air = 1f - PerchBlend, breeze = Math.Max(air, 0.36f * _homeLegs * _upright), lift = -0.10f * _way[j].NearSide;
+            float droop = 0.5f * PerchBlend * (1f - 0.62f * _homeLegs * _upright);
+            _scarfNear.Step(dt, new PointF(Jx[j] - upX * 4f * scale, Jy[j] - upY * 4f * scale), back + lift, 0.30f + droop, long_, 0.24f * breeze + 0.03f, 5.0f, _cloth, breeze);
+            _scarfFar.Step(dt, new PointF(Jx[j] + upX * 14f * scale, Jy[j] + upY * 14f * scale), back - lift * 4f, 0.10f + droop, long_ * 1.08f, 0.28f * breeze + 0.03f, 4.4f, _cloth * 0.93 + 1.4, breeze);
         }
 
         private void DrawSilks(int winX, int winY, int jointCount, float scale, int code, bool front)
@@ -547,13 +548,23 @@ namespace DesktopDragon3D
 
         private void DrawSash(int winX, int winY, int jointCount, float scale, int code, int head, int tail)
         {
+            DrawSashSpan(winX, winY, jointCount, scale, code, head - 0.5f, tail + 0.5f);
+        }
+
+        private void DrawSashSpan(int winX, int winY, int jointCount, float scale, int code, float headJoint, float tailJoint)
+        {
             GearBatch b = NextBatch();
-            AddSash(b, winX, winY, jointCount, scale, GearModels.RobeSilk(code), true, head, tail);
+            AddSashSpan(b, winX, winY, jointCount, scale, GearModels.RobeSilk(code), true, headJoint, tailJoint);
             b.Draw(Target);
         }
 
         // Only what lies between the joints head and tail.
         private void AddSash(GearBatch b, int winX, int winY, int jointCount, float scale, GearMat silk, bool front, int head, int tail)
+        {
+            AddSashSpan(b, winX, winY, jointCount, scale, silk, front, head - 0.5f, tail + 0.5f);
+        }
+
+        private void AddSashSpan(GearBatch b, int winX, int winY, int jointCount, float scale, GearMat silk, bool front, float headJoint, float tailJoint)
         {
             // The sash winds around the trunk between the collar and the hind legs.
             int from = CollarJoint(jointCount) + 3, to = Math.Max(from + 5, (int)(jointCount * 0.66f));
@@ -568,7 +579,7 @@ namespace DesktopDragon3D
                 up = (Dorsal(i) * (1f - k) + Dorsal(i + 1) * k).Unit();
                 r = (21f - 4f * t) * scale * thickMult;
             }, Math.Max(1.2f, (to - from) / 9f), (float)(-_cloth * 0.16), 7.5f * scale, front ? 1 : -1,
-                Range((head - 0.5f - from) / (to - from), 0f, 1f), Range((tail + 0.5f - from) / (to - from), 0f, 1f));
+                Range((headJoint - from) / (to - from), 0f, 1f), Range((tailJoint - from) / (to - from), 0f, 1f));
         }
 
         private void DrawCollar(int winX, int winY, int jointCount, float scale, int code)
@@ -665,7 +676,7 @@ namespace DesktopDragon3D
             if (_homeLegs > 0.01f) swingDeg += (HomeSwing(hind, side, out lift) - swingDeg) * _homeLegs;
 
             V3 up = Dorsal(joint);
-            float x = Jx[joint] + (Jx[joint + 1] - Jx[joint]) * near - winX - up.X * 11f * scale + (6f - 9.5f * near) * scale * way.Cos;
+            float x = Jx[joint] + (Jx[joint + 1] - Jx[joint]) * near - winX - up.X * 11f * scale + (6f - 9.5f * near) * scale * way.Cos - (Loose ? way.Sin * side * 5.0f * scale : 0f);
             float y = Jy[joint] + (Jy[joint + 1] - Jy[joint]) * near - winY - up.Y * 11f * scale + (7f * near - 3.5f) * scale - lift * _homeLegs * legs.Size;
             float a = swingDeg * (float)(Math.PI / 180.0), aside = side * 9f * scale;
             GearFrame limb = TurnedFrame(x, y, a, way, 1f);
@@ -673,10 +684,17 @@ namespace DesktopDragon3D
             SkinSurface s = GetSurface(slot, art, art.Width * Px * surface * ArtRatio, art.Height * Px * surface * ArtRatio);
             s.Aim(limb.F.X, limb.F.Y, -limb.U.X, -limb.U.Y);
             PremulTextureBuffer lit = s.Light(Target, _style, _animTime, 0.70f + 0.30f * near, 1f / Math.Max(0.5f, surface), slot);
-            if (way.Sin == 0f)
+            if (way.Sin == 0f || Loose)
             {
+                // Keep leg artwork razor-sharp with bicubic sampling at all cloud angles, foreshortening gently around side curves.
                 float fit = 1f / ArtRatio;
-                using (Matrix m = new Matrix(limb.F.X * fit, limb.F.Y * fit, -limb.U.X * fit, -limb.U.Y * fit, x, y)) Target.DrawSprite(lit, m, -lit.Width * 0.34f, -lit.Height * 0.22f);
+                float face = way.NearSide * (Loose ? 0.74f + 0.26f * Math.Abs(way.Cos) : 1f);
+                float cosA = (float)Math.Cos(a), sinA = (float)Math.Sin(a);
+                limb.F = new V3(cosA * face, sinA, 0f);
+                limb.U = new V3(sinA * face, -cosA, 0f);
+                limb.S = new V3(0f, 0f, way.NearSide);
+                using (Matrix m = new Matrix(limb.F.X * fit, limb.F.Y * fit, -limb.U.X * fit, -limb.U.Y * fit, x, y))
+                    Target.DrawSprite(lit, m, -lit.Width * 0.34f, -lit.Height * 0.22f);
             }
             else
             {
@@ -775,9 +793,9 @@ namespace DesktopDragon3D
             bool eyesClosed = forceEyesClosed || SleepBlend > 0.45f || _blinkActiveTimer > 0f;
 
             bool roaring = !eyesClosed && _muzzleFlashHeat > 0.14f;
-            // It carries the pearl between its open jaws. For fire it swallows it.
+            // It carries the pearl between its open jaws. For fire or a blink/sleep it closes or swallows it.
             float pearl = jawPearl ? Range(1f - SleepBlend * 2.2f, 0f, 1f) * Range(1f - _roarLiftBlend * 2.5f, 0f, 1f) : 0f;
-            bool open = roaring || !(forceEyesClosed || SleepBlend > 0.45f) && pearl > 0f;
+            bool open = roaring || !eyesClosed && pearl > 0f;
             // The neck socket of the picture stays pinned to the first joint at every angle.
             GearFrame head = HeadFrame(Jx[0] - winX, Jy[0] - winY, hs).Then(0f, 0f, 0f, 0f, roaring ? (float)Math.Sin(_animTime * 48.0) * -0.024f : 0f, 0f, 1f).Then(20f, 8.5f, 0f, 0f, 0f, 0f, 1f);
             bool turning = SpineTurning(jointCount) || Loose;

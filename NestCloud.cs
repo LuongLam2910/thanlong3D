@@ -16,15 +16,15 @@ namespace DesktopDragon3D
         public const float SeatRadius = 92f;        // half the width of the seat
         public const float SeatBelowPerch = 22f;    // the middle of the seat lies this much below the point mascots rest on
 
-        private const float RingRadius = 121f, RingDrop = 25f;
+        private const float RingRadius = 115f, RingDrop = 22f;
 
         private double _time;
         private float _spin;            // how far the cloud has turned
         private float _beat;            // 0..1: a key or click just now
         private Color _accent = Color.FromArgb(255, 214, 110);
 
-        private readonly CloudBank _far = new CloudBank(), _body = new CloudBank(), _fall = new CloudBank(), _over = new CloudBank(), _step = new CloudBank();
-        private readonly LightBatch _lights = new LightBatch();
+        private readonly CloudBank _far = new CloudBank(), _body = new CloudBank(), _veil = new CloudBank(), _fall = new CloudBank(), _over = new CloudBank(), _step = new CloudBank();
+        private readonly LightBatch _lights = new LightBatch(), _seatShade = new LightBatch();
         private readonly CloudBank _low = new CloudBank();
         private readonly GearBatch _ringFar = new GearBatch(), _ringNear = new GearBatch(), _floor = new GearBatch();
         private static GearMesh _ring, _seal, _plainRing, _plainSeal;     // the plain ones have fewer and thicker parts, for a small nest
@@ -52,14 +52,14 @@ namespace DesktopDragon3D
             return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
         }
 
-        // Mother of pearl: warm white on top, a breath of the mascot's colour in the shade and where light shines through.
+        // Pearlescent Tường Vân: warm ivory crests, soft silk midtones and twilight-lavender crevices tinted by the mascot's aura.
         private void Dye(CloudBank bank, float deep)
         {
-            Color shade = Mix(Color.FromArgb(150, 136, 186), _accent, 0.16f);
-            bank.Shade = Mix(shade, Color.FromArgb(112, 104, 158), deep);
-            bank.Body = Mix(Mix(Color.FromArgb(246, 234, 232), _accent, 0.10f), shade, deep * 0.75f);
-            bank.Light = Mix(Color.FromArgb(255, 254, 250), bank.Body, deep * 0.6f);
-            bank.Glow = Mix(_accent, Color.FromArgb(255, 206, 128), 0.55f);
+            Color shade = Mix(Color.FromArgb(124, 114, 168), _accent, 0.22f);
+            bank.Shade = Mix(shade, Color.FromArgb(92, 86, 142), deep);
+            bank.Body = Mix(Mix(Color.FromArgb(222, 215, 232), _accent, 0.14f), shade, deep * 0.75f);
+            bank.Light = Mix(Color.FromArgb(255, 253, 246), bank.Body, deep * 0.50f);
+            bank.Glow = Mix(_accent, Color.FromArgb(255, 206, 128), 0.52f);
         }
 
         // A lobe on a circle around the axis of the cloud: a = where on it (a quarter turn = nearest to the viewer).
@@ -109,20 +109,21 @@ namespace DesktopDragon3D
             for (int i = 0; i < 5; i++) Around(_low, x, y, k, i * 1.257f - _spin, 19f, 68f + 3f * Sin(t * 0.9 + i * 1.7), 10f + 4f * Hash(i, 12), 0.95f, 1.6f, 70 + i);
             _low.Lay(canvas, y + 52f * k, 34f * k, coarse);
 
-            // The cloud itself in tiers that get narrower towards the bottom and turn against each other.
+            // The cloud itself in sculpted tiers of billows that get narrower towards the bottom and turn against each other.
             _body.Begin();
             Dye(_body, 0f);
-            Around(_body, x, y, k, 0f, 0f, 19f, 50f, 1f, 2.6f, 1);
-            for (int i = 0; i < 9; i++) Around(_body, x, y, k, i * 0.698f + _spin * 0.45f, 54f, 17f, 33f + 5f * Hash(i, 2), 1f, 2.4f, 10 + i);
+            Around(_body, x, y, k, 0f, 0f, 20f, 34f, 1f, 2.5f, 1);
+            for (int i = 0; i < 6; i++) Around(_body, x, y, k, i * 1.0472f - _spin * 0.35f, 31f, 16f, 24f + 4f * Hash(i, 1), 1f, 2.4f, 4 + i);
+            for (int i = 0; i < 10; i++) Around(_body, x, y, k, i * 0.6283f + _spin * 0.45f, 58f, 16f, 27f + 6f * Hash(i, 2), 1f, 2.4f, 10 + i);
             for (int i = 0; i < 15; i++)
             {
                 float swell = 1f + 0.07f * Sin(t * (0.8 + 0.5 * Hash(i, 3)) + i * 2.1);
-                Around(_body, x, y, k, i * 0.4189f + _spin, 95f + 7f * Hash(i, 4), 14f + 3f * Hash(i, 5), (18f + 9f * Hash(i, 6)) * swell * breath, 1f, 2.3f, 20 + i);
+                Around(_body, x, y, k, i * 0.4189f + _spin, 93f + 7f * Hash(i, 4), 14f + 3f * Hash(i, 5), (18f + 9f * Hash(i, 6)) * swell * breath, 1f, 2.3f, 20 + i);
             }
             for (int i = 0; i < 12; i++)
             {
                 float swell = 1f + 0.06f * Sin(t * 0.9 + i * 1.3);
-                Around(_body, x, y, k, i * 0.5236f - _spin * 0.8f, 78f + 8f * Hash(i, 7), 36f + 3f * Hash(i, 8), (20f + 7f * Hash(i, 9)) * swell, 1f, 2.2f, 40 + i);
+                Around(_body, x, y, k, i * 0.5236f - _spin * 0.8f, 76f + 8f * Hash(i, 7), 35f + 3f * Hash(i, 8), (20f + 7f * Hash(i, 9)) * swell, 1f, 2.2f, 40 + i);
             }
 
             // Small billows that run around the edge faster than the rest, growing and melting away again.
@@ -130,17 +131,30 @@ namespace DesktopDragon3D
             {
                 double run = t * (0.075 + 0.05 * Hash(i, 13)) + Hash(i, 14);
                 float p = (float)(run - Math.Floor(run)), size = (float)Math.Pow(Math.Sin(p * Math.PI), 0.6);
-                Around(_body, x, y, k, i * 0.5236f + p * 2.4f + _spin, 100f + 10f * Hash(i, 15), 9f + 22f * Hash(i, 16) - 5f * size, (9f + 6f * Hash(i, 17)) * size, 1f, 2.0f, 80 + i);
+                Around(_body, x, y, k, i * 0.5236f + p * 2.4f + _spin, 98f + 10f * Hash(i, 15), 9f + 22f * Hash(i, 16) - 5f * size, (9f + 6f * Hash(i, 17)) * size, 1f, 2.0f, 80 + i);
             }
             _body.Lay(canvas, y + 30f * k, 46f * k, coarse);
 
-            // Light from within, breathing.
+            // Light from within and the sacred golden lotus Đài Sen nestled softly into the cloud cushion.
             float shine = 0.30f + 0.08f * Sin(t * 1.4) + 0.35f * _beat;
-            Color warm = Mix(_accent, Color.FromArgb(255, 190, 96), 0.5f);
-            if (plain) DrawTurning(canvas, _floor, ref _plainSeal, delegate { return MakeSeal(true); }, x, y + 2f * k, k, _spin * 1.3f, 0f, 0);
-            else DrawTurning(canvas, _floor, ref _seal, delegate { return MakeSeal(false); }, x, y + 2f * k, k, _spin * 1.3f, 0f, 0);
-            _lights.Shade(x, y + 3f * k, 150f * k, 40f * k, 0f, 0.20f);
-            _lights.Add(LightBatch.Disc, x, y + 62f * k, 130f * k, 62f * k, 0f, warm, shine * 0.55f);
+            Color warm = Mix(_accent, Color.FromArgb(255, 196, 102), 0.5f);
+            _lights.Shade(x, y + 3f * k, 124f * k, 33f * k, 0f, 0.22f);
+            _lights.Add(LightBatch.Disc, x, y + 2f * k, 118f * k, 34f * k, 0f, warm, shine * 0.42f);
+            _lights.Draw(canvas);
+            if (plain) DrawTurning(canvas, _floor, ref _plainSeal, delegate { return MakeSeal(true); }, x, y + 2.5f * k, k, _spin * 1.1f, 0f, 0);
+            else DrawTurning(canvas, _floor, ref _seal, delegate { return MakeSeal(false); }, x, y + 2.5f * k, k, _spin * 1.1f, 0f, 0);
+
+            // Soft mist kissing the rim of the lotus seal so the gold feels embedded in living cloud rather than pasted flat on top.
+            _veil.Begin();
+            Dye(_veil, 0f);
+            for (int i = 0; i < 10; i++)
+            {
+                float a = i * 0.6283f + _spin * 0.55f;
+                Around(_veil, x, y, k, a, 63f + 4f * Hash(i, 33), 5f + 1.5f * Sin(t * 1.1 + i), 11f + 4f * Hash(i, 34), 0.36f, 1.15f, 140 + i);
+            }
+            _veil.Lay(canvas, y + 26f * k, 44f * k, coarse);
+
+            _lights.Add(LightBatch.Disc, x, y + 60f * k, 130f * k, 62f * k, 0f, warm, shine * 0.55f);
             if (_beat > 0.02f)
             {
                 // Every key and click sends a ring of light across the seat.
@@ -195,6 +209,16 @@ namespace DesktopDragon3D
                 float a = 0.10f + (i + 0.5f) / 17f * 2.94f + 0.05f * Sin(_time * 0.7 + i * 2.3);
                 Around(bank, x, y, k, a, 98f, 13f + 5f * Hash(i, 29) + 1.6f * Sin(_time * 1.2 + i * 1.7), (11f + 6f * Hash(i, 22)) * (1f + 0.05f * Sin(_time * 1.6 + i)), strength, 1.15f, 340 + i);
             }
+        }
+
+        // Soft contact shadow cast onto the seat directly beneath perched mascots so they feel grounded on the cloud.
+        public void PaintSeatShadow(LayeredCanvas canvas, float x, float y, float k, float strength)
+        {
+            if (strength < 0.03f) return;
+            _seatShade.Begin();
+            _seatShade.Shade(x, y + 3f * k, 108f * k, 30f * k, 0f, 0.26f * strength);
+            _seatShade.Shade(x, y + 4f * k, 64f * k, 18f * k, 0f, 0.18f * strength);
+            _seatShade.Draw(canvas);
         }
 
         // What lies in front of the mascot, for the window it is drawn in.
@@ -292,36 +316,36 @@ namespace DesktopDragon3D
             batch.Draw(canvas);
         }
 
-        // The golden seal set into the seat: a lotus of eight petals between two rings.
+        // The golden lotus Đài Sen set into the seat: eight sculpted petals around a pearl heart.
         private static GearMesh MakeSeal(bool plain)
         {
             GearMesh m = new GearMesh();
             const float two = 6.28318f;
-            m.Wire(GearMat.SunGold, 60, 4, delegate(float s) { return new V3(74f * Cos(s * two), 0f, 74f * Sin(s * two)); }, delegate(float s) { return plain ? 2.7f : 1.8f; });
-            m.Wire(GearMat.SunGold, 36, 4, delegate(float s) { return new V3(26f * Cos(s * two), 0f, 26f * Sin(s * two)); }, delegate(float s) { return plain ? 2.4f : 1.5f; });
+            m.Wire(GearMat.SunGold, 56, 4, delegate(float s) { return new V3(58f * Cos(s * two), 0f, 58f * Sin(s * two)); }, delegate(float s) { return plain ? 2.4f : 1.55f; });
+            m.Wire(GearMat.SunGold, 36, 4, delegate(float s) { return new V3(21f * Cos(s * two), 0f, 21f * Sin(s * two)); }, delegate(float s) { return plain ? 2.1f : 1.35f; });
+            m.Rivet(GearMat.Pearl, new V3(0f, 1.8f, 0f), plain ? 4.4f : 3.4f);
             for (int i = 0; i < 8; i++)
             {
                 float mid = i * two / 8f;
-                m.Rivet(GearMat.Pearl, new V3(74f * Cos(mid), 1.5f, 74f * Sin(mid)), plain ? 4.2f : 2.8f);
-                if (!plain) m.Wire(GearMat.SunGold, 16, 4, delegate(float s)
+                m.Rivet(GearMat.Pearl, new V3(58f * Cos(mid), 1.3f, 58f * Sin(mid)), plain ? 3.6f : 2.4f);
+                if (!plain) m.Wire(GearMat.GoldThread, 16, 4, delegate(float s)
                 {
-                    // Up one side of the petal and down the other.
-                    float p = 1f - Math.Abs(s * 2f - 1f), side = s < 0.5f ? -1f : 1f, r = 27f + 42f * p;
-                    float w = mid + side * 0.36f * (float)Math.Pow(Math.Max(0f, Math.Sin(Math.Pow(p, 0.75) * Math.PI)), 0.8);
-                    return new V3(r * Cos(w), 0f, r * Sin(w));
-                }, delegate(float s) { return 1.35f; });
+                    float p = 1f - Math.Abs(s * 2f - 1f), side = s < 0.5f ? -1f : 1f, r = 22f + 33f * p;
+                    float w = mid + side * 0.34f * (float)Math.Pow(Math.Max(0f, Math.Sin(Math.Pow(p, 0.75) * Math.PI)), 0.8);
+                    return new V3(r * Cos(w), 0.6f * Sin(p * Math.PI), r * Sin(w));
+                }, delegate(float s) { return 1.25f; });
             }
             return m;
         }
 
-        // Two golden hoops joined by scrolls, with a stone in every second one.
+        // Two golden hoops joined by cloud scrolls, set with warm imperial amber-topaz and luminous pearls.
         private static GearMesh MakeRing(bool plain)
         {
             GearMesh m = new GearMesh();
             const float two = 6.28318f, r = RingRadius;
             for (int row = 0; row < 2; row++)
             {
-                float y = row == 0 ? 5.2f : -5.2f, thick = (row == 0 ? 1.55f : 1.2f) * (plain ? 1.6f : 1f);
+                float y = row == 0 ? 4.6f : -4.6f, thick = (row == 0 ? 1.45f : 1.15f) * (plain ? 1.55f : 1f);
                 m.Wire(GearMat.SunGold, 72, 5, delegate(float s) { return new V3(r * Cos(s * two), y, r * Sin(s * two)); }, delegate(float s) { return thick; });
             }
             const int parts = 16;
@@ -329,12 +353,12 @@ namespace DesktopDragon3D
             {
                 float a = i * two / parts;
                 V3 n = new V3(Cos(a), 0f, Sin(a)), along = new V3(-Sin(a), 0f, Cos(a));
-                V3 at = n * (r + 0.6f);
+                V3 at = n * (r + 0.5f);
                 if (i % 2 == 0)
                 {
-                    m.Gem(i % 4 == 0 ? GearMat.Ruby : GearMat.Emerald, GearMat.SunGold, at + n * 0.8f, n, new V3(0f, 1f, 0f), plain ? 5.6f : 4.1f, plain ? 7f : 5.4f);
-                    m.Rivet(GearMat.Pearl, at + new V3(0f, -9.6f, 0f), 2.1f);
-                    m.Crystal(GearMat.SunGold, at + new V3(0f, 6f, 0f), new V3(0f, 1f, 0f), 6.5f, 1.7f);
+                    m.Gem(i % 4 == 0 ? GearMat.Topaz : GearMat.Pearl, GearMat.SunGold, at + n * 0.8f, n, new V3(0f, 1f, 0f), plain ? 5.2f : 3.8f, plain ? 6.4f : 4.9f);
+                    m.Rivet(GearMat.Pearl, at + new V3(0f, -8.6f, 0f), 1.9f);
+                    m.Crystal(GearMat.SunGold, at + new V3(0f, 5.4f, 0f), new V3(0f, 1f, 0f), 5.8f, 1.55f);
                 }
                 if (plain) continue;
                 // A scroll to each side of the stone.
@@ -342,12 +366,12 @@ namespace DesktopDragon3D
                 {
                     if (i % 2 != 0 && side > 0) continue;
                     float turn = side;
-                    V3 mid = i % 2 == 0 ? at + along * (9.5f * side) : at;
+                    V3 mid = i % 2 == 0 ? at + along * (9.0f * side) : at;
                     m.Wire(GearMat.GoldThread, 16, 4, delegate(float s)
                     {
-                        float w = s * 7.2f, reach = 4.4f * (1f - 0.80f * s);
-                        return mid + along * (turn * reach * Cos(w)) + new V3(0f, reach * Sin(w), 0f) + n * (1.2f * s);
-                    }, delegate(float s) { return 1.15f - 0.4f * s; });
+                        float w = s * 7.2f, reach = 4.0f * (1f - 0.80f * s);
+                        return mid + along * (turn * reach * Cos(w)) + new V3(0f, reach * Sin(w), 0f) + n * (1.1f * s);
+                    }, delegate(float s) { return 1.08f - 0.38f * s; });
                 }
             }
             return m;
