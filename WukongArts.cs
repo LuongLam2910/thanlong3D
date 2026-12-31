@@ -9,7 +9,7 @@ namespace DesktopDragon3D
     // =========================================================================
     internal static class StaffWork
     {
-        private const float InHand = 0.40f;         // as long as he always carries it, in parts of how far a blow reaches
+        public const float InHand = 0.49f;          // as long as he always carries it, in parts of how far a blow reaches
 
         public static float Smooth(float t) { t = Math.Max(0f, Math.Min(1f, t)); return t * t * (3f - 2f * t); }
 
@@ -121,6 +121,7 @@ namespace DesktopDragon3D
                 return true;
             }
             if (skill.Shape == SkillShape.Whirl) { _actor.Play(WukongMoves.Cyclone, 18f); return true; }
+            if (skill.Shape == SkillShape.Peach) { _actor.Play(WukongMoves.Scatter, 26f); return true; }
             if (skill.Shape != SkillShape.Vanish) return false;
             _actor.Run(20f);
             return true;
@@ -205,7 +206,7 @@ namespace DesktopDragon3D
                 _goal.Size = (to.Length + Butt) / (WukongBody.StaffHalf * 2f);
                 _goal.Right = Butt - WukongBody.StaffHalf * _goal.Size;
                 _goal.Left = _goal.Right - Apart;
-                _swell = 1f + ((s.Skill.Zone == SwingZone.Lane ? 2.9f : 1.7f) - 1f) * _held * Math.Max(0f, Math.Min(1f, (length - 0.40f) / 0.60f));
+                _swell = 1f + ((s.Skill.Zone == SwingZone.Lane ? 2.9f : 1.7f) - 1f) * _held * Math.Max(0f, Math.Min(1f, (length - StaffWork.InHand) / (1f - StaffWork.InHand)));
                 _body.HideStaff = true;
             }
             Hands old = s != null && s.Age < s.Skill.Delay * 0.6f ? _from : own;

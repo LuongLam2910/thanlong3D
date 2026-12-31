@@ -618,7 +618,8 @@ namespace DesktopDragon3D
             return trail;
         }
 
-        public static Bitmap Icon(DragonAssetBundle assets, MascotSkill skill, int breathCode, int size)
+        // coat: the fur of the goat on its buttons.
+        public static Bitmap Icon(DragonAssetBundle assets, MascotSkill skill, int breathCode, int coat, int size)
         {
             int kind = SkillBook.FlameOf(skill, breathCode);
             Color glow = SkillBook.GlowOf(skill, breathCode);
@@ -634,7 +635,8 @@ namespace DesktopDragon3D
                     using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(0, 0, s, s), Mix(glow, Color.FromArgb(24, 10, 26), 0.72f), Color.FromArgb(18, 8, 24), 60f))
                         g.FillRectangle(b, 0, 0, s, s);
                     if (skill.Staff) PaintStaffIcon(g, canvas, assets, skill.Shape, s, breathCode);
-                    else PaintGoatIcon(g, assets, skill.Shape, s, glow);
+                    else PaintGoatIcon(g, assets, skill.Shape, coat, s, glow);
+                    if (skill.Shape == SkillShape.Peach) PaintPeachIcon(g, canvas, s);
                     if (skill.Toss > 0f) RockArt.Volcano(canvas, mid, s * 0.62f, s * 0.34f, 1f, 9f, true, glow, 4);
                     fx.Draw(g, canvas, 0, 0, true, delegate
                     {
@@ -674,6 +676,7 @@ namespace DesktopDragon3D
                                 fx.Warning(mid, s * 0.60f, s * 0.28f, 1f, kind, glow);
                                 fx.Flames(mid, s * 0.62f, s * 0.42f, 1f, kind, 2);
                                 break;
+                            case SkillShape.Peach: fx.PeachIcon(s, glow); break;
                             case SkillShape.Trail:
                             case SkillShape.Lap:
                             case SkillShape.Mirror:

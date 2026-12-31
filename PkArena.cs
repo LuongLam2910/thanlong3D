@@ -115,7 +115,7 @@ namespace DesktopDragon3D
         public bool Half;                       // of a ray that has split; both halves share Struck with it
         public float Size = 1f;                 // of its thrower when it was thrown
         public PkFighter Target;                // whom an aimed shot goes for,
-        public float AimX, AimY;                // where that one was last seen,
+        public float AimX, AimY;                // where that one was last seen; of a peach: where it was thrown from,
         public bool Flying;                     // and whether it has left the mouth
         public Dictionary<PkFighter, float> Due;    // the age at which a circling star may hit somebody again
         public PkFighter Origin;                // who threw it first: a shot that was sent back is as strong as it was
@@ -124,7 +124,7 @@ namespace DesktopDragon3D
         public PkFighter TurnedBy;              // of a torrent: who is just turning it back,
         public float TurnedTill;                // and until which age
         public List<TrailSpot> Path;            // of a trail of fire, the oldest spot first
-        public float Lead;                      // of a lap: how long it takes to get to the circle,
+        public float Lead;                      // of a lap: how long it takes to get to the circle, of a peach: to the ground,
         public int Side;                        // and which way round it goes
         public Dictionary<PkFighter, int> Waves;    // of a herd: which waves have already butted somebody,
         public int Sent;                        // and how many have set out
@@ -318,7 +318,7 @@ namespace DesktopDragon3D
             SkillShape shape = Me.Skill(slot).Shape;
             PkFighter target = shape == SkillShape.Lock ? TargetOf(Me, Me.Skill(slot), x, y) : null;
             if (target != null) return new PointF(target.X, target.Y);
-            return shape == SkillShape.Net || shape == SkillShape.Blast || shape == SkillShape.Dash || shape == SkillShape.Lap || shape == SkillShape.Vanish ? new PointF(x, y) : new PointF(Me.AimX, Me.AimY);
+            return shape == SkillShape.Net || shape == SkillShape.Blast || shape == SkillShape.Dash || shape == SkillShape.Lap || shape == SkillShape.Vanish || shape == SkillShape.Peach ? new PointF(x, y) : new PointF(Me.AimX, Me.AimY);
         }
 
         // Whom an aimed shot goes for: the one nearest to the cursor, as long as it is in reach.
@@ -552,6 +552,7 @@ namespace DesktopDragon3D
             else if (skill.Shape == SkillShape.Swing) BeginSwing(f, slot, skill, from, dx, dy, size);
             else if (skill.Shape == SkillShape.Vanish) Vanish(f, slot, skill, from, dx, dy, far, size);
             else if (skill.Shape == SkillShape.Whirl) BeginWhirl(f, slot, skill, dx, dy, size);
+            else if (skill.Shape == SkillShape.Peach) ThrowPeaches(f, slot, skill, from, dx, dy, far, size);
             if (SkillCast != null) SkillCast(f, skill);
         }
 
@@ -1016,6 +1017,7 @@ namespace DesktopDragon3D
             if (shape == SkillShape.Swing) { StepSwing(s); return; }
             if (shape == SkillShape.Vanish) { StepDouble(s); return; }
             if (shape == SkillShape.Whirl) { StepWhirl(s, dt); return; }
+            if (shape == SkillShape.Peach) { StepPeach(s); return; }
             if (shape == SkillShape.Blast)
             {
                 if (s.Skill.Range <= 0f) { s.X = s.Owner.X; s.Y = s.Owner.Y; }
@@ -1197,7 +1199,7 @@ namespace DesktopDragon3D
         private void Sweep(PkShot s, float x0, float y0)
         {
             bool single = s.Skill.Shape == SkillShape.Bolt && !s.Skill.Pierce || s.Skill.Shape == SkillShape.Fork;
-            bool wide = s.Skill.Shape == SkillShape.Blast || s.Skill.Shape == SkillShape.Net || s.Skill.Shape == SkillShape.Lap || s.Skill.Shape == SkillShape.Vanish;
+            bool wide = s.Skill.Shape == SkillShape.Blast || s.Skill.Shape == SkillShape.Net || s.Skill.Shape == SkillShape.Lap || s.Skill.Shape == SkillShape.Vanish || s.Skill.Shape == SkillShape.Peach;
             for (int i = 0; i < Fighters.Count; i++)
             {
                 PkFighter f = Fighters[i];

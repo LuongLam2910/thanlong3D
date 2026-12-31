@@ -150,8 +150,7 @@ namespace DesktopDragon3D
             _castsSeen = f.Casts;
             MascotSkill skill = f.Skill(f.LastCast);
             _artClip = null;
-            if (skill.Shape == SkillShape.Dash) _actor.Play(WukongMoves.Jump, 18f);
-            else if (!Perform(f, skill)) Strike(skill.Shape == SkillShape.Blast ? WukongMoves.Smash : WukongMoves.Round);
+            if (!Perform(f, skill)) Strike(skill.Shape == SkillShape.Blast ? WukongMoves.Smash : WukongMoves.Round);
         }
 
         public override void StepKinematics(

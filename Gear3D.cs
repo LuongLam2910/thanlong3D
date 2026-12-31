@@ -89,7 +89,8 @@ namespace DesktopDragon3D
     internal enum GearMat
     {
         Gold, Steel, SkySteel, RedLacquer, BlueCrystal, Amethyst, Ruby, Emerald, Sapphire, Topaz, Pearl, Ice, Lava,
-        SunGold, StormOrb, DragonPearl, SilkRed, SilkGold, SilkJade, SilkAstral, GoldThread, Flame, Jade, Storm, Star, Count
+        SunGold, StormOrb, DragonPearl, SilkRed, SilkGold, SilkJade, SilkAstral, GoldThread, Flame, Jade, Storm, Star,
+        Peach, Leaf, Blossom, Vine, Count
     }
 
     // Colour by direction of the surface (a lit ball seen from the front), so reflections glide when the piece turns.
@@ -177,6 +178,10 @@ namespace DesktopDragon3D
                 case GearMat.Flame: g.Ball = Shine(Finish.Glow, 0xB01800, 0xFF5A0C, 0xFFA024, 0xFFE070, 0xFFFFE8); g.Bright = true; break;
                 case GearMat.Jade: g.Ball = Shine(Finish.Gem, 0x064A34, 0x18A878, 0x58F0BC, 0xD0FFEC, 0xFFFFFF); break;
                 case GearMat.Storm: g.Ball = Shine(Finish.Glow, 0x2A6AE0, 0x5CC0FF, 0xB0F0FF, 0xEEFDFF, 0xFFFFFF); g.Bright = true; break;
+                case GearMat.Peach: g.Ball = Shine(Finish.Silk, 0x8A4218, 0xE2954E, 0xFFD08A, 0xFFEDC0, 0xFFFDF0); g.Inlay = Shine(Finish.Silk, 0x6E0A22, 0xCC2F4C, 0xF9627A, 0xFFA9AC, 0xFFEAE2); g.Pattern = GearPattern.Blush; break;
+                case GearMat.Leaf: g.Ball = Shine(Finish.Silk, 0x0B3A12, 0x1F7A2A, 0x4DB545, 0xA6E67A, 0xF0FFD0); break;
+                case GearMat.Blossom: g.Ball = Shine(Finish.Silk, 0xB04A72, 0xF08CB0, 0xFFBED4, 0xFFE4EE, 0xFFFFFF); break;
+                case GearMat.Vine: g.Ball = Shine(Finish.Lacquer, 0x1E2A0A, 0x47701E, 0x84AC3C, 0xCFE084, 0xFFFFE6); break;
                 default: g.Ball = Shine(Finish.Glow, 0x7A3CE0, 0xC084FF, 0xF0C8FF, 0xFFF4FF, 0xFFFFFF); g.Bright = true; break;
             }
             if (g.Inlay == null) g.Inlay = g.Ball;
@@ -273,6 +278,8 @@ namespace DesktopDragon3D
         public static readonly GearPattern Waves = new GearPattern(DrawWaves, 1.2f, 235);
         public static readonly GearPattern Stars = new GearPattern(DrawStars, 1.0f, 255);
         public static readonly GearPattern Swirl = new GearPattern(DrawSwirl, 0.4f, 230);
+
+        public static readonly GearPattern Blush = new GearPattern(DrawBlush, 0.5f, 250);
 
         private delegate void Drawing(Graphics g, float n);
 
@@ -374,6 +381,24 @@ namespace DesktopDragon3D
                     Curl(g, thin, x + n * 1.02f, n * 0.20f, n * 0.12f, 0.4f, -1.1f);
                 }
             }
+        }
+
+        // The cheeks of a peach: pale at the bottom, red towards the top, with fine freckles.
+        private static void DrawBlush(Graphics g, float n)
+        {
+            using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(0f, -1f, n, n + 2f), Color.Black, Color.White, 90f))
+            {
+                b.Blend = new Blend { Positions = new float[] { 0f, 0.22f, 0.55f, 0.85f, 1f }, Factors = new float[] { 0f, 0.05f, 0.42f, 0.90f, 1f } };
+                g.FillRectangle(b, 0f, 0f, n, n);
+            }
+            Random rng = new Random(5);
+            using (SolidBrush light = new SolidBrush(Color.FromArgb(46, 255, 255, 255)))
+            using (SolidBrush dark = new SolidBrush(Color.FromArgb(46, 0, 0, 0)))
+                for (int i = 0; i < 150; i++)
+                {
+                    float r = n * (0.006f + 0.010f * (float)rng.NextDouble());
+                    g.FillEllipse((i & 1) == 0 ? light : dark, n * (float)rng.NextDouble(), n * (0.12f + 0.80f * (float)rng.NextDouble()), r, r);
+                }
         }
 
         // Cloth patterns: V runs across the ribbon and does not repeat, so the borders at 0 and 1 are part of the picture.
@@ -611,6 +636,24 @@ namespace DesktopDragon3D
         public GearMesh Ball(GearMat mat, V3 c, float r)
         {
             Round(mat, c, r, Coarse ? 14 : 16, Coarse ? 8 : 10, 2f);
+            return this;
+        }
+
+        // A closed body around the origin: s runs once around it, t from its bottom to its top.
+        public GearMesh Lump(GearMat mat, int around, int up, Surface f)
+        {
+            int first = Vertices.Count;
+            _solid = _wire = true;
+            Sheet(mat, around, up, 1f, 0.92f, f);
+            _solid = _wire = false;
+            for (int i = first; i < Vertices.Count; i++)
+            {
+                GearVertex v = Vertices[i];
+                int row = (i - first) / (around + 1);
+                if (row == 0 || row == up) v.N = v.P.Unit();        // all corners meet there
+                else if (V3.Dot(v.N, v.P) < 0f) v.N = v.N * -1f;
+                Vertices[i] = v;
+            }
             return this;
         }
 

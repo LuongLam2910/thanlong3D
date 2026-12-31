@@ -69,6 +69,13 @@ namespace DesktopDragon3D
             }
         }
 
+        // The same in the colors of its feathers or fur. coat: of no meaning for the mascots that have neither.
+        public static RealmInfo GetLook(MascotKind kind, int star, int coat)
+        {
+            return kind == MascotKind.Phoenix ? PhoenixCatalog.GetLook(star, coat)
+                : kind == MascotKind.Goat ? GoatCatalog.GetLook(star, coat) : GetLook(kind, star);
+        }
+
         public static long GetRequiredExp(MascotKind kind, int star)
         {
             switch (kind)

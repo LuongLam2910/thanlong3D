@@ -1474,14 +1474,12 @@ namespace DesktopDragon3D
             }
         }
 
-        // Name and colors of the friend's mascot, in the feathers it wears.
+        // Name and colors of the friend's mascot, in the feathers or fur it wears.
         public RealmInfo Look
         {
             get
             {
-                return Kind == MascotKind.Phoenix
-                    ? PhoenixCatalog.GetLook(FormStar, VisualLoadout.SkinCode)
-                    : MascotCatalog.GetLook(Kind, FormStar);
+                return MascotCatalog.GetLook(Kind, FormStar, VisualLoadout.SkinCode);
             }
         }
 
@@ -2097,7 +2095,7 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}|{29}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}|{29}|{30}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
                 _state.GetCurrentLevel(),
@@ -2120,7 +2118,8 @@ namespace DesktopDragon3D
                 _state.ActiveMascot == MascotKind.Pikachu ? _state.GetMascotStar(MascotKind.Pikachu) : 0,
                 SkillState != null ? SkillState() : "-",
                 _state.ActiveMascot == MascotKind.Wukong ? _state.GetMascotStar(MascotKind.Wukong) : 0,
-                string.Join(",", new string[] { GetEq(EquipCategory.WukongOutfit), GetEq(EquipCategory.WukongCrown), GetEq(EquipCategory.WukongCloud) }));
+                string.Join(",", new string[] { GetEq(EquipCategory.WukongOutfit), GetEq(EquipCategory.WukongCrown), GetEq(EquipCategory.WukongCloud) }),
+                GetEq(EquipCategory.GoatFur));
 
             SendEncryptedPacket(pkt);
         }
@@ -2198,6 +2197,8 @@ namespace DesktopDragon3D
                 string[] wukongIds = p.Length >= 31 ? p[30].Split(',') : new string[0];
                 EquipCategory[] wukongOrder = new EquipCategory[] { EquipCategory.WukongOutfit, EquipCategory.WukongCrown, EquipCategory.WukongCloud };
                 for (int k = 0; k < wukongOrder.Length && k < wukongIds.Length; k++) WearIfReal(peer, wukongOrder[k], wukongIds[k]);
+
+                if (p.Length >= 32) WearIfReal(peer, EquipCategory.GoatFur, p[31]);
 
                 int star = 0;
                 if (p.Length >= 22) int.TryParse(p[21], out star);

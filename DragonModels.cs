@@ -665,7 +665,8 @@ namespace DesktopDragon3D
         PhoenixCrown = 10,
         WukongOutfit = 11,
         WukongCrown = 12,
-        WukongCloud = 13
+        WukongCloud = 13,
+        GoatFur = 14
     }
 
     internal sealed class ShopItemDef
@@ -805,6 +806,18 @@ namespace DesktopDragon3D
             Items.Add(new ShopItemDef(38, "wk_cloud_violet",  EquipCategory.WukongCloud, "Tử Vân",                 "Mây tím của tiên giới lúc hoàng hôn.", 20000, 4, Color.FromArgb(172, 104, 255)));
             Items.Add(new ShopItemDef(39, "wk_cloud_rainbow", EquipCategory.WukongCloud, "Thất Sắc Tường Vân",     "Mây bảy sắc đổi màu theo từng nhịp bay!", 45000, 5, Color.FromArgb(255, 170, 220)));
 
+            // THE GOAT'S COATS. They are on no sheet: their pictures are dyed when they are first looked at.
+            Items.Add(new ShopItemDef(0, "goatfur_natural",  EquipCategory.GoatFur, "Hỏa Mao Nguyên Bản",    "Bộ lông lửa tự nhiên, đổi dáng theo từng sao.", 0, 0, Color.FromArgb(255, 160, 80)));
+            Items.Add(new ShopItemDef(1, "goatfur_sakura",   EquipCategory.GoatFur, "Anh Đào Linh Dương",    "Lông hồng hoa đào, sừng vàng hồng dịu mắt.", 250, 1, Color.FromArgb(255, 150, 198)));
+            Items.Add(new ShopItemDef(2, "goatfur_gold",     EquipCategory.GoatFur, "Hoàng Kim Dương",       "Lông vàng ròng lấp lánh, cặp sừng đỏ son.", 400, 2, Color.FromArgb(255, 212, 80)));
+            Items.Add(new ShopItemDef(3, "goatfur_jade",     EquipCategory.GoatFur, "Ngọc Bích Linh Dương",  "Lông xanh ngọc, linh khí trôi trong thân.", 2500, 3, Color.FromArgb(70, 232, 180)));
+            Items.Add(new ShopItemDef(4, "goatfur_ice",      EquipCategory.GoatFur, "Hàn Băng Dương",        "Lông băng lam phủ sương, cặp sừng pha lê.", 6500, 4, Color.FromArgb(110, 210, 255)));
+            Items.Add(new ShopItemDef(5, "goatfur_violet",   EquipCategory.GoatFur, "Tử Tinh Ngân Hà Dương", "Lông tím ngân hà, sao lấp lánh khắp mình.", 15000, 5, Color.FromArgb(200, 130, 255)));
+            Items.Add(new ShopItemDef(6, "goatfur_snow",     EquipCategory.GoatFur, "Bạch Ngọc Linh Dương",  "Lông trắng như tuyết, râu ngà, sừng vàng.", 35000, 6, Color.FromArgb(232, 238, 250)));
+            Items.Add(new ShopItemDef(7, "goatfur_thunder",  EquipCategory.GoatFur, "Lôi Giác Dương",        "Lông xanh thẳm, cặp sừng vàng phóng tia sét!", 50000, 7, Color.FromArgb(120, 170, 255)));
+            Items.Add(new ShopItemDef(8, "goatfur_obsidian", EquipCategory.GoatFur, "Hắc Diệm Ma Dương",     "Lông đen nứt ánh dung nham, sừng nung đỏ!", 75000, 8, Color.FromArgb(255, 160, 60)));
+            Items.Add(new ShopItemDef(9, "goatfur_rainbow",  EquipCategory.GoatFur, "Thất Sắc Thần Dương",   "Bảy sắc cầu vồng lưu chuyển khắp bộ lông.", 160000, 9, Color.FromArgb(255, 145, 215)));
+
             NamePhoenixGear();
             NameWukongGear();
         }
@@ -821,6 +834,8 @@ namespace DesktopDragon3D
             EquipCategory.PhoenixCrown, EquipCategory.Eyes, EquipCategory.Whiskers, EquipCategory.Claws
         };
 
+        private static readonly EquipCategory[] GoatCategories = new EquipCategory[] { EquipCategory.GoatFur, EquipCategory.Breath };
+
         private static readonly EquipCategory[] BreathOnly = new EquipCategory[] { EquipCategory.Breath };
 
         private static readonly EquipCategory[] WukongCategories = new EquipCategory[]
@@ -829,10 +844,11 @@ namespace DesktopDragon3D
             EquipCategory.Eyes, EquipCategory.WukongCloud
         };
 
-        // What a mascot can wear. The phoenix and Ngộ Không have some kinds of their own; the rest they share with the dragon.
+        // What a mascot can wear. The phoenix, the goat and Ngộ Không have some kinds of their own; the rest they share with the dragon.
         public static EquipCategory[] GetCategories(MascotKind kind)
         {
-            return kind == MascotKind.Phoenix ? PhoenixCategories : kind == MascotKind.Dragon ? DragonCategories : kind == MascotKind.Wukong ? WukongCategories : BreathOnly;
+            return kind == MascotKind.Phoenix ? PhoenixCategories : kind == MascotKind.Dragon ? DragonCategories : kind == MascotKind.Wukong ? WukongCategories
+                : kind == MascotKind.Goat ? GoatCategories : BreathOnly;
         }
 
         public static bool IsWornBy(EquipCategory cat, MascotKind kind)
@@ -944,6 +960,7 @@ namespace DesktopDragon3D
                 case EquipCategory.WukongOutfit:   return "wk_outfit_gold";
                 case EquipCategory.WukongCrown:    return "wk_crown_phoenix";
                 case EquipCategory.WukongCloud:    return "wk_cloud_gold";
+                case EquipCategory.GoatFur:        return "goatfur_ice";
                 default:                           return "plumecrown_gold";
             }
         }
@@ -967,6 +984,7 @@ namespace DesktopDragon3D
                 case EquipCategory.WukongOutfit:   return "Chiến giáp";
                 case EquipCategory.WukongCrown:    return "Kim cô, mũ";
                 case EquipCategory.WukongCloud:    return "Mây";
+                case EquipCategory.GoatFur:        return "Bộ lông";
                 default: return cat.ToString();
             }
         }
@@ -992,9 +1010,10 @@ namespace DesktopDragon3D
             DragonVisualLoadout l = new DragonVisualLoadout();
             l.PaletteIdx = realm.DefaultPaletteIndex;
 
-            ShopItemDef sSkin = GetFromMap(map, bird ? EquipCategory.PhoenixPlumage : ape ? EquipCategory.WukongOutfit : EquipCategory.Skin);
+            EquipCategory coat = bird ? EquipCategory.PhoenixPlumage : ape ? EquipCategory.WukongOutfit : kind == MascotKind.Goat ? EquipCategory.GoatFur : EquipCategory.Skin;
+            ShopItemDef sSkin = GetFromMap(map, coat);
             if (sSkin != null && sSkin.VisualCode >= 0) l.SkinCode = sSkin.VisualCode;
-            if (!bird && !ape && sSkin != null && sSkin.VisualCode >= 0) l.PaletteIdx = sSkin.VisualCode;
+            if (coat == EquipCategory.Skin && sSkin != null && sSkin.VisualCode >= 0) l.PaletteIdx = sSkin.VisualCode;
 
             ShopItemDef sBreath = GetFromMap(map, EquipCategory.Breath);
             l.BreathCode = (sBreath != null) ? sBreath.VisualCode : 0;
@@ -1409,12 +1428,17 @@ namespace DesktopDragon3D
             return GetMascotLookAt(kind, GetFormStar(kind));
         }
 
-        // The same for any star, in the feathers it wears.
+        // The same for any star, in the feathers or fur it wears.
         public RealmInfo GetMascotLookAt(MascotKind kind, int star)
         {
-            return kind == MascotKind.Phoenix
-                ? PhoenixCatalog.GetLook(star, GetEquippedItem(EquipCategory.PhoenixPlumage).VisualCode)
-                : MascotCatalog.GetLook(kind, star);
+            return MascotCatalog.GetLook(kind, star, GetCoat(kind));
+        }
+
+        // Code of the feathers or fur it wears; 0 for the mascots that have neither.
+        public int GetCoat(MascotKind kind)
+        {
+            return kind == MascotKind.Phoenix ? GetEquippedItem(EquipCategory.PhoenixPlumage).VisualCode
+                : kind == MascotKind.Goat ? GetEquippedItem(EquipCategory.GoatFur).VisualCode : 0;
         }
 
         public RealmInfo GetActiveLook()
@@ -1747,7 +1771,8 @@ namespace DesktopDragon3D
         private readonly Dictionary<int, Bitmap> _phoenixPortraits = new Dictionary<int, Bitmap>();
         private readonly Bitmap[] _dragonPortraits = new Bitmap[DragonCatalog.MaxStar];
         private readonly Dictionary<int, GoatStageArt> _goat = new Dictionary<int, GoatStageArt>();
-        private readonly Bitmap[] _goatPortraits = new Bitmap[GoatCatalog.MaxStar];
+        private readonly Dictionary<int, Bitmap> _goatPortraits = new Dictionary<int, Bitmap>();
+        private readonly Bitmap[] _furCards = new Bitmap[GoatFur.Count], _furTabs = new Bitmap[GoatFur.Count];
         private readonly Bitmap[] _pikachuStars = new Bitmap[PikachuCatalog.MaxStar];
         private readonly bool[] _pikachuFacesLeft = new bool[PikachuCatalog.MaxStar];
         private readonly Bitmap[] _pikachuPortraits = new Bitmap[PikachuCatalog.MaxStar];
@@ -1780,22 +1805,38 @@ namespace DesktopDragon3D
             return portrait;
         }
 
-        // The user's own mascot at any star. The phoenix keeps the feathers it wears.
+        // The user's own mascot at any star, in the feathers or fur it wears.
         public Bitmap GetPortrait(DragonStateData state, MascotKind kind, int star)
         {
-            if (kind == MascotKind.Goat) return GetGoatPortrait(star);
-            if (kind == MascotKind.Pikachu) return GetPikachuPortrait(star);
-            if (kind == MascotKind.Wukong) return GetWukongPortrait(star);
-            return kind == MascotKind.Phoenix
-                ? GetPhoenixPortrait(star, state.GetEquippedItem(EquipCategory.PhoenixPlumage).VisualCode)
-                : GetDragonPortrait(star);
+            return GetPortrait(kind, star, state.GetCoat(kind));
         }
 
-        public Bitmap GetGoatPortrait(int star)
+        // Anybody's mascot. coat: code of its feathers or fur, of no meaning for the others.
+        public Bitmap GetPortrait(MascotKind kind, int star, int coat)
         {
-            int idx = Math.Max(1, Math.Min(GoatCatalog.MaxStar, star)) - 1;
-            if (_goatPortraits[idx] == null) _goatPortraits[idx] = AssetLoader.LoadPng("goat_portrait_" + (idx + 1) + ".png");
-            return _goatPortraits[idx];
+            switch (kind)
+            {
+                case MascotKind.Phoenix: return GetPhoenixPortrait(star, coat);
+                case MascotKind.Goat: return GetGoatPortrait(star, coat);
+                case MascotKind.Pikachu: return GetPikachuPortrait(star);
+                case MascotKind.Wukong: return GetWukongPortrait(star);
+                default: return GetDragonPortrait(star);
+            }
+        }
+
+        public Bitmap GetGoatPortrait(int star, int fur)
+        {
+            star = Math.Max(1, Math.Min(GoatCatalog.MaxStar, star));
+            fur = GoatFur.Clamp(fur);
+            int key = star * 100 + fur;
+            Bitmap portrait;
+            if (!_goatPortraits.TryGetValue(key, out portrait))
+            {
+                portrait = AssetLoader.LoadPng("goat_portrait_" + star + ".png");
+                if (fur > 0) using (Bitmap natural = portrait) portrait = GoatFur.Portrait(natural, fur);
+                _goatPortraits[key] = portrait;
+            }
+            return portrait;
         }
 
         public Bitmap GetPikachuPortrait(int star)
@@ -1838,14 +1879,15 @@ namespace DesktopDragon3D
             return _wukongFaces[idx];
         }
 
-        // Body parts of one star of the goat, loaded on first use. Ask again for every frame instead of keeping
-        // the result: a star nobody asked for lately is thrown away when others are needed.
-        public GoatStageArt GetGoatArt(int star)
+        // Body parts of one star of the goat in one coat, loaded on first use. Ask again for every frame instead of keeping
+        // the result: a set nobody asked for lately is thrown away when others are needed.
+        public GoatStageArt GetGoatArt(int star, int fur)
         {
+            int key = star * 16 + fur;
             GoatStageArt art;
-            if (!_goat.TryGetValue(star, out art))
+            if (!_goat.TryGetValue(key, out art))
             {
-                if (_goat.Count >= 3)
+                if (_goat.Count >= 4)
                 {
                     int now = Environment.TickCount;
                     foreach (int old in new List<int>(_goat.Keys))
@@ -1855,7 +1897,7 @@ namespace DesktopDragon3D
                         _goat.Remove(old);
                     }
                 }
-                _goat[star] = art = new GoatStageArt(star);
+                _goat[key] = art = new GoatStageArt(star, fur);
             }
             art.LastUsed = Environment.TickCount;
             return art;
@@ -1888,22 +1930,34 @@ namespace DesktopDragon3D
         // The small picture on a category's tab.
         public Bitmap GetCategoryThumb(EquipCategory cat, MascotKind kind)
         {
-            return GetItemTab(ShopCatalog.Find(ShopCatalog.GetCategoryRepresentativeId(cat)).AtlasIndex, kind);
+            return GetItemTab(ShopCatalog.Find(ShopCatalog.GetCategoryRepresentativeId(cat)), kind);
         }
 
         // Picture of a shop item as this mascot wears it: 80 x 80 for the cards, 22 x 22 for the tabs.
-        public Bitmap GetItemCard(int atlasIndex, MascotKind kind)
+        public Bitmap GetItemCard(ShopItemDef item, MascotKind kind)
         {
+            if (item.Category == EquipCategory.GoatFur) return GetFurPicture(_furCards, item, 80, 0.28f);
+            int atlasIndex = item.AtlasIndex;
             Bitmap[] cards = kind == MascotKind.Phoenix ? _phoenixCards : kind == MascotKind.Wukong ? _wukongCards : _dragonCards;
             if (cards[atlasIndex] == null) LoadIcons(kind);
             return cards[atlasIndex];
         }
 
-        public Bitmap GetItemTab(int atlasIndex, MascotKind kind)
+        public Bitmap GetItemTab(ShopItemDef item, MascotKind kind)
         {
+            if (item.Category == EquipCategory.GoatFur) return GetFurPicture(_furTabs, item, 22, 0.22f);
+            int atlasIndex = item.AtlasIndex;
             Bitmap[] tabs = kind == MascotKind.Phoenix ? _phoenixTabs : kind == MascotKind.Wukong ? _wukongTabs : _dragonTabs;
             if (tabs[atlasIndex] == null) LoadIcons(kind);
             return tabs[atlasIndex];
+        }
+
+        private Bitmap GetFurPicture(Bitmap[] made, ShopItemDef item, int size, float sharpen)
+        {
+            int fur = item.VisualCode;
+            if (made[fur] == null)
+                using (Bitmap tile = ShopAtlasGenerator.RenderFurTile(this, item)) made[fur] = ScaledSpriteCache.ResizeAndSharpenArgb(tile, size, size, sharpen);
+            return made[fur];
         }
 
         // Cuts the sheet of 8 x 6 tiles and sharpens every picture at the size it is shown.
@@ -1958,11 +2012,10 @@ namespace DesktopDragon3D
             PictureSheet.Dispose(_wukongFaces);
             foreach (Bitmap b in _pikachuPortraits)
                 if (b != null) b.Dispose();
-            foreach (Bitmap b in _goatPortraits)
-                if (b != null) b.Dispose();
+            foreach (Bitmap b in _goatPortraits.Values) b.Dispose();
             foreach (PhoenixStageArt art in _phoenix.Values) art.Dispose();
             foreach (Bitmap b in _phoenixPortraits.Values) b.Dispose();
-            foreach (Bitmap[] set in new Bitmap[][] { _dragonCards, _dragonTabs, _phoenixCards, _phoenixTabs, _wukongCards, _wukongTabs })
+            foreach (Bitmap[] set in new Bitmap[][] { _dragonCards, _dragonTabs, _phoenixCards, _phoenixTabs, _wukongCards, _wukongTabs, _furCards, _furTabs })
                 foreach (Bitmap b in set)
                     if (b != null) b.Dispose();
             for (int i = 0; i < _dragonPortraits.Length; i++)

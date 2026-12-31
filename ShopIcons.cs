@@ -50,6 +50,12 @@ namespace DesktopDragon3D
             }
         }
 
+        // One of the goat's coats. These are made while the app runs, so that they take no room in it.
+        public static Bitmap RenderFurTile(DragonAssetBundle assets, ShopItemDef item)
+        {
+            return RenderTile(assets, item, MascotKind.Goat);
+        }
+
         // ------------------------------------------------------------ frame around every picture
 
         private static Bitmap RenderTile(DragonAssetBundle assets, ShopItemDef item, MascotKind model)
@@ -72,7 +78,7 @@ namespace DesktopDragon3D
                 GraphicsState clip = g.Save();
                 g.SetClip(inner);
                 Aura(g, S * 0.52f, S * 0.50f, S * 0.56f, item.AccentColor, 105);
-                if (item.Id == "skin_rainbow" || item.Id == "plume_rainbow" || item.Id == "breath_cosmic" || item.Id == "eye_divine" || item.Id == "whisker_galaxy")
+                if (item.Id == "skin_rainbow" || item.Id == "plume_rainbow" || item.Id == "goatfur_rainbow" || item.Id == "breath_cosmic" || item.Id == "eye_divine" || item.Id == "whisker_galaxy")
                 {
                     Aura(g, S * 0.30f, S * 0.34f, S * 0.36f, Color.FromArgb(80, 235, 255), 85);
                     Aura(g, S * 0.74f, S * 0.68f, S * 0.38f, Color.FromArgb(255, 195, 70), 85);
@@ -86,8 +92,9 @@ namespace DesktopDragon3D
 
                 if (model == MascotKind.Phoenix) DrawPhoenix(g, assets, item);
                 else if (model == MascotKind.Wukong) DrawWukong(g, assets, item);
+                else if (model == MascotKind.Goat) MascotRoomForm.DrawFitted(g, assets.GetGoatPortrait(GoatCatalog.MaxStar, item.VisualCode), new RectangleF(26f, 24f, S - 52f, S - 48f));
                 else DrawDragon(g, assets, item);
-                if (item.Id == "skin_auto" || item.Id == "plume_natural" || item.Id == "wk_outfit_star") DrawStars(g);
+                if (item.Id == "skin_auto" || item.Id == "plume_natural" || item.Id == "wk_outfit_star" || item.Id == "goatfur_natural") DrawStars(g);
 
                 using (Pen shade = new Pen(Color.FromArgb(115, 6, 4, 12), 10f)) g.DrawPath(shade, inner);
                 g.Restore(clip);

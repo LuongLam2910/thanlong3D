@@ -199,6 +199,11 @@ namespace DesktopDragon3D
         public static readonly WukongClip Cyclone = new WukongClip("cyclone", true, -1f, -1f,
             "0 guard PY=-50 PX=0 BEND=4 PITCH=0 YAW=0 TWIST=10 HYAW=0 HPITCH=2 HX=58 HY=262 HZ=62 ST=90 SP=0 SA=0 GR=0 ONL=0 LX=8 LY=286 LZ=-112 RX=-16 RZ=30 RP=22 RT=20 FX=18 FZ=-24 FP=8 FT=10 KR=40 KL=30 ER=60 EL=60 OPEN=0; 0.25 PY=-42 AIR=8 LY=296 RY=8; 0.5 PY=-50 AIR=0 LY=286 RY=0");
 
+        // Throws something out of his left hand, in a wide bow from behind his hip to the front.
+        public static readonly WukongClip Scatter = new WukongClip("scatter", false, -1f, 0.46f,
+            "0 guard; 0.09 ONL=0 HX=-26 HY=236 HZ=70 ST=-46 SP=4 SA=2 GR=-46 LX=-44 LY=214 LZ=-40 TWIST=-32 YAW=-10 PY=-62 PX=-12 BEND=16 HYAW=24 HPITCH=2 FX=34; 0.17 LX=70 LY=286 LZ=-104 TWIST=4 PY=-34 PX=10 BEND=6 HYAW=0 FX=50 FY=6;" +
+            "0.25 LX=116 LY=318 LZ=-28 TWIST=30 YAW=10 PY=-24 PX=20 BEND=8 PITCH=8 HYAW=-18 HPITCH=-6 FX=54 FY=0; 0.36 LX=104 LY=300 LZ=4 TWIST=34 PY=-32; 0.58 guard; 0.66 guard");
+
         public static readonly WukongClip Guard = new WukongClip("guard", true, -1f, -1f,
             "0 guard; 0.7 PY=-28 BEND=5 HY=252 ST=55 HYAW=-11 TWIST=14; 1.4 PY=-36 BEND=9 HY=244 ST=60 HYAW=-16 TWIST=18; 2.1 guard");
         // A somersault with drawn up legs.

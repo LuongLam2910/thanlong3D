@@ -3163,7 +3163,7 @@ namespace DesktopDragon3D
             DragonVisualLoadout gear = _state.GetActiveLoadout();
             _edgeOrbForm.SetIcon(
                 _state.ActiveMascot == MascotKind.Phoenix ? _assets.GetPhoenixArt(_state.GetFormStar(MascotKind.Phoenix), gear.SkinCode).Head
-                : _state.ActiveMascot == MascotKind.Goat ? _assets.GetGoatArt(_state.GetFormStar(MascotKind.Goat)).Head
+                : _state.ActiveMascot == MascotKind.Goat ? _assets.GetGoatArt(_state.GetFormStar(MascotKind.Goat), gear.SkinCode).Head
                 : _state.ActiveMascot == MascotKind.Pikachu ? _assets.GetPikachuPortrait(_state.GetFormStar(MascotKind.Pikachu))
                 : _state.ActiveMascot == MascotKind.Wukong ? _assets.GetWukongFace(_state.GetFormStar(MascotKind.Wukong))
                 : _assets.Palettes[gear.PaletteIdx].HeadAwake);

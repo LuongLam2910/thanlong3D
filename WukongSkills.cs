@@ -9,7 +9,7 @@ namespace DesktopDragon3D
     // =========================================================================
     // THE SKILLS OF NGỘ KHÔNG, for everything the other mascots have no use for: three blows with the staff on one key,
     // each on ground of another shape and strongest at another part of it; a leap out of sight that leaves a double behind;
-    // the somersault on the cloud; and whirling with the staff. First the rules, then the pictures. Nothing of it burns,
+    // and whirling with the staff. His peaches are in WukongPeaches.cs. First the rules, then the pictures. Nothing of it burns,
     // unless the staff he carries is made of fire. How the staff moves is in WukongArts.cs.
     // =========================================================================
 
@@ -329,9 +329,8 @@ namespace DesktopDragon3D
                 _fx.Sparks(x, y, glow, 26, 460f);
                 return;
             }
-            bool whirl = skill.Shape == SkillShape.Whirl;
-            _fx.Shockwave(x, y, glow, whirl ? 0.40f : 0.35f, (whirl ? 60f : 26f) * z);
-            _fx.Sparks(x, y, glow, whirl ? 24 : 10, whirl ? 620f : 380f);
+            _fx.Shockwave(x, y, glow, 0.40f, 60f * z);
+            _fx.Sparks(x, y, glow, 24, 620f);
         }
 
         // One of the three blows has come down.
@@ -371,14 +370,9 @@ namespace DesktopDragon3D
             float z = s.Size;
             if (s.Skill.Shape == SkillShape.Whirl) { Clash(x, y, 26f * z, glow, 8, 520f); return; }
             if (s.Skill.Shape == SkillShape.Swing) { Clash(x, y, 34f * z, glow, 12, 620f); return; }
-            if (s.Skill.Shape == SkillShape.Vanish)
-            {
-                Clash(x, y, 58f * z, glow, 26, 700f);
-                _fx.Shockwave(ToX(x), ToY(y), glow, 0.38f, s.Radius * 0.42f);
-                return;
-            }
-            _fx.Shockwave(ToX(x), ToY(y), glow, 0.32f, 34f * z);
-            _fx.Sparks(ToX(x), ToY(y), glow, 20, 620f);
+            if (s.Skill.Shape != SkillShape.Vanish) return;
+            Clash(x, y, 58f * z, glow, 26, 700f);
+            _fx.Shockwave(ToX(x), ToY(y), glow, 0.38f, s.Radius * 0.42f);
         }
 
         // ------------------------------------------------------------ staffs
@@ -942,13 +936,7 @@ namespace DesktopDragon3D
             Bitmap he = assets.GetWukongPortrait(WukongCatalog.MaxStar);
             GraphicsState saved = g.Save();
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            if (shape == SkillShape.Dash)
-            {
-                g.TranslateTransform(s * 0.56f, s * 0.47f);
-                g.RotateTransform(14f);
-                Portrait(g, he, 0f, 0f, s * 0.84f);
-            }
-            else if (shape == SkillShape.Vanish)
+            if (shape == SkillShape.Vanish)
                 for (int i = 0; i < 3; i++)
                     using (ImageAttributes thin = new ImageAttributes())
                     {
@@ -974,8 +962,7 @@ namespace DesktopDragon3D
         private void StaffIcon(SkillShape shape, float s, Color glow)
         {
             float mid = s * 0.5f;
-            if (shape == SkillShape.Dash) CloudRush(s * 0.56f, s * 0.50f, s * 0.30f, 1f, -0.12f, glow);
-            else if (shape == SkillShape.Combo)
+            if (shape == SkillShape.Combo)
             {
                 Swoosh(s * 0.16f, s * 0.90f, s * 0.34f, s * 0.86f, -1.60f, -0.62f, 1f, 0, glow, 0);
                 Glow(s * 0.80f, s * 0.38f, s * 0.42f, glow, 0.7f);

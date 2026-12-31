@@ -133,9 +133,7 @@ namespace DesktopDragon3D
         {
             get
             {
-                return _mascot == MascotKind.Phoenix
-                    ? PhoenixCatalog.GetLook(_phoenixRenderer.Star, _previewLoadout.SkinCode)
-                    : MascotCatalog.GetLook(_mascot, _previewRenderer.FormStar);
+                return MascotCatalog.GetLook(_mascot, _previewRenderer.FormStar, _previewLoadout.SkinCode);
             }
         }
 
@@ -788,7 +786,7 @@ namespace DesktopDragon3D
                         g.FillPath(bg, p);
                         g.DrawPath(edge, p);
                     }
-                    MascotRoomForm.DrawFitted(g, _assets.GetItemCard(item.AtlasIndex, _kind), new RectangleF(rc.X + 4f, rc.Y + 4f, 38f, 38f));
+                    MascotRoomForm.DrawFitted(g, _assets.GetItemCard(item, _kind), new RectangleF(rc.X + 4f, rc.Y + 4f, 38f, 38f));
                     using (SolidBrush accent = new SolidBrush(item.AccentColor))
                     {
                         g.DrawString(ShopCatalog.GetCategoryTitle(_slots[i], _kind), fSlot, light, rc.X + 45f, rc.Y + 7f);
@@ -1695,7 +1693,7 @@ namespace DesktopDragon3D
 
             foreach (ShopItemDef item in list)
             {
-                VisualShopCardControl card = new VisualShopCardControl(item, _assets.GetItemCard(item.AtlasIndex, _viewKind));
+                VisualShopCardControl card = new VisualShopCardControl(item, _assets.GetItemCard(item, _viewKind));
                 card.Title = ShopCatalog.NameFor(item, _viewKind);
                 card.Description = ShopCatalog.DescriptionFor(item, _viewKind);
                 card.Width = cardWidth;

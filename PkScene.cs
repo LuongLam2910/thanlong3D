@@ -68,9 +68,9 @@ namespace DesktopDragon3D
             }
         }
 
-        private enum MarkShape { Web, Volcano, Impact, Flash, Chain }
+        private enum MarkShape { Web, Volcano, Impact, Flash, Chain, Peach }
 
-        private sealed class Mark       // an opened net, a volcano, where somebody has hit the ground, an explosion or a closed chain, visible for a moment
+        private sealed class Mark       // an opened net, a volcano, where somebody has hit the ground, an explosion, a closed chain or a peach that has burst, visible for a moment
         {
             public float X, Y, Radius, Life, Full, Turn;
             public MarkShape Shape;
@@ -179,6 +179,7 @@ namespace DesktopDragon3D
             float z = f.Size;
             if (skill.Toss > 0f || skill.Staff) RockArt.Prepare(glow);
             if (skill.Staff) { OnStaffCast(f, skill, glow); return; }
+            if (skill.Shape == SkillShape.Peach) { OnPeachesThrown(f, glow); return; }
             if (skill.Shape == SkillShape.Aura)
             {
                 _fx.Burst(ToX(f.X), ToY(f.Y), kind, glow, 18, 300f, 34f * z);
@@ -256,6 +257,7 @@ namespace DesktopDragon3D
                     _fx.Sparks(px, py - radius * 0.3f * K, glow, 26, 820f);
                     _marks.Add(new Mark { X = x, Y = y, Radius = radius, Life = stays, Full = stays, Kind = kind, Glow = glow, Shape = MarkShape.Volcano, Seed = _rng.Next(100) });
                     break;
+                case SkillShape.Peach: OnPeachBurst(s); break;
                 case SkillShape.Trail:
                 case SkillShape.Lap:
                 case SkillShape.Herd: OnGoatLanded(s, px, py, x, y); break;
@@ -286,6 +288,7 @@ namespace DesktopDragon3D
             _low.Step(dt);
             StepGoat(dt);
             StepStaffs(dt);
+            StepPeaches();
             for (int i = _marks.Count - 1; i >= 0; i--)
             {
                 _marks[i].Life -= dt;
@@ -350,6 +353,7 @@ namespace DesktopDragon3D
             if (f.Shield > 0f) _fx.Wings(x, y, 118f * s, ShieldPower(f), FlameKind(f), ShieldGlow(f), false);
             if (f.BurnLeft > 0f) _fx.Flames(x, y + 30f * s, 74f * s, Math.Min(1f, f.BurnLeft * 2.5f), 1, 3);
             if (InChain(f)) _fx.ChainFire(x, y + 8f * s, 84f * s, Math.Min(1f, f.RootLeft * 5f), 0, Color.FromArgb(255, 96, 40));
+            else if (InRoots(f)) _fx.Glow(x, y + 8f * s, 250f * s, Color.FromArgb(255, 132, 128), 0.22f * Math.Min(1f, f.RootLeft * 5f));
             else if (f.RootLeft > 0f) _fx.Bonds(x, y + 6f * s, 74f * s, Math.Min(1f, f.RootLeft * 5f), 1, Color.FromArgb(255, 140, 40), 2);
             Horns(f, x, y, s, false);
             if (f.DashLeft > 0f && f.Kind == MascotKind.Wukong) { if (f.HiddenLeft <= 0f) _fx.CloudRush(x, y, 88f * s, f.DashVX, f.DashVY, GlowOf(f)); }
@@ -362,6 +366,7 @@ namespace DesktopDragon3D
             foreach (PkShot s in Arena.Shots)
             {
                 if (s.Skill.Staff) { StaffGround(s); continue; }
+                if (s.Skill.Shape == SkillShape.Peach) { PeachGround(s); continue; }
                 GoatGround(s);
                 if (s.Skill.Shape == SkillShape.Orbit) _low.Ring(SeenX(s.X), SeenY(s.Y), s.Range * 2.38f * K, GlowOf(s), 0.30f * Math.Min(1f, s.Age * 3f) * Math.Min(1f, (s.Life - s.Age) * 5f));
                 if (s.Skill.Shape != SkillShape.Blast) continue;
@@ -398,7 +403,7 @@ namespace DesktopDragon3D
             foreach (Mark m in _marks)
             {
                 float gone = 1f - m.Life / m.Full;
-                if (m.Shape == MarkShape.Impact || m.Shape == MarkShape.Chain) continue;
+                if (m.Shape == MarkShape.Impact || m.Shape == MarkShape.Chain || m.Shape == MarkShape.Peach) continue;
                 if (m.Shape == MarkShape.Flash) { _fx.Flash(SeenX(m.X), SeenY(m.Y), m.Radius * K, gone, m.Kind, m.Glow, m.Seed); continue; }
                 if (m.Shape == MarkShape.Volcano) { _fx.Eruption(SeenX(m.X), SeenY(m.Y), m.Radius * K, m.Age, m.Life, m.Kind, m.Glow, m.Seed); continue; }
                 _fx.Web(SeenX(m.X), SeenY(m.Y), m.Radius * K, m.Turn + gone * 0.5f, Math.Min(1f, 0.55f + gone * 5f), Math.Min(1f, m.Life / m.Full * 1.8f), m.Kind, m.Glow, 3);
@@ -414,6 +419,7 @@ namespace DesktopDragon3D
                 float x = SeenX(s.X), y = SeenY(s.Y);
                 GoatFire(s);
                 if (s.Skill.Staff) { StaffFire(s); continue; }
+                if (s.Skill.Shape == SkillShape.Peach) { PeachLight(s); continue; }
                 if (s.Skill.Shape == SkillShape.Bolt) _fx.FireBall(x, y, (float)Math.Atan2(s.VY * Ky, s.VX * Kx), s.Radius * 0.82f * K, KindOf(s), GlowOf(s), s.Age, s.Seed);
                 else if (s.Skill.Shape == SkillShape.Net) _fx.Web(x, y, s.Radius * 0.75f * K, s.Age * 9f, Math.Min(1f, 0.10f + 0.75f * s.Age / Math.Max(0.1f, s.Life)), 1f, KindOf(s), GlowOf(s), s.Seed);
                 else if (s.Skill.Shape == SkillShape.Fork) _fx.Ray(x, y, (float)Math.Atan2(s.VY * Ky, s.VX * Kx), s.Radius * (s.Half ? 0.8f : 1f) * K, Math.Min(7.5f * s.Radius, 40f + s.Age * (s.Half ? s.Skill.ForkSpeed : s.Skill.Speed)) * K, s.Half, KindOf(s), GlowOf(s), s.Age, s.Seed);
@@ -476,6 +482,8 @@ namespace DesktopDragon3D
             DrawRock(canvas);
             DrawHerd(canvas);
             DrawDoubles(canvas);
+            DrawPeaches(canvas, false);
+            if (withMascots) DrawRoots(canvas, null, true);
             if (withMascots) foreach (PkFighter f in Arena.Fighters) if (!f.Unseen) GoatBehind(f, g, canvas);
             _low.Draw(g, canvas, CamX, CamY, GroundFire, delegate
             {
@@ -489,6 +497,8 @@ namespace DesktopDragon3D
         public void DrawFire(Graphics g, LayeredCanvas canvas, bool withMascots)
         {
             if (withMascots) foreach (PkFighter f in Arena.Fighters) if (!f.Unseen) GoatFront(f, g, canvas);
+            if (withMascots) DrawRoots(canvas, null, false);
+            DrawPeaches(canvas, true);
             DrawStaffs(canvas);
             _fx.Draw(g, canvas, CamX, CamY, true, delegate
             {
@@ -508,11 +518,13 @@ namespace DesktopDragon3D
             if (behind)
             {
                 GoatBehind(f, g, canvas);
+                DrawRoots(canvas, f, true);
                 _low.Draw(g, canvas, left, top, false, delegate { Behind(f); }, null);
             }
             else
             {
                 GoatFront(f, g, canvas);
+                DrawRoots(canvas, f, false);
                 _fx.Draw(g, canvas, left, top, false, delegate { InFront(f); }, null);
                 canvas.Finish(g);
             }
@@ -592,6 +604,7 @@ namespace DesktopDragon3D
                     case SkillShape.Combo:
                     case SkillShape.Vanish:
                     case SkillShape.Whirl: StaffRange(g, PkArena.BlowOf(me, slot), me.Size, dx, dy, far, deg, c, fill, rim, faint); break;
+                    case SkillShape.Peach: PeachRange(g, me, skill, from, dx, dy, far, reach, girth, fill, rim, faint); break;
                     case SkillShape.Beam:
                     case SkillShape.Dash:
                         float wide = girth, length = skill.Shape == SkillShape.Dash ? Math.Min(reach, Math.Max(120f, far)) : reach;

@@ -1124,7 +1124,7 @@ namespace DesktopDragon3D
         private void DrawFace(Graphics g, PkFighter f, float x, float y, float k)
         {
             int side = (int)(25f * _u);
-            string key = f.Kind + "/" + f.Form + "/" + f.IsMe;
+            string key = f.Kind + "/" + f.Form + "/" + f.Gear.SkinCode + "/" + f.IsMe;
             Bitmap face;
             if (!_faces.TryGetValue(key, out face))
             {
@@ -1132,7 +1132,7 @@ namespace DesktopDragon3D
                 using (Graphics d = Graphics.FromImage(face))
                 {
                     d.SmoothingMode = SmoothingMode.AntiAlias;
-                    DrawDisc(d, _assets.GetPortrait(_state, f.Kind, f.Form), side * 0.5f, side * 0.5f, side * 0.5f - 1.6f * _u, SideColor(f), 2f * _u);
+                    DrawDisc(d, _assets.GetPortrait(f.Kind, f.Form, f.Gear.SkinCode), side * 0.5f, side * 0.5f, side * 0.5f - 1.6f * _u, SideColor(f), 2f * _u);
                 }
             }
             g.DrawImageUnscaled(face, (int)(x * k - side * 0.5f), (int)(y * k - side * 0.5f));
@@ -1140,20 +1140,20 @@ namespace DesktopDragon3D
 
         private void RefreshIcons(PkFighter me)
         {
-            string key = me.Kind + "/" + me.Star + "/" + me.Gear.BreathCode;
+            string key = me.Kind + "/" + me.Star + "/" + me.Gear.BreathCode + "/" + me.Gear.SkinCode;
             if (key == _iconsFor) return;
             _iconsFor = key;
             for (int i = 0; i < _icons.Length; i++)
             {
                 if (_icons[i] != null) _icons[i].Dispose();
-                _icons[i] = PkEffects.Icon(_assets, me.Skill(i), me.Gear.BreathCode, (int)(58f * _u));
+                _icons[i] = PkEffects.Icon(_assets, me.Skill(i), me.Gear.BreathCode, me.Gear.SkinCode, (int)(58f * _u));
             }
         }
 
         // Frame, portrait and the picture of the nest: shrinking those pictures anew for every frame would take too long.
         private void RefreshPlate(PkFighter me, float x, float y, float w, float h)
         {
-            string key = _assets.GetPortrait(_state, me.Kind, me.Form).GetHashCode() + "/" + me.Star;
+            string key = _assets.GetPortrait(me.Kind, me.Form, me.Gear.SkinCode).GetHashCode() + "/" + me.Star;
             if (key == _plateFor) return;
             _plateFor = key;
             if (_plate != null) _plate.Dispose();
@@ -1219,7 +1219,7 @@ namespace DesktopDragon3D
 
         private void DrawPortrait(Graphics g, PkFighter me, float x, float y, float r)
         {
-            DrawDisc(g, _assets.GetPortrait(_state, me.Kind, me.Form), x, y, r, Color.FromArgb(240, 224, 178, 84), 2.6f * _u);
+            DrawDisc(g, _assets.GetPortrait(me.Kind, me.Form, me.Gear.SkinCode), x, y, r, Color.FromArgb(240, 224, 178, 84), 2.6f * _u);
             DrawText(g, new string('★', me.Star), _fSmall, Color.FromArgb(255, 222, 110), x, y + r - 5f * _u);
         }
 

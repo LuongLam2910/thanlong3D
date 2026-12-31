@@ -157,6 +157,22 @@ namespace DesktopDragon3D
             return Stages[Math.Max(1, Math.Min(MaxStar, star)) - 1];
         }
 
+        private static readonly Dictionary<int, RealmInfo> FurLooks = new Dictionary<int, RealmInfo>();
+
+        // Name of the star, in the colors of the coat being worn.
+        public static RealmInfo GetLook(int star, int fur)
+        {
+            RealmInfo natural = Get(star).Look;
+            fur = GoatFur.Clamp(fur);
+            if (fur == 0) return natural;
+            int key = natural.MinLevel * 100 + fur;
+            RealmInfo look;
+            if (!FurLooks.TryGetValue(key, out look))
+                FurLooks[key] = look = new RealmInfo(natural.RealmIndex, natural.MinLevel, natural.Name, natural.DefaultPaletteIndex,
+                    GoatFur.Get(fur).Primary, GoatFur.Get(fur).Glow, natural.SpineCount);
+            return look;
+        }
+
         public static int StarForExp(long exp)
         {
             int star = 1;
@@ -185,7 +201,7 @@ namespace DesktopDragon3D
     }
 
     // =========================================================================
-    // BODY PARTS OF ONE STAR: assets/goat_{part}_{star}.png, square, facing right
+    // BODY PARTS OF ONE STAR IN ONE COAT: assets/goat_{part}_{star}.png, square, facing right
     // =========================================================================
     internal sealed class GoatStageArt : IDisposable
     {
@@ -203,17 +219,19 @@ namespace DesktopDragon3D
 
         public int LastUsed;    // Environment.TickCount
 
-        public GoatStageArt(int star)
+        // fur: 0 = as painted, otherwise a coat from the shop.
+        public GoatStageArt(int star, int fur)
         {
             GoatStage stage = GoatCatalog.Get(star);
-            Head = Load("head", star);
-            HeadAsleep = CloseEye(Head, stage.Eye, stage.Fur);
-            Body = Load("body", star);
-            Armor = star == GoatCatalog.MaxStar ? Load("armor", star) : null;
-            Tail = Load("tail", star);
-            LegFront = Load("leg_front", star);
+            Bitmap head = Load("head", star);
+            HeadAsleep = Dyed(CloseEye(head, stage.Eye, stage.Fur), fur);
+            Head = Dyed(head, fur);
+            Body = Dyed(Load("body", star), fur);
+            Armor = star == GoatCatalog.MaxStar ? Dyed(Load("armor", star), fur) : null;
+            Tail = Dyed(Load("tail", star), fur);
+            LegFront = Dyed(Load("leg_front", star), fur);
             LegFrontFar = AssetLoader.CreateTintedCopy(LegFront, FarShade, 1f);
-            LegBack = Load("leg_back", star);
+            LegBack = Dyed(Load("leg_back", star), fur);
             LegBackFar = AssetLoader.CreateTintedCopy(LegBack, FarShade, 1f);
         }
 
@@ -226,6 +244,12 @@ namespace DesktopDragon3D
         private static Bitmap Load(string part, int star)
         {
             return AssetLoader.LoadPng("goat_" + part + "_" + star + ".png");
+        }
+
+        private static Bitmap Dyed(Bitmap art, int fur)
+        {
+            if (fur == 0) return art;
+            using (art) return GoatFur.Dye(art, fur);
         }
 
         // The art has no sleeping head: paint a lid in the color of the fur over the open eye.
@@ -325,7 +349,18 @@ namespace DesktopDragon3D
         private readonly float[] _rowStretch = new float[MaxRows];
         private readonly Heading[] _rowWay = new Heading[MaxRows];
 
+        // The horns in the head picture of every star: root, highest point and tip of the front one, tip of the other.
+        private static readonly PointF[][] HornEnds = new PointF[][]
+        {
+            new PointF[] { new PointF(0.40f, 0.22f), new PointF(0.30f, 0.13f), new PointF(0.18f, 0.21f), new PointF(0.33f, 0.09f) },
+            new PointF[] { new PointF(0.57f, 0.17f), new PointF(0.42f, 0.06f), new PointF(0.09f, 0.14f), new PointF(0.51f, 0.05f) },
+            new PointF[] { new PointF(0.66f, 0.19f), new PointF(0.50f, 0.06f), new PointF(0.055f, 0.17f), new PointF(0.156f, 0.27f) },
+            new PointF[] { new PointF(0.67f, 0.18f), new PointF(0.53f, 0.06f), new PointF(0.055f, 0.186f), new PointF(0.166f, 0.29f) },
+            new PointF[] { new PointF(0.62f, 0.14f), new PointF(0.48f, 0.05f), new PointF(0.07f, 0.195f), new PointF(0.127f, 0.293f) }
+        };
+
         private int _star = 1;
+        private int _fur = 0;                   // the coat it was last drawn in
         private GoatStage _stage = GoatCatalog.Get(1);
         private Heading _head = Heading.Of(0f), _body = Heading.Of(0f);     // turning around: the head goes first, the body comes after it
         private float _bodyX, _bodyY;           // middle of the body on screen
@@ -404,16 +439,19 @@ namespace DesktopDragon3D
 
         protected override void GetOpenJawsMouthWorldPos(float scale, out float mx, out float my)
         {
-            float k = UnitPx * scale;
-            GoatPart head = _stage.Rig.Head;
             TurnNeck();
-            PointF[] rows = LayRows(NeckLimb, head);
-            // The muzzle lies in the rigid top of the picture, so it follows the first row.
-            float x = (_stage.Mouth.X - NeckLimb.BoneX[0]) * head.W, y = _stage.Mouth.Y * head.H;
-            PointF p = Spin(_rowTurn[0], x, y);
-            PointF m = Place(_head, Jx[0], Jy[0], 0f, k, rows[0].X + p.X, rows[0].Y + p.Y, 0f);
+            PointF m = HeadSpot(LayRows(NeckLimb, _stage.Rig.Head), _stage.Mouth, UnitPx * scale);
             mx = m.X;
             my = m.Y;
+        }
+
+        // Where a spot of the head picture (0..1) is on screen. Muzzle and horns lie in the rigid top of the picture, which follows
+        // the first row. rows: from LayRows, after TurnNeck.
+        private PointF HeadSpot(PointF[] rows, PointF at, float k)
+        {
+            GoatPart head = _stage.Rig.Head;
+            PointF p = Spin(_rowTurn[0], (at.X - NeckLimb.BoneX[0]) * head.W, at.Y * head.H);
+            return Place(_head, Jx[0], Jy[0], 0f, k, rows[0].X + p.X, rows[0].Y + p.Y, 0f);
         }
 
         // ---------------------------------------------------------------- simulation
@@ -570,7 +608,9 @@ namespace DesktopDragon3D
                 p.MaxLife = 0.45f + (float)_rng.NextDouble() * 0.45f;
                 p.Life = p.MaxLife;
                 p.Size = (3.4f + (float)_rng.NextDouble() * 4.2f) * Math.Min(1.25f, Math.Max(0.6f, scale));
-                p.MainColor = _rng.NextDouble() < 0.6 ? Color.FromArgb(255, 150, 50) : Color.FromArgb(255, 225, 120);
+                bool warm = _rng.NextDouble() < 0.6;
+                p.MainColor = _fur > 0 ? (warm ? GoatFur.Get(_fur).Style.Trail : GoatFur.Get(_fur).Style.TrailHot)
+                    : warm ? Color.FromArgb(255, 150, 50) : Color.FromArgb(255, 225, 120);
                 Particles.Add(p);
             }
         }
@@ -748,7 +788,9 @@ namespace DesktopDragon3D
         {
             HeadRoom = 157f * scale;        // its horns stand high above the neck joint
 
-            GoatStageArt art = _assets.GetGoatArt(_star);
+            _fur = GoatFur.Clamp(gear.SkinCode);
+            _style = GoatFur.Get(_fur).Style;
+            GoatStageArt art = _assets.GetGoatArt(_star, _fur);
             GoatRig rig = _stage.Rig;
             float k = UnitPx * scale;
             PointF body = new PointF(_bodyX - winX, _bodyY - winY);
@@ -783,8 +825,40 @@ namespace DesktopDragon3D
             }
 
             CompositeMeshLayer();
+            if (GoatFur.Get(_fur).Thunder) DrawHornLightning(winX, winY, k, scale);
 
             RenderHdrVolumetricBreathAndParticles(g, winX, winY, clipW, clipH, gear.BreathCode, scale);
+        }
+
+        // Lightning runs along the horns and jumps between them: a storm every second and a half, a crackle in between.
+        private void DrawHornLightning(int winX, int winY, float k, float scale)
+        {
+            float awake = 1f - SleepBlend;
+            if (awake < 0.05f) return;
+            TurnNeck();
+            PointF[] rows = LayRows(NeckLimb, _stage.Rig.Head), ends = HornEnds[_star - 1], p = new PointF[ends.Length];
+            for (int i = 0; i < p.Length; i++)
+            {
+                PointF at = HeadSpot(rows, ends[i], k);
+                p[i] = new PointF(at.X - winX, at.Y - winY);
+            }
+            double round = _animTime * 0.66;
+            float storm = 0.40f + 0.60f * (1f - Smooth((float)(round - Math.Floor(round)) / 0.45f));
+            float power = storm * awake, bend = 26f * k, width = 1.5f * scale;
+            Color core = Color.FromArgb(255, 255, 236), glow = Color.FromArgb(110, 176, 255), spark = Color.FromArgb(255, 236, 120);
+            int[] path = { 0, 1, 2, 3, 1 };
+            for (int i = 0; i + 1 < path.Length; i++)
+            {
+                PointF a = p[path[i]], b = p[path[i + 1]];
+                if (Flicker(700 + i, 90) > (storm > 0.7f ? -0.6f : 0.1f)) AddBolt(a.X, a.Y, b.X, b.Y, bend, width, core, glow, power, 710 + i);
+            }
+            for (int i = 2; i < 4; i++)
+            {
+                float beat = power * (0.8f + 0.2f * Flicker(730 + i, 3));
+                _lights.Add(LightBatch.Disc, p[i].X, p[i].Y, 200f * k, 200f * k, 0f, glow, 0.55f * beat);
+                _lights.Add(LightBatch.Star, p[i].X, p[i].Y, 150f * k, 150f * k, 0.4f, spark, 0.95f * beat);
+            }
+            DrawLights();
         }
 
         private const float LegSpread = 44f;    // from the middle of the body to a leg, sideways
@@ -853,7 +927,7 @@ namespace DesktopDragon3D
         // Draws a bending picture row by row, using the angles prepared by TurnLeg or TurnNeck.
         private void DrawRows(Bitmap art, int slot, Limb limb, GoatPart part, PointF anchor, float k, int clipW, int clipH)
         {
-            PremulTextureBuffer tex = GetMip(slot, art, part.W * k, part.H * k);
+            PremulTextureBuffer tex = GetPicture(slot, art, part, k, _rowWay[0], _rowTurn[0]);
             PointF[] rows = LayRows(limb, part);
             if (_head.Sin != 0f || _body.Sin != 0f)
             {
@@ -911,9 +985,9 @@ namespace DesktopDragon3D
         // A stiff part that sits on the body.
         private void DrawPart(Bitmap art, int slot, PointF body, GoatPart part, float turn, float stretchY, float k, int clipW, int clipH)
         {
-            PremulTextureBuffer tex = GetMip(slot, art, part.W * k, part.H * k);
             PointF at = Place(_body, body.X, body.Y, _bodyPitch, k, part.At.X, part.At.Y, 0f);
             float angle = _bodyPitch + part.Turn + turn;
+            PremulTextureBuffer tex = GetPicture(slot, art, part, k, _body, angle);
             float x0 = -part.Pivot.X * part.W, x1 = (1f - part.Pivot.X) * part.W;
             float y0 = -part.Pivot.Y * part.H * stretchY, y1 = (1f - part.Pivot.Y) * part.H * stretchY;
             if (_body.Sin != 0f)
@@ -949,6 +1023,20 @@ namespace DesktopDragon3D
             u0 *= um; u1 *= um; v0 *= vm; v1 *= vm;
             RasterizeTexturedTri(a.X, a.Y, u0, v0, b.X, b.Y, u1, v0, c.X, c.Y, u1, v1, tex, clipW, clipH);
             RasterizeTexturedTri(a.X, a.Y, u0, v0, c.X, c.Y, u1, v1, d.X, d.Y, u0, v1, tex, clipW, clipH);
+        }
+
+        // A little more picture than there are pixels on screen: turned fur stays crisp.
+        private const float Dense = 1.2f;
+
+        // A part at its size on screen. As painted, the light is in the picture already; a coat from the shop is lit anew for
+        // the way the part is turned, and what lives in it moves on.
+        private PremulTextureBuffer GetPicture(int slot, Bitmap art, GoatPart part, float k, Heading way, float angle)
+        {
+            if (_fur == 0) return GetMip(slot, art, part.W * k, part.H * k);
+            float cs = (float)Math.Cos(angle), sn = (float)Math.Sin(angle);
+            SkinSurface s = GetSurface(16 * (_star * GoatFur.Count + _fur) + slot, art, part.W * k * Dense, part.H * k * Dense);
+            s.Aim(way.Cos * cs, sn, -way.Cos * sn, cs);
+            return s.Light(Target, _style, _animTime, 1f, UnitPx / Math.Max(0.4f * UnitPx, k * Dense), slot);
         }
 
         // Pre-shrunk copy close to the size on screen, so fur stays crisp without flickering.

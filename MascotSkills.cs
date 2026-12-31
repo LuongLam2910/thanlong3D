@@ -21,7 +21,8 @@ namespace DesktopDragon3D
         Combo,      // một phím bấm nhiều lần, mỗi lần một cú đánh khác nhau: xem Steps
         Swing,      // một cú của Combo: giáng xuống một vùng trên đất, ai ở phần mạnh nhất của vùng thì bị hất tung
         Vanish,     // lướt về phía con trỏ và tàn hình, để lại phân thân ở chỗ cũ; hết giờ thì phân thân đánh quanh nó rồi tan
-        Whirl       // xoay gậy quanh mình, vừa xoay vừa đi được; mỗi nửa vòng gậy đánh mỗi người một lần
+        Whirl,      // xoay gậy quanh mình, vừa xoay vừa đi được; mỗi nửa vòng gậy đánh mỗi người một lần
+        Peach       // thả một hàng bàn đào ngang chỗ con trỏ; nằm Delay giây thì thành bẫy, ai chạm vào là nổ, sau Hold giây không ai chạm thì tự mất
     }
 
     internal enum SwingZone { Lane, Fan, Circle }       // vệt chữ nhật, hình nón, vòng tròn quanh mình
@@ -42,19 +43,20 @@ namespace DesktopDragon3D
         public float Range = 600f;              // tầm xa. Orbit: các sao xoay cách mình bao xa
         public float Radius = 30f;              // độ to của viên đạn, vùng nổ, cú húc, hoặc nửa bề ngang luồng lửa
         public float Speed = 900f;              // tốc độ viên đạn, tấm lưới, cú lướt, vòng chạy hoặc bầy dê
-        public float Delay;                     // Blast: báo trước bao lâu rồi mới nổ. Beam: gồng bao lâu rồi mới phun. Lock: ngắm bao lâu
-        public int Count = 1;                   // Bolt: số viên mỗi đợt. Orbit: số sao. Herd: số con mỗi đợt. Whirl: số lần gậy đánh trúng một người
+        public float Delay;                     // Blast: báo trước bao lâu rồi mới nổ. Beam: gồng bao lâu rồi mới phun. Lock: ngắm bao lâu. Peach: nằm trên đất bao lâu mới thành bẫy
+        public int Count = 1;                   // Bolt: số viên mỗi đợt. Orbit: số sao. Herd: số con mỗi đợt. Whirl: số lần gậy đánh trúng một người. Peach: số quả
         public float Spread;                    // Bolt: góc giữa hai viên cạnh nhau (độ). Swing hình nón: góc mở của cả hình (độ)
         public bool Pierce;                     // Bolt: xuyên qua mục tiêu, bay tiếp
         public int Volleys = 1;                 // Bolt, Herd: số đợt
         public float VolleyGap = 0.3f;          // Bolt, Herd: hai đợt cách nhau bao lâu. Combo: hai cú cách nhau ít nhất bao lâu
-        public float Hold;                      // Beam: phun trong bao lâu. Orbit, Whirl: xoay trong bao lâu. Trail: lửa cháy bao lâu. Mirror: phản chiêu bao lâu. Vanish: tàn hình bao lâu
+        public float Hold;                      // Beam: phun trong bao lâu. Orbit, Whirl: xoay trong bao lâu. Trail: lửa cháy bao lâu. Mirror: phản chiêu bao lâu. Vanish: tàn hình bao lâu. Peach: làm bẫy trong bao lâu
         public float Period = 1.5f;             // Orbit: xoay hết một vòng mất bao lâu. Whirl: nửa vòng
         public float ForkRange, ForkSpeed;      // Fork: hai tia tách ra bay xa bao nhiêu và nhanh bao nhiêu
         public float Turn = 40f;                // Beam: xoay được bao nhiêu độ mỗi giây
         public MascotSkill[] Steps;             // Combo: các cú đánh, theo thứ tự bấm
         public float Window = 2.5f;             // Combo: đánh xong một cú thì còn bao lâu để bấm cú tiếp theo
         public SwingZone Zone;                  // Swing: vùng đánh hình gì
+        public float Gap;                       // Peach: hai quả cạnh nhau cách bao xa
         public float Sweet;                     // Swing: phần hất tung, tính từ rìa vào (chữ nhật, hình nón) hoặc từ tâm ra (vòng tròn). 0.3 = 30%
 
         // Người trúng chiêu
@@ -97,7 +99,7 @@ namespace DesktopDragon3D
 
         // Bắt đầu từ thân mình, không phải từ miệng.
         public bool FromBody { get { return Shape == SkillShape.Dash || Shape == SkillShape.Trail || Shape == SkillShape.Lap || Shape == SkillShape.Mirror || Shape == SkillShape.Herd
-            || Shape == SkillShape.Combo || Shape == SkillShape.Swing || Shape == SkillShape.Vanish || Shape == SkillShape.Whirl; } }
+            || Shape == SkillShape.Combo || Shape == SkillShape.Swing || Shape == SkillShape.Vanish || Shape == SkillShape.Whirl || Shape == SkillShape.Peach; } }
 
         // Linh thú càng to thì chiêu càng to và càng xa; tầm xa tăng chậm bằng nửa độ to, riêng vòng sao phải ôm vừa thân nên tăng bằng.
         // size: 1 là linh thú 5 sao ở võ đài, các số bên trên tính cho cỡ đó.
@@ -120,7 +122,7 @@ namespace DesktopDragon3D
 
     // =========================================================================
     // BỐN CHIÊU Q W E R CỦA TỪNG LINH THÚ
-    // Con nào cũng đã có bộ chiêu riêng. E của Ngộ Không (Cân Đẩu Vân) chủ nhà chưa thiết kế, đang giữ chiêu có sẵn.
+    // Con nào cũng đã có bộ chiêu riêng.
     // Chiêu thứ n mở khi linh thú đạt n sao; đủ 5 sao thì cả bốn chiêu dùng bản mạnh nhất.
     // Mọi người trong phòng phải dùng cùng một phiên bản thì chiêu mới giống nhau trên các máy.
     // =========================================================================
@@ -143,6 +145,7 @@ namespace DesktopDragon3D
         private static readonly Color Thunder = Color.FromArgb(255, 224, 70);
         private static readonly Color VoltCyan = Color.FromArgb(75, 220, 255);
         private static readonly Color StaffGold = Color.FromArgb(255, 196, 78);
+        private static readonly Color PeachPink = Color.FromArgb(255, 132, 128);
 
         // ------------------------------------------------------------ Phượng Hoàng
 
@@ -299,12 +302,12 @@ namespace DesktopDragon3D
         private static readonly MascotSkill[] Wukong = new MascotSkill[]
         {
             new MascotSkill { Name = "Như Ý Tam Côn", Info = "Bấm 3 lần, mỗi lần một cú gậy: lần 1 nện thẳng một vệt dài, lần 2 quét hình nón, lần 3 dựng vòng cột quanh mình. Ai đứng ở rìa (lần 1, 2) hoặc ở giữa (lần 3) thì bị hất tung. Trúng cả 3 lần mất 15% máu.",
-                Shape = SkillShape.Combo, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 440f, Window = 2.5f, VolleyGap = 0.45f, Glow = StaffGold, Staff = true,
+                Shape = SkillShape.Combo, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 360f, Window = 2.5f, VolleyGap = 0.45f, Glow = StaffGold, Staff = true,
                 Steps = Blows(62f, 80f, 210f, 0.5f, 0.7f) },
             new MascotSkill { Name = "Thân Ngoại Hóa Thân", Info = "Lướt về phía con trỏ và tàn hình 1,5 giây, để lại phân thân ở chỗ cũ. Hết giờ phân thân quét gậy rồi tan, ai đứng gần nó mất 10% máu. Ra chiêu, phun lửa hoặc bị khống chế thì lộ mình.",
                 Shape = SkillShape.Vanish, Cooldown = 7f, Mana = 0.04f, Power = 0.10f, Range = 340f, Radius = 150f, Speed = 1350f, Hold = 1.5f, Glow = StaffGold, Staff = true },
-            new MascotSkill { Name = "Cân Đẩu Vân", Info = "Lộn nhào lên mây lướt về phía con trỏ, húc trúng mất 10% máu.", Shape = SkillShape.Dash,
-                Cooldown = 7f, Mana = 0.06f, Power = 0.10f, Range = 360f, Radius = 40f, Speed = 1300f, Glow = StaffGold, Staff = true },
+            new MascotSkill { Name = "Bàn Đào Định Thân", Info = "Thả 3 quả bàn đào thành hàng ngang ở chỗ con trỏ. Sau 0,7 giây đào thành bẫy: ai đi qua là nổ, bị rễ đào trói chân 1,5 giây và mất 10% máu. Sau 3 giây không ai chạm thì đào tự biến mất. Người có khiên không bị trói.",
+                Shape = SkillShape.Peach, Cooldown = 8f, Mana = 0.06f, Power = 0.10f, Range = 230f, Radius = 72f, Gap = 128f, Count = 3, Delay = 0.7f, Hold = 3f, Root = 1.5f, Glow = PeachPink },
             new MascotSkill { Name = "Đại Náo Thiên Cung", Info = "Xoay gậy quanh mình trong 2 giây, vừa xoay vừa chạy nhanh hơn 20%. Gậy quét qua ai thì người đó mất máu; đứng trong vòng xoay suốt thì mất 50% máu. Bị choáng thì dừng.",
                 Shape = SkillShape.Whirl, Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 0f, Radius = 215f, Hold = 2f, Period = 0.25f, Count = 8, Haste = 0.20f, Glow = StaffGold, Staff = true }
         };
@@ -317,7 +320,11 @@ namespace DesktopDragon3D
                 s.Info = "Lướt về phía con trỏ và tàn hình 2 giây, để lại phân thân ở chỗ cũ. Hết giờ phân thân quét gậy rồi tan, ai đứng gần nó mất 10% máu. Ra chiêu, phun lửa hoặc bị khống chế thì lộ mình.";
                 s.Hold = 2f;
             }),
-            Wukong[2],
+            Wukong[2].Better(delegate(MascotSkill s)
+            {
+                s.Info = "Thả 3 quả bàn đào thành hàng ngang ở chỗ con trỏ. Sau 0,7 giây đào thành bẫy: ai đi qua là nổ, bị rễ đào trói chân 2 giây và mất 10% máu. Sau 3 giây không ai chạm thì đào tự biến mất. Người có khiên không bị trói.";
+                s.Root = 2f; s.Radius = 80f; s.Gap = 140f;
+            }),
             Wukong[3].Better(delegate(MascotSkill s) { s.Radius = 240f; })
         };
 
@@ -326,8 +333,8 @@ namespace DesktopDragon3D
         {
             return new MascotSkill[]
             {
-                new MascotSkill { Name = "Nện", Shape = SkillShape.Swing, Zone = SwingZone.Lane, Power = 0.04f, Range = 440f, Radius = wide, Delay = 0.32f, Sweet = 0.36f, Stun = up, Toss = 95f, Glow = StaffGold, Staff = true },
-                new MascotSkill { Name = "Quét", Shape = SkillShape.Swing, Zone = SwingZone.Fan, Power = 0.05f, Range = 370f, Spread = open, Delay = 0.30f, Sweet = 0.36f, Stun = up, Toss = 95f, Glow = StaffGold, Staff = true },
+                new MascotSkill { Name = "Nện", Shape = SkillShape.Swing, Zone = SwingZone.Lane, Power = 0.04f, Range = 360f, Radius = wide, Delay = 0.32f, Sweet = 0.36f, Stun = up, Toss = 95f, Glow = StaffGold, Staff = true },
+                new MascotSkill { Name = "Quét", Shape = SkillShape.Swing, Zone = SwingZone.Fan, Power = 0.05f, Range = 305f, Spread = open, Delay = 0.30f, Sweet = 0.36f, Stun = up, Toss = 95f, Glow = StaffGold, Staff = true },
                 new MascotSkill { Name = "Dựng cột", Shape = SkillShape.Swing, Zone = SwingZone.Circle, Power = 0.06f, Range = 0f, Radius = round, Delay = 0.36f, Sweet = 0.50f, Stun = high, Toss = 140f, Glow = StaffGold, Staff = true }
             };
         }
