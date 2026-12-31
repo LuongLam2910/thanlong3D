@@ -678,6 +678,9 @@ namespace DesktopDragon3D
             _eyeTrail.Step(dt, new PointF(eye.X, eye.Y));
         }
 
+        // The brighter ones among the sparks that rise from a body in its own colours.
+        protected virtual Color HotSpark { get { return Color.FromArgb(255, 240, 150); } }
+
         protected void StepParticles(float dt, RealmInfo realm, float scale, float speed, int jointCount)
         {
             if (_muzzleFlashHeat > 0f)
@@ -702,7 +705,7 @@ namespace DesktopDragon3D
                     p.Size = (3.0f + (float)_rng.NextDouble() * 3.5f) * Math.Min(1.25f, scale);
                     bool plain = _style == SkinStyle.Get(0);
                     if (_rng.NextDouble() < 0.65) p.MainColor = plain ? realm.GlowColor : _style.Trail;
-                    else p.MainColor = plain ? Color.FromArgb(255, 240, 150) : _style.TrailHot;
+                    else p.MainColor = plain ? HotSpark : _style.TrailHot;
                     Particles.Add(p);
                 }
             }
@@ -2182,6 +2185,8 @@ namespace DesktopDragon3D
         private readonly GoatRenderer _goatRenderer;
         private readonly PikachuRenderer _pikachuRenderer;
         private readonly WukongRenderer _wukongRenderer;
+        private readonly RavenRenderer _ravenRenderer;
+        private readonly DemonRenderer _demonRenderer;
         private Dragon3DRenderer _renderer;     // the one of the active mascot
 
         private LayeredCanvas _canvas;
@@ -2238,6 +2243,8 @@ namespace DesktopDragon3D
             _goatRenderer = new GoatRenderer(assets);
             _pikachuRenderer = new PikachuRenderer(assets);
             _wukongRenderer = new WukongRenderer(assets);
+            _ravenRenderer = new RavenRenderer(assets);
+            _demonRenderer = new DemonRenderer(assets);
             SelectActiveRenderer();
 
             if (_room != null)
@@ -2276,6 +2283,8 @@ namespace DesktopDragon3D
             _renderer = _state.ActiveMascot == MascotKind.Goat ? _goatRenderer
                 : _state.ActiveMascot == MascotKind.Pikachu ? _pikachuRenderer
                 : _state.ActiveMascot == MascotKind.Wukong ? _wukongRenderer
+                : _state.ActiveMascot == MascotKind.Raven ? _ravenRenderer
+                : _state.ActiveMascot == MascotKind.Demon ? _demonRenderer
                 : _state.ActiveMascot == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
             _renderer.FormStar = _state.GetFormStar(_state.ActiveMascot);
         }
@@ -3388,6 +3397,8 @@ namespace DesktopDragon3D
                 : _state.ActiveMascot == MascotKind.Goat ? _assets.GetGoatArt(_state.GetFormStar(MascotKind.Goat), gear.SkinCode).Head
                 : _state.ActiveMascot == MascotKind.Pikachu ? _assets.GetPikachuPortrait(_state.GetFormStar(MascotKind.Pikachu))
                 : _state.ActiveMascot == MascotKind.Wukong ? _assets.GetWukongFace(_state.GetFormStar(MascotKind.Wukong))
+                : _state.ActiveMascot == MascotKind.Raven ? _assets.GetRavenFace(_state.GetFormStar(MascotKind.Raven))
+                : _state.ActiveMascot == MascotKind.Demon ? _assets.GetDemonFace(_state.GetFormStar(MascotKind.Demon))
                 : _assets.Palettes[gear.PaletteIdx].HeadAwake);
         }
 

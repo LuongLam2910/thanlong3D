@@ -9,7 +9,7 @@ namespace DesktopDragon3D
     // of light, and every blow sends a blade of air (côn khí) to where he aims, in the element of the staff he carries.
     // What a blow does to somebody is not decided here; this is only what one sees of it.
     // =========================================================================
-    internal sealed partial class WukongRenderer
+    internal partial class WukongRenderer
     {
         private sealed class Wave
         {
@@ -18,11 +18,11 @@ namespace DesktopDragon3D
             public bool Thrust;
         }
 
-        private struct Mark { public V3 A, B; public double Time; public float Power; }
+        private struct Mark { public V3 A, B, RootA, RootB; public double Time; public float Power; }
 
         private readonly List<Wave> _waves = new List<Wave>();
         private readonly Mark[] _marks = new Mark[64];
-        private int _markCount, _blow, _seeds, _breath;
+        private int _markCount, _blow, _seeds, _breath, _hand;
         private float _fighting;                // seconds he still wants to strike
         private float _flash;                   // light at the end of the staff right after a blow
         private double _now;
@@ -36,7 +36,7 @@ namespace DesktopDragon3D
             _fighting = _flash = 0f;
         }
 
-        private static bool IsBlow(WukongClip c) { return c != null && c.Hit >= 0f && c != WukongMoves.Rotor; }
+        protected static bool IsBlow(WukongClip c) { return c != null && c.Hit >= 0f && c != WukongMoves.Rotor; }
 
         public override void StreamContinuous3DBreath(float dt, int bCode, float scale, float baseVx, float baseVy, PointF? aimTarget)
         {
@@ -50,17 +50,19 @@ namespace DesktopDragon3D
             _breath = bCode;
             UpdateLiveBreathAim(scale, null);
             if (PerchBlend >= 0.5f || IsBlow(_actor.Clip) && !_actor.Open) return;
-            Strike(count >= 10 ? WukongMoves.Round : WukongMoves.Blows[_blow++ % 4]);
+            Strike(count >= 10 ? BlowMoves[4] : BlowMoves[_blow++ % 4]);
         }
 
-        private void NextBlow() { Strike(WukongMoves.Blows[_blow++ % WukongMoves.Blows.Length]); }
+        private void NextBlow() { Strike(BlowMoves[_blow++ % BlowMoves.Length]); }
 
         private void Strike(WukongClip blow) { _actor.Play(blow, 26f); }
 
         // The blow lands.
         private void Hit(WukongClip c)
         {
-            V3 end = OnScreen(_body.StaffEnd(1f), Jx[0], Jy[0]);
+            _hand = Leading(c);
+            c = Like(c);
+            V3 end = OnScreen(BladeEnd(_hand), Jx[0], Jy[0]);
             _flash = 1f;
             if (c == WukongMoves.Rotor) return;
             float aim = _lastBreathAimRad, size = 0.30f * _side, speed = 2.6f * _side + 260f;
@@ -80,7 +82,7 @@ namespace DesktopDragon3D
             w.Full = w.Life = 0.42f;
             _waves.Add(w);
 
-            Color hot = Mix(ElementColour(_breath), Color.White, 0.6f), cool = ElementColour(_breath);
+            Color hot = Mix(Tint(_breath), Color.White, 0.6f), cool = Tint(_breath);
             for (int i = 0; i < 9; i++)
             {
                 double a = aim + (_rng.NextDouble() - 0.5) * 1.5;
@@ -117,9 +119,10 @@ namespace DesktopDragon3D
         private void Remember(float dt)
         {
             _now += dt;
-            V3 a = _body.StaffEnd(1f), b = _body.StaffEnd(-1f);
+            V3 a = BladeEnd(0), b = BladeEnd(1);
             Mark m = new Mark();
             m.A = a; m.B = b; m.Time = _now;
+            if (TwoBlades) { m.RootA = BladeRoot(0); m.RootB = BladeRoot(1); }
             if (_markCount > 0 && dt > 0f && _held <= 0f)      // a skill has a trail of its own
             {
                 Mark last = _marks[(_markCount - 1) & 63];
@@ -149,6 +152,7 @@ namespace DesktopDragon3D
                     V3 pe = end == 0 ? p.A : p.B, qe = end == 0 ? q.A : q.B, pm = (p.A + p.B) * 0.5f, qm = (q.A + q.B) * 0.5f;
                     if (pe.Z + qe.Z >= 0f != front) continue;
                     a0 = weak * 0.8f + (1f - weak * 0.8f) * a0; a1 = weak * 0.8f + (1f - weak * 0.8f) * a1;
+                    if (TwoBlades) { pm = end == 0 ? p.RootA : p.RootB; qm = end == 0 ? q.RootA : q.RootB; }
                     V3 p0 = OnScreen(pm + (pe - pm) * 0.34f, x, y), p1 = OnScreen(pm + (pe - pm) * 1.03f, x, y), p2 = OnScreen(qm + (qe - qm) * 1.03f, x, y), p3 = OnScreen(qm + (qe - qm) * 0.34f, x, y);
                     RasterizeTexturedTri(p0.X, p0.Y, a0 * um, 0f, p1.X, p1.Y, a0 * um, vm, p2.X, p2.Y, a1 * um, vm, trail, clipW, clipH);
                     RasterizeTexturedTri(p0.X, p0.Y, a0 * um, 0f, p2.X, p2.Y, a1 * um, vm, p3.X, p3.Y, a1 * um, 0f, trail, clipW, clipH);
@@ -166,7 +170,7 @@ namespace DesktopDragon3D
             if (_trail != null && _trailCode == _breath) return _trail;
             const int W = 96, H = 64;
             int[] p = new int[W * H];
-            Color glow = ElementColour(_breath);
+            Color glow = Tint(_breath);
             for (int y = 0; y < H - 2; y++)
                 for (int x = 0; x < W - 2; x++)
                 {
@@ -203,8 +207,8 @@ namespace DesktopDragon3D
             float ox = x - Jx[0], oy = y - Jy[0];
             if (_flash > 0.02f)
             {
-                V3 end = OnScreen(_body.StaffEnd(1f), x, y);
-                Color c = ElementColour(_breath);
+                V3 end = OnScreen(BladeEnd(_hand), x, y);
+                Color c = Tint(_breath);
                 float r = 0.36f * _side * (0.6f + 0.4f * _flash);
                 _lights.Add(LightBatch.Disc, end.X, end.Y, r, r, 0f, c, 0.8f * _flash);
                 _lights.Add(LightBatch.Star, end.X, end.Y, r * 1.5f, r * 0.9f, _lastBreathAimRad, Mix(c, Color.White, 0.7f), _flash);
@@ -214,7 +218,7 @@ namespace DesktopDragon3D
             foreach (Wave w in _waves)
             {
                 float t = 1f - w.Life / w.Full, power = Math.Min(1f, t * 9f) * (float)Math.Pow(1f - t, 0.75), grown = w.Size * (0.72f + 0.62f * t);
-                Color cool = ElementColour(w.Code), hot = Mix(cool, Color.White, 0.72f);
+                Color cool = Tint(w.Code), hot = Mix(cool, Color.White, 0.72f);
                 float cx = w.X + ox, cy = w.Y + oy;
                 _lights.Add(LightBatch.Disc, cx, cy, grown * 1.7f, grown * (w.Thrust ? 0.7f : 1.7f), w.Angle, cool, 0.42f * power);
                 if (w.Thrust) { DrawLance(w, cx, cy, grown, t, power, hot, cool); continue; }

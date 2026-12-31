@@ -1477,6 +1477,8 @@ namespace DesktopDragon3D
         public int GoatStar = 0;             // 1..5 = the friend is riding out with a goat of that star
         public int PikachuStar = 0;          // 1..5 = the friend is riding out with a Pikachu of that star
         public int WukongStar = 0;           // 1..5 = the friend is riding out with a Ngộ Không of that star
+        public int RavenStar = 0;            // 1..5 = the friend is riding out with a Biên PT of that star
+        public int DemonStar = 0;            // 1..5 = the friend is riding out with a Quỷ Vương of that star
         public int PickedStar = 0;           // the lower form the friend chose to show (0 = not told)
         public readonly Dictionary<EquipCategory, string> EquippedMap = new Dictionary<EquipCategory, string>();
         public DragonVisualLoadout VisualLoadout;
@@ -1485,7 +1487,7 @@ namespace DesktopDragon3D
         public MascotKind Kind
         {
             get { return PhoenixStar > 0 ? MascotKind.Phoenix : GoatStar > 0 ? MascotKind.Goat : PikachuStar > 0 ? MascotKind.Pikachu
-                : WukongStar > 0 ? MascotKind.Wukong : MascotKind.Dragon; }
+                : WukongStar > 0 ? MascotKind.Wukong : RavenStar > 0 ? MascotKind.Raven : DemonStar > 0 ? MascotKind.Demon : MascotKind.Dragon; }
         }
 
         // What the friend's mascot looks like; its strength is that of BattleStar.
@@ -1502,6 +1504,8 @@ namespace DesktopDragon3D
                 if (GoatStar > 0) return GoatStar;
                 if (PikachuStar > 0) return PikachuStar;
                 if (WukongStar > 0) return WukongStar;
+                if (RavenStar > 0) return RavenStar;
+                if (DemonStar > 0) return DemonStar;
                 return DragonStar > 0 ? DragonStar : DragonCatalog.StarForLevel(Level);
             }
         }
@@ -2199,7 +2203,7 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}|{29}|{30}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}|{29}|{30}|{31}|{32}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
                 _state.GetActiveLevel(),
@@ -2223,7 +2227,9 @@ namespace DesktopDragon3D
                 SkillState != null ? SkillState() : "-",
                 _state.ActiveMascot == MascotKind.Wukong ? _state.GetMascotStar(MascotKind.Wukong) : 0,
                 string.Join(",", new string[] { GetEq(EquipCategory.WukongOutfit), GetEq(EquipCategory.WukongCrown), GetEq(EquipCategory.WukongCloud) }),
-                GetEq(EquipCategory.GoatFur));
+                GetEq(EquipCategory.GoatFur),
+                _state.ActiveMascot == MascotKind.Raven ? _state.GetMascotStar(MascotKind.Raven) : 0,
+                _state.ActiveMascot == MascotKind.Demon ? _state.GetMascotStar(MascotKind.Demon) : 0);
 
             SendEncryptedPacket(pkt);
         }
@@ -2316,6 +2322,12 @@ namespace DesktopDragon3D
                 int wukongStar = 0;
                 if (p.Length >= 30) int.TryParse(p[29], out wukongStar);
                 peer.WukongStar = Math.Max(0, Math.Min(WukongCatalog.MaxStar, wukongStar));
+                int ravenStar = 0;
+                if (p.Length >= 33) int.TryParse(p[32], out ravenStar);
+                peer.RavenStar = Math.Max(0, Math.Min(RavenCatalog.MaxStar, ravenStar));
+                int demonStar = 0;
+                if (p.Length >= 34) int.TryParse(p[33], out demonStar);
+                peer.DemonStar = Math.Max(0, Math.Min(DemonCatalog.MaxStar, demonStar));
                 int dStar = 0;
                 if (p.Length >= 24) int.TryParse(p[23], out dStar);
                 peer.DragonStar = (dStar >= 1 && dStar <= DragonCatalog.MaxStar)

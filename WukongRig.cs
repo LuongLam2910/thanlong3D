@@ -268,7 +268,7 @@ namespace DesktopDragon3D
             return Mix(stops[i], stops[i + 1], v - i);
         }
 
-        private static int[][] Smaller(int[] full, int levels)
+        public static int[][] Smaller(int[] full, int levels)
         {
             int[][] all = new int[levels][];
             all[0] = full;

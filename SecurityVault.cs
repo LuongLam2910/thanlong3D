@@ -301,6 +301,8 @@ namespace DesktopDragon3D
             st.GoatExp = Math.Max(0L, Math.Min(st.TotalExp - st.PhoenixExp, st.GoatExp));
             st.PikachuExp = Math.Max(0L, Math.Min(st.TotalExp - st.PhoenixExp - st.GoatExp, st.PikachuExp));
             st.WukongExp = Math.Max(0L, Math.Min(st.TotalExp - st.PhoenixExp - st.GoatExp - st.PikachuExp, st.WukongExp));
+            st.RavenExp = Math.Max(0L, Math.Min(st.TotalExp - st.PhoenixExp - st.GoatExp - st.PikachuExp - st.WukongExp, st.RavenExp));
+            st.DemonExp = Math.Max(0L, Math.Min(st.TotalExp - st.PhoenixExp - st.GoatExp - st.PikachuExp - st.WukongExp - st.RavenExp, st.DemonExp));
 
             if (string.IsNullOrEmpty(st.PlayerUid))
             {
@@ -458,6 +460,8 @@ namespace DesktopDragon3D
                 WriteGiftTrial(bw, st);
                 bw.Write(st.PikachuExp);
                 bw.Write(st.WukongExp);
+                bw.Write(st.RavenExp);
+                bw.Write(st.DemonExp);
 
                 bw.Flush();
                 return ms.ToArray();
@@ -531,6 +535,8 @@ namespace DesktopDragon3D
                     if (ms.Position < ms.Length) ReadGiftTrial(br, st);
                     if (ms.Length - ms.Position >= 8) st.PikachuExp = br.ReadInt64();
                     if (ms.Length - ms.Position >= 8) st.WukongExp = br.ReadInt64();
+                    if (ms.Length - ms.Position >= 8) st.RavenExp = br.ReadInt64();
+                    if (ms.Length - ms.Position >= 8) st.DemonExp = br.ReadInt64();
                     st.FollowTrialClock(DateTime.UtcNow);       // the time the app was closed counts too
 
                     st.EnsureTodayDate();
@@ -863,37 +869,37 @@ namespace DesktopDragon3D
                 || loaded.PickStarOn[(int)MascotKind.Dragon] || loaded.PickedStar[(int)MascotKind.Dragon] != 2 || loaded.PickStarOn[(int)MascotKind.Phoenix])
                 return "FAIL: Picked star forms were not kept!";
 
-            // A vault from before Ngộ Không ends 8 bytes earlier, one from before Pikachu another 8, one from before gift codes
+            // A vault from before Quỷ Vương ends 8 bytes earlier, one from before Biên PT another 8, one from before Ngộ Không another 8, one from before Pikachu another 8, one from before gift codes
             // 25 more, one from before star forms could be picked another 4, and one from before the goat another 8.
-            byte[] fourfold = new byte[raw.Length - 8];
+            byte[] fourfold = new byte[raw.Length - 24];
             Array.Copy(raw, fourfold, fourfold.Length);
             DragonStateData monkeyless = new DragonStateData();
             monkeyless.EphemeralQaMode = true;
             if (!TryDeserializeStateBinary(fourfold, monkeyless) || monkeyless.WukongExp != 0 || monkeyless.PikachuExp != 1600 || monkeyless.DragonExp != 3800)
                 return "FAIL: Vault without Ngộ Không was not read correctly!";
 
-            byte[] threefold = new byte[raw.Length - 16];
+            byte[] threefold = new byte[raw.Length - 32];
             Array.Copy(raw, threefold, threefold.Length);
             DragonStateData early = new DragonStateData();
             early.EphemeralQaMode = true;
             if (!TryDeserializeStateBinary(threefold, early) || early.PikachuExp != 0 || early.GoatExp != 3400 || early.DragonExp != 5400)
                 return "FAIL: Vault without Pikachu was not read correctly!";
 
-            byte[] codeless = new byte[raw.Length - 41];
+            byte[] codeless = new byte[raw.Length - 57];
             Array.Copy(raw, codeless, codeless.Length);
             DragonStateData giftless = new DragonStateData();
             giftless.EphemeralQaMode = true;
             if (!TryDeserializeStateBinary(codeless, giftless) || giftless.GetFormStar(MascotKind.Goat) != 1 || giftless.TrialCode != "" || giftless.UsedCodes.Count != 0)
                 return "FAIL: Vault without gift codes was not read correctly!";
 
-            byte[] unpicked = new byte[raw.Length - 45];
+            byte[] unpicked = new byte[raw.Length - 61];
             Array.Copy(raw, unpicked, unpicked.Length);
             DragonStateData automatic = new DragonStateData();
             automatic.EphemeralQaMode = true;
             if (!TryDeserializeStateBinary(unpicked, automatic) || automatic.GoatExp != 3400 || automatic.GetFormStar(MascotKind.Goat) != 2)
                 return "FAIL: Vault without picked star forms was not read correctly!";
 
-            byte[] older = new byte[raw.Length - 53];
+            byte[] older = new byte[raw.Length - 69];
             Array.Copy(raw, older, older.Length);
             DragonStateData upgraded = new DragonStateData();
             upgraded.EphemeralQaMode = true;
@@ -981,8 +987,9 @@ namespace DesktopDragon3D
             if (st.Redeem(" admin01 ", now) != GiftResult.Accepted || st.TrialLeft != TimeSpan.FromHours(1)) return "ADMIN01 was not accepted for one hour!";
             for (int round = 0; round < 2; round++, st = Reopen(st))
             {
+                // Who has all five stars of his own needs none lent.
                 foreach (MascotKind kind in MascotCatalog.All)
-                    if (st.GetMascotStar(kind) != MascotCatalog.MaxStar || !st.IsStarLent(kind) || st.GetMascotLevel(kind) < st.GetLevelInStar(kind, MascotCatalog.MaxStar)) return "ADMIN01 does not lend the stars of " + kind + "!";
+                    if (st.GetMascotStar(kind) != MascotCatalog.MaxStar || st.IsStarLent(kind) != (stars[Array.IndexOf(MascotCatalog.All, kind)] < MascotCatalog.MaxStar) || st.GetMascotLevel(kind) < st.GetLevelInStar(kind, MascotCatalog.MaxStar)) return "ADMIN01 does not lend the stars of " + kind + "!";
                 foreach (ShopItemDef item in ShopCatalog.Items)
                     if (!st.CanWear(item)) return "ADMIN01 does not lend " + item.Id + "!";
                 if (st.GetFormStar(MascotKind.Goat) != 1 || st.GetFormStar(MascotKind.Pikachu) != MascotCatalog.MaxStar || st.GetFormStar(MascotKind.Phoenix) != MascotCatalog.MaxStar) return "ADMIN01 mixed up the picked star forms!";
@@ -1006,7 +1013,10 @@ namespace DesktopDragon3D
             for (int round = 0; round < 2; round++, st = Reopen(st))
             {
                 foreach (MascotKind kind in MascotCatalog.All)
-                    if (st.GetMascotStar(kind) != (kind == MascotKind.Phoenix ? MascotCatalog.MaxStar : 4) || st.IsStarLent(kind) == (kind == MascotKind.Phoenix)) return "BTSOFT-THUONGTET lends the wrong star to " + kind + "!";
+                {
+                    int own = stars[Array.IndexOf(MascotCatalog.All, kind)];
+                    if (st.GetMascotStar(kind) != Math.Max(own, 4) || st.IsStarLent(kind) != (own < 4)) return "BTSOFT-THUONGTET lends the wrong star to " + kind + "!";
+                }
                 foreach (ShopItemDef item in ShopCatalog.Items)
                     if (!st.CanWear(item)) return "BTSOFT-THUONGTET does not lend " + item.Id + "!";
                 if (st.Redeem("DATFREE2h", now) == GiftResult.Accepted) return "Two gift codes ran at once!";

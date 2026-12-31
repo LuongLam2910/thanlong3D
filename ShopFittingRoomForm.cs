@@ -18,6 +18,8 @@ namespace DesktopDragon3D
         private readonly GoatRenderer _goatRenderer;
         private readonly PikachuRenderer _pikachuRenderer;
         private readonly WukongRenderer _wukongRenderer;
+        private readonly RavenRenderer _ravenRenderer;
+        private readonly DemonRenderer _demonRenderer;
         private Dragon3DRenderer _previewRenderer;      // the one of the mascot on the stage
         private MascotKind _mascot = MascotKind.Dragon;
 
@@ -40,6 +42,8 @@ namespace DesktopDragon3D
             _goatRenderer = new GoatRenderer(assets);
             _pikachuRenderer = new PikachuRenderer(assets);
             _wukongRenderer = new WukongRenderer(assets);
+            _ravenRenderer = new RavenRenderer(assets);
+            _demonRenderer = new DemonRenderer(assets);
             _previewRenderer = _dragonRenderer;
 
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
@@ -84,7 +88,7 @@ namespace DesktopDragon3D
             bool changedDragonStar = (kind == MascotKind.Dragon && _dragonRenderer.DragonStar != clamped);
             _mascot = kind;
             _previewRenderer = kind == MascotKind.Goat ? _goatRenderer : kind == MascotKind.Pikachu ? _pikachuRenderer
-                : kind == MascotKind.Wukong ? _wukongRenderer : kind == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
+                : kind == MascotKind.Wukong ? _wukongRenderer : kind == MascotKind.Raven ? _ravenRenderer : kind == MascotKind.Demon ? _demonRenderer : kind == MascotKind.Phoenix ? _phoenixRenderer : _dragonRenderer;
             _previewRenderer.FormStar = clamped;
             if (changedKind || changedDragonStar)
             {
@@ -189,6 +193,8 @@ namespace DesktopDragon3D
                     ? 0.82f * (float)Math.Sqrt(GoatCatalog.Get(_goatRenderer.Star).Scale)
                     : _mascot == MascotKind.Pikachu ? (float)Math.Sqrt(PikachuCatalog.Get(_pikachuRenderer.FormStar).Scale)
                     : _mascot == MascotKind.Wukong ? (float)Math.Sqrt(WukongCatalog.Get(_wukongRenderer.FormStar).Scale)
+                    : _mascot == MascotKind.Raven ? (float)Math.Sqrt(RavenCatalog.Get(_ravenRenderer.FormStar).Scale)
+                    : _mascot == MascotKind.Demon ? (float)Math.Sqrt(DemonCatalog.Get(_demonRenderer.FormStar).Scale)
                     : 1.15f * (float)Math.Sqrt(PhoenixCatalog.Get(_phoenixRenderer.Star).Scale);
                 return Math.Min(fit, grown * tall / 254f);
             }
@@ -218,7 +224,7 @@ namespace DesktopDragon3D
         public void ResetToActualEquipped()
         {
             _previewLoadout = _state.GetLoadout(_mascot);
-            _tryingLabel = _mascot == MascotKind.Wukong ? "bấm một món để mặc thử, kéo chuột để vung gậy" : "bấm một món để mặc thử, kéo chuột để phun lửa";
+            _tryingLabel = _mascot == MascotKind.Wukong ? "bấm một món để mặc thử, kéo chuột để vung gậy" : _mascot == MascotKind.Raven ? "bấm một món để mặc thử, kéo chuột để vung liềm" : _mascot == MascotKind.Demon ? "bấm một món để mặc thử, kéo chuột để vung đao" : "bấm một món để mặc thử, kéo chuột để phun lửa";
             _previewSleeping = false;
         }
 

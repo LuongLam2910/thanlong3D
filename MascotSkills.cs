@@ -341,6 +341,56 @@ namespace DesktopDragon3D
             };
         }
 
+        // ------------------------------------------------------------ Biên PT
+
+        private static readonly Color MoonTeal = Color.FromArgb(84, 240, 222);
+
+        private static readonly MascotSkill[] Raven = new MascotSkill[]
+        {
+            new MascotSkill { Name = "Nguyệt Vũ Phi Nhận", Info = "Vung liềm phóng 2 đợt lưỡi trăng, mỗi đợt 3 lưỡi. Trúng hết mất 15% máu.",
+                Shape = SkillShape.Bolt, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 720f, Radius = 26f, Speed = 980f,
+                Count = 3, Spread = 7f, Volleys = 2, VolleyGap = 0.28f, Glow = MoonTeal, Flame = 5, WearsBreath = true },
+            new MascotSkill { Name = "Dạ Hành Bộ", Info = "Lao vút về phía con trỏ. Chém trúng ai trên đường thì người đó choáng 0,75 giây và mất 10% máu.",
+                Shape = SkillShape.Dash, Cooldown = 7f, Mana = 0.04f, Power = 0.10f, Range = 440f, Radius = 60f, Speed = 1900f, Stun = 0.75f, Glow = MoonTeal, Flame = 5, WearsBreath = true },
+            new MascotSkill { Name = "Hắc Vũ Hộ Thân", Info = "Khép áo lông vũ quanh mình: khiên bằng 30% máu trong 4 giây và nhanh hơn 20% trong 2 giây.",
+                Shape = SkillShape.Aura, Cooldown = 9f, Mana = 0.06f, Range = 0f, Shield = 0.30f, ShieldFor = 4f, Haste = 0.20f, HasteFor = 2f, Glow = MoonTeal, Flame = 5, WearsBreath = true },
+            new MascotSkill { Name = "Nguyệt Thực", Info = "Gọi vầng trăng khuyết giáng xuống chỗ con trỏ sau 0,8 giây. Ai ở trong vùng mất 50% máu và chậm 40% trong 2 giây.",
+                Shape = SkillShape.Blast, Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 620f, Radius = 165f, Delay = 0.8f, Slow = 0.40f, SlowFor = 2f, Glow = MoonTeal, Flame = 5, WearsBreath = true }
+        };
+
+        private static readonly MascotSkill[] RavenBest = new MascotSkill[]
+        {
+            Raven[0].Better(delegate(MascotSkill s) { s.Info = "Vung liềm phóng 2 đợt lưỡi trăng, mỗi đợt 5 lưỡi. Trúng hết mất 15% máu."; s.Count = 5; s.Spread = 5f; }),
+            Raven[1].Better(delegate(MascotSkill s) { s.Info = "Lao vút về phía con trỏ. Chém trúng ai trên đường thì người đó choáng 1 giây và mất 10% máu."; s.Stun = 1f; s.Range = 520f; }),
+            Raven[2],
+            Raven[3].Better(delegate(MascotSkill s) { s.Radius = 190f; })
+        };
+
+        // ------------------------------------------------------------ Quỷ Vương
+
+        private static readonly Color DemonViolet = Color.FromArgb(176, 78, 255);
+
+        private static readonly MascotSkill[] Demon = new MascotSkill[]
+        {
+            new MascotSkill { Name = "Song Đao Đoạt Ảnh", Info = "Chém chéo hai đao, phóng 3 đợt đao ảnh, mỗi đợt 2 lưỡi. Trúng hết mất 15% máu.",
+                Shape = SkillShape.Bolt, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 700f, Radius = 26f, Speed = 1080f,
+                Count = 2, Spread = 8f, Volleys = 3, VolleyGap = 0.16f, Glow = DemonViolet, Flame = 6, WearsBreath = true },
+            new MascotSkill { Name = "Quỷ Bộ", Info = "Hóa bóng lao vút về phía con trỏ. Đâm trúng ai trên đường thì người đó choáng 0,75 giây và mất 10% máu.",
+                Shape = SkillShape.Dash, Cooldown = 7f, Mana = 0.04f, Power = 0.10f, Range = 460f, Radius = 60f, Speed = 2100f, Stun = 0.75f, Glow = DemonViolet, Flame = 6, WearsBreath = true },
+            new MascotSkill { Name = "Ma Giáp", Info = "Bóng tối khép quanh mình: khiên bằng 30% máu trong 4 giây và nhanh hơn 25% trong 2,5 giây.",
+                Shape = SkillShape.Aura, Cooldown = 9f, Mana = 0.06f, Range = 0f, Shield = 0.30f, ShieldFor = 4f, Haste = 0.25f, HasteFor = 2.5f, Glow = DemonViolet, Flame = 6, WearsBreath = true },
+            new MascotSkill { Name = "Quỷ Vương Giáng Thế", Info = "Cắm đao xuống đất, bóng tối nổ tung chỗ con trỏ sau 0,8 giây. Ai ở trong vùng mất 50% máu và chậm 40% trong 2 giây.",
+                Shape = SkillShape.Blast, Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 620f, Radius = 165f, Delay = 0.8f, Slow = 0.40f, SlowFor = 2f, Glow = DemonViolet, Flame = 6, WearsBreath = true }
+        };
+
+        private static readonly MascotSkill[] DemonBest = new MascotSkill[]
+        {
+            Demon[0].Better(delegate(MascotSkill s) { s.Info = "Chém chéo hai đao, phóng 3 đợt đao ảnh, mỗi đợt 3 lưỡi. Trúng hết mất 15% máu."; s.Count = 3; }),
+            Demon[1].Better(delegate(MascotSkill s) { s.Info = "Hóa bóng lao vút về phía con trỏ. Đâm trúng ai trên đường thì người đó choáng 1 giây và mất 10% máu."; s.Stun = 1f; s.Range = 540f; }),
+            Demon[2],
+            Demon[3].Better(delegate(MascotSkill s) { s.Radius = 190f; })
+        };
+
         // ------------------------------------------------------------
 
         // slot: 0 = Q, 1 = W, 2 = E, 3 = R. star: số sao thật của linh thú, không phải hình dáng đang chọn.
@@ -350,6 +400,8 @@ namespace DesktopDragon3D
             if (kind == MascotKind.Dragon) return (star >= MascotCatalog.MaxStar ? DragonBest : Dragon)[slot];
             if (kind == MascotKind.Pikachu) return (star >= MascotCatalog.MaxStar ? PikachuBest : Pikachu)[slot];
             if (kind == MascotKind.Goat) return (star >= MascotCatalog.MaxStar ? GoatBest : Goat)[slot];
+            if (kind == MascotKind.Raven) return (star >= MascotCatalog.MaxStar ? RavenBest : Raven)[slot];
+            if (kind == MascotKind.Demon) return (star >= MascotCatalog.MaxStar ? DemonBest : Demon)[slot];
             return (star >= MascotCatalog.MaxStar ? WukongBest : Wukong)[slot];
         }
 

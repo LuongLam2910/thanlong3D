@@ -50,13 +50,17 @@ namespace DesktopDragon3D
         public bool IsTiny { get { return Width < 180; } }
         public bool IsNarrow { get { return Width < 105; } }
 
+        // Six of them leave little room: a smaller picture, so that name and button keep theirs.
+        private float SmallPicture { get { return Width < 80 ? 25f : 34f; } }
+        private bool IsSmall { get { return Width < 120; } }
+
         // To the right of the text on a wide card, below the name on a narrow one.
         private RectangleF DeployButton
         {
             get
             {
                 if (!_hasDeployButton) return RectangleF.Empty;
-                if (IsNarrow) return new RectangleF(40f, Height - 24f, Width - 45f, 19f);
+                if (IsSmall) return new RectangleF(SmallPicture + 6f, Height - 24f, Width - SmallPicture - 10f, 19f);
                 if (IsTiny) return new RectangleF(48f, Height - 24f, Width - 55f, 19f);
                 return Width >= 280
                     ? new RectangleF(Width - 106f, (Height - 28f) * 0.5f, 96f, 28f)
@@ -98,7 +102,7 @@ namespace DesktopDragon3D
                 g.FillPath(bg, p);
                 g.DrawPath(pen, p);
             }
-            bool low = Height < 84;
+            bool low = Height < 84, flat = Height < 60;      // seven of them: three close lines of text, none of them wraps
             if (_portrait != null) MascotRoomForm.DrawFitted(g, _portrait, low ? new RectangleF(8f, 4f, 68f, Height - 8f) : new RectangleF(8f, 10f, 68f, Height - 20f));
 
             float tx = 82f, tw = Width - tx - 6f;
@@ -108,10 +112,13 @@ namespace DesktopDragon3D
             using (SolidBrush b1 = new SolidBrush(_accent))
             using (SolidBrush b2 = new SolidBrush(Color.FromArgb(212, 208, 228)))
             using (SolidBrush b3 = new SolidBrush(Color.FromArgb(105, 245, 175)))
+            using (StringFormat line = new StringFormat())
             {
-                g.DrawString(_title, f1, b1, new RectangleF(tx, low ? 4f : 12f, tw, 20f));
-                g.DrawString(_subtitle, f2, b2, new RectangleF(tx, low ? 22f : 33f, tw, 32f));
-                if (_active) g.DrawString("✓ Đang xuất chiến", f3, b3, new RectangleF(tx, Height - (low ? 19f : 25f), tw, 18f));
+                if (flat) { line.FormatFlags = StringFormatFlags.NoWrap; line.Trimming = StringTrimming.EllipsisCharacter; }
+                float top = flat ? (_active ? 1f : (Height - 35f) * 0.5f) : low ? 4f : 12f;
+                g.DrawString(_title, f1, b1, new RectangleF(tx, top, tw, 20f));
+                g.DrawString(_subtitle, f2, b2, new RectangleF(tx, flat ? top + 17f : low ? 22f : 33f, tw, flat ? 16f : 32f), line);
+                if (_active) g.DrawString("✓ Đang xuất chiến", f3, b3, new RectangleF(tx, Height - (flat ? 17f : low ? 19f : 25f), tw, 18f));
             }
         }
 
@@ -124,10 +131,10 @@ namespace DesktopDragon3D
                 g.FillPath(bg, p);
                 g.DrawPath(pen, p);
             }
-            float side = IsNarrow ? 34f : Height - 10f;
-            if (_portrait != null) MascotRoomForm.DrawFitted(g, _portrait, new RectangleF(IsTiny ? 4f : 7f, (Height - side) * 0.5f, side, side));
+            float side = IsSmall ? SmallPicture : Height - 10f;
+            if (_portrait != null) MascotRoomForm.DrawFitted(g, _portrait, new RectangleF(IsSmall ? 3f : IsTiny ? 4f : 7f, (Height - side) * 0.5f, side, side));
 
-            float tx = IsTiny ? side + 6f : side + 12f;
+            float tx = IsSmall ? side + 4f : IsTiny ? side + 6f : side + 12f;
             using (Font f1 = IsTiny ? FontToFit(g, _title, 8.4f, Width - tx - 2f) : new Font("Segoe UI", 9.4f, FontStyle.Bold))
             using (Font f2 = new Font("Segoe UI", 8.2f, FontStyle.Regular))
             using (SolidBrush b1 = new SolidBrush(_accent))
@@ -145,11 +152,12 @@ namespace DesktopDragon3D
             }
 
             RectangleF rc = DeployButton;
+            string label = IsNarrow ? (_active ? "✓" : "Dùng") : _active ? "✓ Đang dùng" : "Xuất chiến";
             Color fill = _active ? Color.FromArgb(30, 112, 76) : (_deployHovered ? Color.FromArgb(172, 112, 22) : Color.FromArgb(142, 90, 18));
             using (GraphicsPath p = UiDraw.RoundRect(rc.X, rc.Y, rc.Width, rc.Height, 6f))
             using (SolidBrush bg = new SolidBrush(fill))
             using (Pen pen = new Pen(_active ? Color.FromArgb(95, 245, 175) : Color.FromArgb(255, 222, 95), 1.1f))
-            using (Font f = new Font("Segoe UI", 7.8f, FontStyle.Bold))
+            using (Font f = IsSmall ? FontToFit(g, label, 7.8f, rc.Width) : new Font("Segoe UI", 7.8f, FontStyle.Bold))
             using (SolidBrush text = new SolidBrush(_active ? Color.FromArgb(220, 255, 235) : Color.FromArgb(255, 248, 205)))
             using (StringFormat center = new StringFormat(StringFormatFlags.NoWrap))
             {
@@ -157,7 +165,8 @@ namespace DesktopDragon3D
                 center.LineAlignment = StringAlignment.Center;
                 g.FillPath(bg, p);
                 g.DrawPath(pen, p);
-                g.DrawString(IsNarrow ? (_active ? "✓" : "Dùng") : _active ? "✓ Đang dùng" : "Xuất chiến", f, text, rc, center);
+                if (IsSmall) center.FormatFlags |= StringFormatFlags.NoClip;
+                g.DrawString(label, f, text, rc, center);
             }
         }
 
@@ -167,7 +176,7 @@ namespace DesktopDragon3D
             while (true)
             {
                 Font f = new Font("Segoe UI", size, FontStyle.Bold);
-                if (size <= 6.6f || g.MeasureString(text, f).Width <= width) return f;
+                if (size <= 5.9f || g.MeasureString(text, f).Width <= width) return f;
                 f.Dispose();
                 size -= 0.3f;
             }

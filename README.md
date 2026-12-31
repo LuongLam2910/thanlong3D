@@ -32,20 +32,22 @@
 ### 3. ☁ Tổ Mây Vân Đài 3D sống động
 - **Đám mây dựng 3D trực tiếp**: các tầng mây tự xoay ngược chiều nhau, dải sương lượn quanh, sương đổ qua mép, vòng kim hoàn nạm ngọc quay quanh thân mây và đài sen vàng trên mặt. Ánh sáng đổi theo màu linh vật đang nuôi, mỗi lần gõ phím hay click lại tỏa một vòng sáng.
 - **Rồng sống trên tổ**: rảnh chuột `4 giây`, Rồng bay về tổ, đứng ngó quanh, **đi vòng quanh đám mây** với thân uốn theo vòng tròn, mệt thì cuộn mình ngủ thả bong bóng `Zzz`, rồi lại dậy đi tiếp. Rồng to hơn tổ sẽ tự thu mình cho vừa.
-- Phượng hoàng, Xích Dương, Pikachu và Ngộ Không về nghỉ trên cùng đài mây đó.
+- Phượng hoàng, Xích Dương, Pikachu, Ngộ Không, Biên PT và Quỷ Vương về nghỉ trên cùng đài mây đó.
 - **Phóng to / Thu nhỏ & Ẩn Tổ Mây thông minh**:
   - Lăn con lăn chuột trên Tổ Mây (hoặc kéo thanh trượt trong `MENU`) để chỉnh kích thước Tổ Mây (`40% – 165%`). Tổ nhỏ dưới 76% dùng bảng điểm rút gọn chữ to dễ đọc; các nút của tổ khi đó nằm trong menu chuột phải.
   - Có thể **ẩn riêng bảng điểm** dưới tổ để chỉ giữ lại đám mây 3D thuần khiết, hoặc **ẩn hẳn Tổ Mây** (khi ẩn tổ, lúc rảnh chuột Rồng sẽ tự bay khuất ra ngoài mép màn hình và bay trở lại ngay khi bạn dùng chuột!).
 
 ### 4. 🛒 Nút `MENU` Nổi Cạnh Màn Hình, Cày Chay & Phòng Mặc Thử 3D
 - **Cày chay thực lực (`Lv.1 → Lv.100+`, 8 Đại Cảnh Giới)**: Mỗi lượt gõ phím hoặc click cho linh thú đang xuất chiến 1 EXP để lên cấp, và cho bạn 1 **Điểm Đổi Quà**. Mỗi linh thú có cấp và thanh kinh nghiệm riêng.
-- **Chọn linh thú trước, chọn đồ sau**: cửa hàng có năm thẻ *Thần Long*, *Phượng Hoàng*, *Xích Dương*, *Pikachu* và *Ngộ Không* ở trên cùng; bấm vào con nào thì hiện các mục của con đó, kèm ảnh món đồ mặc trên chính con đó.
+- **Chọn linh thú trước, chọn đồ sau**: cửa hàng có bảy thẻ *Thần Long*, *Phượng Hoàng*, *Xích Dương*, *Pikachu*, *Ngộ Không*, *Biên PT* và *Quỷ Vương* ở trên cùng; bấm vào con nào thì hiện các mục của con đó, kèm ảnh món đồ mặc trên chính con đó.
   - **Thần Long**: *Tiến hóa, Skin, Phun lửa, Áo giáp, Áo choàng, Mũ, Mắt, Râu, Móng vuốt*.
   - **Phượng Hoàng**: *Tiến hóa, Bộ lông* (9 màu)*, Phun lửa, Áo giáp, Dải lụa, Vương miện, Mắt, Mào, Móng vuốt*.
   - **Xích Dương**: *Tiến hóa, Bộ lông* (10 màu)*, Phun lửa*.
   - **Pikachu**: *Tiến hóa, Phun lửa*.
   - **Ngộ Không**: *Tiến hóa, Chiến giáp, Thiết bổng, Kim cô và mũ, Áo choàng, Mắt, Mây*.
-  - *Bộ lông, Áo giáp, Vương miện* là đồ riêng của phượng hoàng. *Dải lụa, Mắt, Mào, Móng vuốt* dùng chung với *Áo choàng, Mắt, Râu, Móng vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả năm con; trên tay Ngộ Không nó là *Thiết bổng*.
+  - **Biên PT**: *Tiến hóa, Liềm trăng*.
+  - **Quỷ Vương**: *Tiến hóa, Song đao*.
+  - *Bộ lông, Áo giáp, Vương miện* là đồ riêng của phượng hoàng. *Dải lụa, Mắt, Mào, Móng vuốt* dùng chung với *Áo choàng, Mắt, Râu, Móng vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả bảy con; trên tay Ngộ Không nó là *Thiết bổng*, Biên PT là *Liềm trăng*, Quỷ Vương là *Song đao*.
 - **Trang bị là mô hình 3D thật**: giáp, vương miện, hào quang, long châu là khối kim loại và đá quý có ánh sáng, phản chiếu; dải lụa bay theo chuyển động; vảy và lông vũ được chiếu sáng theo hướng quay của thân.
 - **Chọn hình dáng xuất chiến**: trong mục *Tiến hóa* (hoặc `MENU` → **Linh thú**), mỗi linh thú có công tắc riêng. Bật lên rồi bấm sao muốn dùng trong các sao đã đạt: con 3★ chọn được 1★, 2★, 3★; con 5★ chọn được cả năm. Chỉ đổi hình dáng và kích cỡ, sức mạnh PvP vẫn theo sao cao nhất. Tắt đi thì luôn ra sao cao nhất.
 - **Phòng Mặc Thử 3D**: Hỗ trợ cả cửa sổ lớn và cửa sổ thu nhỏ (**Thu nhỏ** / **Mở rộng**), cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên linh thú bên cạnh trước khi đổi điểm. Nút **Mang ra màn hình** cho linh thú đang bay mặc nguyên bộ đang thử (cần đã sở hữu đồ, hoặc đang trong giờ dùng thử của mã quà tặng).
@@ -115,6 +117,20 @@
 | `E` | **Bàn Đào Định Thân**: thả 3 quả bàn đào thành hàng ngang ở chỗ con trỏ. Sau 0,7 giây đào thành bẫy: ai đi qua là nổ, bị rễ đào trói chân 1,5 giây (5★: 2 giây) và mất 10% máu, trúng mấy quả cũng chỉ tính một lần. Sau 3 giây không ai chạm thì đào tự biến mất. Người có khiên không bị trói | 6% | 8 giây |
 | `R` | **Đại Náo Thiên Cung**: xoay tròn cùng cây gậy trong 2 giây, vừa xoay vừa chạy nhanh hơn 20%, ai ở trong vòng xoay suốt mất 50% máu; bị choáng thì dừng | 20% | 22,5 giây |
 
+| Biên PT | Chiêu | Mana | Hồi chiêu |
+|:---:|:---|:---:|:---:|
+| `Q` | **Nguyệt Vũ Phi Nhận**: vung liềm phóng 2 đợt lưỡi trăng, mỗi đợt 3 lưỡi (5★: 5 lưỡi), trúng hết mất 15% máu | 3% | 3 giây |
+| `W` | **Dạ Hành Bộ**: lao về phía con trỏ, chém trúng ai trên đường thì người đó choáng 0,75 giây (5★: 1 giây), mất 10% máu | 4% | 7 giây |
+| `E` | **Hắc Vũ Hộ Thân**: khiên bằng 30% máu trong 4 giây và nhanh hơn 20% trong 2 giây | 6% | 9 giây |
+| `R` | **Nguyệt Thực**: vầng trăng khuyết giáng xuống chỗ con trỏ sau 0,8 giây, ai ở trong vùng mất 50% máu và chậm 40% trong 2 giây | 20% | 22,5 giây |
+
+| Quỷ Vương | Chiêu | Mana | Hồi chiêu |
+|:---:|:---|:---:|:---:|
+| `Q` | **Song Đao Đoạt Ảnh**: chém chéo hai đao, phóng 3 đợt đao ảnh, mỗi đợt 2 lưỡi (5★: 3 lưỡi), trúng hết mất 15% máu | 3% | 3 giây |
+| `W` | **Quỷ Bộ**: hóa bóng lao về phía con trỏ, đâm trúng ai trên đường thì người đó choáng 0,75 giây (5★: 1 giây), mất 10% máu | 4% | 7 giây |
+| `E` | **Ma Giáp**: khiên bằng 30% máu trong 4 giây và nhanh hơn 25% trong 2,5 giây | 6% | 9 giây |
+| `R` | **Quỷ Vương Giáng Thế**: cắm đao xuống đất, bóng tối nổ tung chỗ con trỏ sau 0,8 giây, ai ở trong vùng mất 50% máu và chậm 40% trong 2 giây | 20% | 22,5 giây |
+
 ### 6. 🔒 Kho Lưu Trữ Mã Hóa Kép Chống Hack (`DPAPI + AES-256 + HMAC-SHA256`)
 - Không dùng file `.cfg` dạng chữ: Toàn bộ dữ liệu cày điểm được niêm phong nhị phân bằng **Windows OS DPAPI khóa theo phần cứng máy & tài khoản Windows** kết hợp **AES-256-CBC + chữ ký HMAC-SHA256** và **chốt chống tua ngược trong Registry**, cùng bộ lọc chống Auto-Clicker / gói tin sát thương giả mạo.
 
@@ -133,7 +149,7 @@
 - **Bay uốn lượn**: thân nhấp nhô theo nhịp cánh, sóng truyền từ đầu qua thân ra tới đuôi.
 - **Chiến Đấu PvP Long – Phượng Tranh Bá & Tuyệt Kỹ Niết Bàn Trùng Sinh**:
   - Phượng Hoàng tính **Lực Chiến, Máu, Công, Giáp, Bạo Kích, Xuyên Giáp** riêng theo bậc Sao (`1★ → 5★`) và cấp, kết hợp với **Bộ lông, Áo giáp, Vương miện, Phun lửa** đang trang bị. Máu, Công, Giáp của tu luyện Rồng và các trang bị khác được cộng hưởng khoảng 30%.
-  - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long → Phượng Hoàng → Xích Dương → Pikachu → Ngộ Không** ngay trong Sảnh Đấu Trường.
+  - Hiển thị trực tiếp bậc Sao (`★★★★★`) và ấn **`★Niết Bàn`** bên cạnh Thanh Máu 3D trên màn hình Desktop; có nút đổi nhanh **Thần Long → Phượng Hoàng → Xích Dương → Pikachu → Ngộ Không → Biên PT → Quỷ Vương** ngay trong Sảnh Đấu Trường.
   - **Nội tại Niết Bàn Trùng Sinh**: Khi bị đánh cạn máu trong PvP mà ấn `★Niết Bàn` đang sẵn sàng, Phượng Hoàng **không bị hạ gục** mà lập tức hóa **Đại Hỏa Hoàn Niết Bàn 3D**, hồi lại **`32% → 70% Máu`** (tùy bậc sao, hồi chiêu `44s → 28s`), nhận Khiên Lửa Bất Tử `2.5 giây` và nổ sát thương diện rộng ra xung quanh!
 
 ### 8. 🐐 Linh Thú Thứ Ba: Xích Dương, Dê Lửa (`1★ → 5★`)
@@ -194,6 +210,35 @@
 - **Không phun lửa mà vung thiết bổng**: giữ chuột tấn công thì tung liên hoàn côn: bổ, quét, hất, đâm, xoay người. Mỗi đòn đánh ra một lưỡi côn khí theo gậy đang cầm: vàng, lửa, băng, ngọc, sét, tinh tú.
 - **Đồ riêng**: 8 *Chiến giáp*, 6 *Thiết bổng*, 5 *Kim cô, mũ*, 5 *Áo choàng*, 5 *Mắt* và 6 *Mây*. Chiến giáp, mũ và mây chỉ đổi hình dáng, không cộng sức mạnh. Thiết bổng, áo choàng và mắt dùng chung với *Phun lửa, Áo choàng, Mắt* của các con khác, giữ nguyên chỉ số.
 - **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Ngộ Không sẽ thấy một con rồng cùng sao.
+
+### 11. 🐦‍⬛ Linh Thú Thứ Sáu: Biên PT (`1★ → 5★`)
+- **Nuôi giống các con khác**: Cửa hàng → thẻ *Biên PT* → **Xuất chiến**. Có sẵn từ đầu; đang xuất chiến thì mỗi phím gõ hoặc click cho nó 1 EXP.
+
+| Sao | Tên | EXP cần |
+|---|---|---|
+| 1★ | Nha Đồng | 0 |
+| 2★ | Dạ Hành Khách | 1.500 |
+| 3★ | Huyền Vũ Sứ | 8.000 |
+| 4★ | Nguyệt Liêm Sứ | 30.000 |
+| 5★ | Dạ Nha Tôn Giả | 90.000 |
+
+- **Người đeo mặt nạ quạ**, thân 3D có khớp như Ngộ Không: áo lông vũ và khăn bay theo chuyển động, tấn công bằng liềm trăng thay vì phun lửa.
+- **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Biên PT sẽ thấy một con rồng cùng sao.
+
+### 12. 🗡️ Linh Thú Thứ Bảy: Quỷ Vương (`1★ → 5★`)
+- **Nuôi giống các con khác**: Cửa hàng → thẻ *Quỷ Vương* → **Xuất chiến**. Có sẵn từ đầu; đang xuất chiến thì mỗi phím gõ hoặc click cho nó 1 EXP.
+
+| Sao | Tên | EXP cần |
+|---|---|---|
+| 1★ | Phàm Nhân | 0 |
+| 2★ | Thợ Săn | 1.500 |
+| 3★ | Ảnh Sát | 8.000 |
+| 4★ | Dạ Quỷ | 30.000 |
+| 5★ | Quỷ Vương | 90.000 |
+
+- **Thân 3D có khớp dựng từ ảnh vẽ tay**: từ chàng trai áo phông 1★ đến Quỷ Vương 5★ cầm song đao, tóc và áo choàng rách bay theo chuyển động. Từ 4★ lửa bóng tối cháy quanh người và một vòng ấn xoay dưới chân; 5★ có thêm tia sét tím, các mảnh sáng bay vòng quanh, và lửa bùng lên khi ra đòn. 3★ đang dùng tạm trang phục của 4★.
+- **Không phun lửa mà vung song đao**: chém chéo, đâm, xoay người; từ 4★ cầm hai đao.
+- **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Quỷ Vương sẽ thấy một con rồng cùng sao.
 
 ---
 

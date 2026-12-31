@@ -8,7 +8,9 @@ namespace DesktopDragon3D
         Phoenix = 1,
         Goat = 2,
         Pikachu = 3,
-        Wukong = 4
+        Wukong = 4,
+        Raven = 5,
+        Demon = 6
     }
 
     // =========================================================================
@@ -17,7 +19,7 @@ namespace DesktopDragon3D
     internal static class MascotCatalog
     {
         public const int MaxStar = 5;
-        public static readonly MascotKind[] All = new MascotKind[] { MascotKind.Dragon, MascotKind.Phoenix, MascotKind.Goat, MascotKind.Pikachu, MascotKind.Wukong };
+        public static readonly MascotKind[] All = new MascotKind[] { MascotKind.Dragon, MascotKind.Phoenix, MascotKind.Goat, MascotKind.Pikachu, MascotKind.Wukong, MascotKind.Raven, MascotKind.Demon };
 
         public static string GetName(MascotKind kind)
         {
@@ -27,6 +29,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return "Xích Dương";
                 case MascotKind.Pikachu: return "Pikachu";
                 case MascotKind.Wukong: return "Ngộ Không";
+                case MascotKind.Raven: return "Biên PT";
+                case MascotKind.Demon: return "Quỷ Vương";
                 default: return "Thần Long";
             }
         }
@@ -40,6 +44,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return "Dương";
                 case MascotKind.Pikachu: return "Pika";
                 case MascotKind.Wukong: return "Ngộ";
+                case MascotKind.Raven: return "Biên";
+                case MascotKind.Demon: return "Quỷ";
                 default: return "Long";
             }
         }
@@ -52,6 +58,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return "Da Lửa";
                 case MascotKind.Pikachu: return "Lông Dày";
                 case MascotKind.Wukong: return "Mình Đồng";
+                case MascotKind.Raven: return "Áo Lông Vũ";
+                case MascotKind.Demon: return "Giáp Bóng Tối";
                 default: return "Long Lân";
             }
         }
@@ -65,6 +73,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return GoatCatalog.Get(star).Look;
                 case MascotKind.Pikachu: return PikachuCatalog.Get(star).Look;
                 case MascotKind.Wukong: return WukongCatalog.Get(star).Look;
+                case MascotKind.Raven: return RavenCatalog.Get(star).Look;
+                case MascotKind.Demon: return DemonCatalog.Get(star).Look;
                 default: return DragonCatalog.Get(star).Look;
             }
         }
@@ -84,6 +94,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return GoatCatalog.Get(star).RequiredExp;
                 case MascotKind.Pikachu: return PikachuCatalog.Get(star).RequiredExp;
                 case MascotKind.Wukong: return WukongCatalog.Get(star).RequiredExp;
+                case MascotKind.Raven: return RavenCatalog.Get(star).RequiredExp;
+                case MascotKind.Demon: return DemonCatalog.Get(star).RequiredExp;
                 default: return DragonCatalog.Get(star).RequiredExp;
             }
         }
@@ -96,6 +108,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return GoatCatalog.StarForExp(exp);
                 case MascotKind.Pikachu: return PikachuCatalog.StarForExp(exp);
                 case MascotKind.Wukong: return WukongCatalog.StarForExp(exp);
+                case MascotKind.Raven: return RavenCatalog.StarForExp(exp);
+                case MascotKind.Demon: return DemonCatalog.StarForExp(exp);
                 default: return DragonCatalog.StarForExp(exp);
             }
         }
@@ -109,6 +123,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return GoatCatalog.Progress01(exp);
                 case MascotKind.Pikachu: return PikachuCatalog.Progress01(exp);
                 case MascotKind.Wukong: return WukongCatalog.Progress01(exp);
+                case MascotKind.Raven: return RavenCatalog.Progress01(exp);
+                case MascotKind.Demon: return DemonCatalog.Progress01(exp);
                 default: return DragonCatalog.Progress01(exp);
             }
         }
@@ -121,6 +137,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return GoatCatalog.ScaleForExp(exp);
                 case MascotKind.Pikachu: return PikachuCatalog.ScaleForExp(exp);
                 case MascotKind.Wukong: return WukongCatalog.ScaleForExp(exp);
+                case MascotKind.Raven: return RavenCatalog.ScaleForExp(exp);
+                case MascotKind.Demon: return DemonCatalog.ScaleForExp(exp);
                 default: return DragonCatalog.ScaleForExp(exp);
             }
         }
@@ -153,6 +171,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return new GoatRenderer(assets);
                 case MascotKind.Pikachu: return new PikachuRenderer(assets);
                 case MascotKind.Wukong: return new WukongRenderer(assets);
+                case MascotKind.Raven: return new RavenRenderer(assets);
+                case MascotKind.Demon: return new DemonRenderer(assets);
                 default: return new Dragon3DRenderer(assets);
             }
         }

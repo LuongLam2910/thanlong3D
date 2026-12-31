@@ -80,7 +80,7 @@ namespace DesktopDragon3D
     // NGỘ KHÔNG AT HIS SKILLS: his hands lead the staff to where the skill strikes, and it grows out of them. It is drawn by the
     // scene of the fight, over everybody and wherever it reaches, for his own window would cut it off.
     // =========================================================================
-    internal sealed partial class WukongRenderer
+    internal partial class WukongRenderer
     {
         private struct Hands { public V3 At, Way, Middle; public float Size, Right, Left; }
 
@@ -248,7 +248,7 @@ namespace DesktopDragon3D
                 _actor.Step(1f / 60f, 1f);
                 StandStill();
                 PoseBody();
-                _body.StepCloth(1f / 60f, new V3(420f, 0f, 0f), new V3(), _animTime, 0.8f);
+                StepCloth(1f / 60f, new V3(420f, 0f, 0f), new V3(), _animTime, 0.8f);
             }
             Particles.Clear();
         }

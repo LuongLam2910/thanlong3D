@@ -981,7 +981,7 @@ namespace DesktopDragon3D
             switch (cat)
             {
                 case EquipCategory.Skin:     return "Skin";
-                case EquipCategory.Breath:   return kind == MascotKind.Wukong ? "Thiết bổng" : "Phun lửa";
+                case EquipCategory.Breath:   return kind == MascotKind.Wukong ? "Thiết bổng" : kind == MascotKind.Raven ? "Liềm trăng" : kind == MascotKind.Demon ? "Song đao" : "Phun lửa";
                 case EquipCategory.Armor:    return "Áo giáp";
                 case EquipCategory.Robe:     return bird ? "Dải lụa" : "Áo choàng";
                 case EquipCategory.Hat:      return "Mũ";
@@ -1200,6 +1200,8 @@ namespace DesktopDragon3D
         public long GoatExp = 0;                // the same for the goat
         public long PikachuExp = 0;             // for Pikachu
         public long WukongExp = 0;              // and for Ngộ Không
+        public long RavenExp = 0;               // and for Biên PT
+        public long DemonExp = 0;               // and for Quỷ Vương
 
         // The star form each mascot rides out in, indexed by MascotKind. Off: always the highest star it has reached.
         public readonly bool[] PickStarOn = new bool[MascotCatalog.All.Length];
@@ -1284,7 +1286,7 @@ namespace DesktopDragon3D
         {
             get
             {
-                long others = Math.Max(0L, PhoenixExp) + Math.Max(0L, GoatExp) + Math.Max(0L, PikachuExp) + Math.Max(0L, WukongExp);
+                long others = Math.Max(0L, PhoenixExp) + Math.Max(0L, GoatExp) + Math.Max(0L, PikachuExp) + Math.Max(0L, WukongExp) + Math.Max(0L, RavenExp) + Math.Max(0L, DemonExp);
                 return Math.Max(0L, TotalExp - others);
             }
         }
@@ -1335,6 +1337,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return GoatExp;
                 case MascotKind.Pikachu: return PikachuExp;
                 case MascotKind.Wukong: return WukongExp;
+                case MascotKind.Raven: return RavenExp;
+                case MascotKind.Demon: return DemonExp;
                 default: return DragonExp;
             }
         }
@@ -1389,6 +1393,8 @@ namespace DesktopDragon3D
             else if (ActiveMascot == MascotKind.Goat) GoatExp++;
             else if (ActiveMascot == MascotKind.Pikachu) PikachuExp++;
             else if (ActiveMascot == MascotKind.Wukong) WukongExp++;
+            else if (ActiveMascot == MascotKind.Raven) RavenExp++;
+            else if (ActiveMascot == MascotKind.Demon) DemonExp++;
         }
 
         public int GetDragonStar()
@@ -1794,6 +1800,8 @@ namespace DesktopDragon3D
         private readonly Bitmap[] _pikachuPortraits = new Bitmap[PikachuCatalog.MaxStar];
         private readonly Dictionary<int, PikachuStageArt> _pikachu = new Dictionary<int, PikachuStageArt>();
         private readonly Bitmap[] _wukongPortraits = new Bitmap[WukongCatalog.MaxStar], _wukongFaces = new Bitmap[WukongCatalog.MaxStar];
+        private readonly Bitmap[] _ravenPortraits = new Bitmap[RavenCatalog.MaxStar], _ravenFaces = new Bitmap[RavenCatalog.MaxStar];
+        private readonly Bitmap[] _demonPortraits = new Bitmap[DemonCatalog.MaxStar], _demonFaces = new Bitmap[DemonCatalog.MaxStar];
 
         // Small full-body picture of the dragon at a given star (1★..5★), for cards and star tiles.
         public Bitmap GetDragonPortrait(int star)
@@ -1837,6 +1845,8 @@ namespace DesktopDragon3D
                 case MascotKind.Goat: return GetGoatPortrait(star, coat);
                 case MascotKind.Pikachu: return GetPikachuPortrait(star);
                 case MascotKind.Wukong: return GetWukongPortrait(star);
+                case MascotKind.Raven: return GetRavenPortrait(star);
+                case MascotKind.Demon: return GetDemonPortrait(star);
                 default: return GetDragonPortrait(star);
             }
         }
@@ -1889,6 +1899,36 @@ namespace DesktopDragon3D
             int idx = Math.Max(1, Math.Min(WukongCatalog.MaxStar, star)) - 1;
             if (_wukongPortraits[idx] == null) _wukongPortraits[idx] = WukongPictures.MakePortrait(idx + 1);
             return _wukongPortraits[idx];
+        }
+
+        // Biên PT has no picture files: these are taken with the figure itself, once.
+        public Bitmap GetRavenPortrait(int star)
+        {
+            int idx = Math.Max(1, Math.Min(RavenCatalog.MaxStar, star)) - 1;
+            if (_ravenPortraits[idx] == null) _ravenPortraits[idx] = RavenRenderer.MakePortrait(this, idx + 1);
+            return _ravenPortraits[idx];
+        }
+
+        // Quỷ Vương too.
+        public Bitmap GetDemonPortrait(int star)
+        {
+            int idx = Math.Max(1, Math.Min(DemonCatalog.MaxStar, star)) - 1;
+            if (_demonPortraits[idx] == null) _demonPortraits[idx] = DemonRenderer.MakePortrait(this, idx + 1);
+            return _demonPortraits[idx];
+        }
+
+        public Bitmap GetDemonFace(int star)
+        {
+            int idx = Math.Max(1, Math.Min(DemonCatalog.MaxStar, star)) - 1;
+            if (_demonFaces[idx] == null) _demonFaces[idx] = DemonRenderer.MakeFace(this, idx + 1);
+            return _demonFaces[idx];
+        }
+
+        public Bitmap GetRavenFace(int star)
+        {
+            int idx = Math.Max(1, Math.Min(RavenCatalog.MaxStar, star)) - 1;
+            if (_ravenFaces[idx] == null) _ravenFaces[idx] = RavenRenderer.MakeFace(this, idx + 1);
+            return _ravenFaces[idx];
         }
 
         public Bitmap GetWukongFace(int star)

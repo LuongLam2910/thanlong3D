@@ -90,15 +90,15 @@ namespace DesktopDragon3D
     // NGỘ KHÔNG RENDERER: a body with bones and joints (WukongBody.cs) that plays moves (WukongMoves.cs). Everywhere but in a
     // battle he rides his cloud (WukongFlight.cs); he fights with the staff instead of breathing fire (WukongAttack.cs).
     // =========================================================================
-    internal sealed partial class WukongRenderer : PictureRenderer
+    internal partial class WukongRenderer : PictureRenderer
     {
-        private const float Side = 576f;                // what 1 is in WukongBody
+        protected const float Side = 576f;                // what 1 is in WukongBody
         private const float Tick = 1f / 240f;           // the staff is so fast that its way is followed in small steps
 
-        private readonly WukongBody _body = new WukongBody();
-        private readonly WukongActor _actor = new WukongActor();
-        private readonly GearBatch _batch = new GearBatch();
-        private readonly float[] _pose = new float[WukongPose.Count];
+        protected readonly WukongBody _body = new WukongBody();
+        protected readonly WukongActor _actor = new WukongActor();
+        protected readonly GearBatch _batch = new GearBatch();
+        protected readonly float[] _pose = new float[WukongPose.Count];
         private bool _posed, _rested;
         private int _outfit, _cloudCode, _lastFidget = -1, _whirls;
         private float _untilFidget = 3f, _flown;
@@ -106,6 +106,28 @@ namespace DesktopDragon3D
         private int _castsSeen;
 
         public WukongRenderer(DragonAssetBundle assets) : base(assets) { }
+
+        // What another figure with the same bones does in its own way (RavenMascot.cs, DemonMascot.cs).
+        protected virtual WukongClip RideMove { get { return WukongMoves.Ride; } }
+        protected virtual WukongClip FlyMove { get { return WukongMoves.Fly; } }
+        protected virtual WukongClip[] FidgetMoves { get { return WukongMoves.Fidgets; } }
+        protected virtual WukongClip GuardMove { get { return WukongMoves.Guard; } }
+        protected virtual WukongClip[] BlowMoves { get { return WukongMoves.Blows; } }
+        protected virtual bool Whirls { get { return true; } }                          // now and then he whirls his staff beside him
+        protected virtual WukongClip Like(WukongClip blow) { return blow; }             // which blow of the staff its light resembles
+        protected virtual int Leading(WukongClip blow) { return 0; }                    // the hand that strikes: 1 = the left one
+        protected virtual void Rework(float[] pose) { }
+        protected virtual float HeadKept { get { return 0.8f; } }                       // how much of the turn towards the viewer his head does not follow
+        protected virtual bool OpensWhole { get { return false; } }                     // hands and feet turn to the viewer as well
+        protected virtual bool TwoBlades { get { return false; } }                      // short ones, one in each hand, instead of the staff
+        protected virtual V3 BladeEnd(int side) { return _body.StaffEnd(side == 0 ? 1f : -1f); }
+        protected virtual V3 BladeRoot(int side) { return _body.StaffMiddle; }
+        protected virtual WukongClip BlowFor(MascotSkill skill) { return skill.Shape == SkillShape.Blast ? WukongMoves.Smash : WukongMoves.Round; }
+        protected virtual Color Tint(int breathCode) { return ElementColour(breathCode); }
+        protected virtual void ResetCloth() { _body.ResetCloth(); }
+        protected virtual void StepCloth(float dt, V3 way, V3 push, double t, float rush) { _body.StepCloth(dt, way, push, t, rush); }
+        protected virtual void DrawFigure(float k, float x0, float y0) { _body.Draw(_batch, WukongSkins.Get(_star, _outfit), k, x0, y0); }
+        protected virtual void DrawCloudInFront() { _cloudFront.Lay(Target, _cloudMiddle, _cloudTall, _side > 230f); }
 
         public override MascotKind Kind { get { return MascotKind.Wukong; } }
         protected override int MaxStar { get { return WukongCatalog.MaxStar; } }
@@ -129,7 +151,7 @@ namespace DesktopDragon3D
         {
             base.ResetPose(x, y);
             _actor.Reset();
-            _body.ResetCloth();
+            ResetCloth();
             _posed = _rested = false;
             ResetFlight();
             ResetAttack();
@@ -150,7 +172,7 @@ namespace DesktopDragon3D
             _castsSeen = f.Casts;
             MascotSkill skill = f.Skill(f.LastCast);
             _artClip = null;
-            if (!Perform(f, skill)) Strike(skill.Shape == SkillShape.Blast ? WukongMoves.Smash : WukongMoves.Round);
+            if (!Perform(f, skill)) Strike(BlowFor(skill));
         }
 
         public override void StepKinematics(
@@ -194,7 +216,7 @@ namespace DesktopDragon3D
             {
                 if (_rested) { _rested = false; if (_followed != null) { _actor.Play(WukongMoves.Jump, 14f); return; } }
                 if (_running) _actor.Run(12f);
-                else _actor.Play(WukongMoves.Guard, 9f);
+                else _actor.Play(GuardMove, 9f);
                 return;
             }
             _rested = false;
@@ -204,8 +226,8 @@ namespace DesktopDragon3D
                 // Low over the cloud, and again and again the staff whirls beside him.
                 float before = _flown;
                 _flown += dt;
-                if (_actor.Clip != WukongMoves.Whirl && _flown % 3.4f > 0.55f && (before % 3.4f <= 0.55f || before == 0f)) _actor.Play(WukongMoves.Whirl, 10f);
-                else if (_actor.Clip != WukongMoves.Whirl || _flown % 3.4f <= 0.55f) _actor.Play(WukongMoves.Fly, 8f);
+                if (Whirls && _actor.Clip != WukongMoves.Whirl && _flown % 3.4f > 0.55f && (before % 3.4f <= 0.55f || before == 0f)) _actor.Play(WukongMoves.Whirl, 10f);
+                else if (_actor.Clip != WukongMoves.Whirl || _flown % 3.4f <= 0.55f) _actor.Play(FlyMove, 8f);
                 _untilFidget = Math.Max(_untilFidget, 1.2f);
                 return;
             }
@@ -214,15 +236,15 @@ namespace DesktopDragon3D
             _untilFidget -= dt;
             if (_untilFidget > 0f)
             {
-                if (_actor.Clip == null || _actor.Clip.Loops || _actor.Done || _actor.Clip == WukongMoves.Hop || IsBlow(_actor.Clip)) _actor.Play(WukongMoves.Ride, 7f);
+                if (_actor.Clip == null || _actor.Clip.Loops || _actor.Done || _actor.Clip == WukongMoves.Hop || IsBlow(_actor.Clip)) _actor.Play(RideMove, 7f);
                 return;
             }
             // Something to do while nothing happens, never the same twice.
-            int next = _rng.Next(WukongMoves.Fidgets.Length + 2);
-            if (next == _lastFidget) next = (next + 1) % (WukongMoves.Fidgets.Length + 2);
+            int choice = FidgetMoves.Length + (Whirls ? 2 : 0), next = _rng.Next(choice);
+            if (next == _lastFidget) next = (next + 1) % choice;
             _lastFidget = next;
-            if (next >= WukongMoves.Fidgets.Length) { _whirls = 2 + _rng.Next(2); _actor.Play(WukongMoves.Whirl, 9f); }
-            else _actor.Play(WukongMoves.Fidgets[next], 9f);
+            if (next >= FidgetMoves.Length) { _whirls = 2 + _rng.Next(2); _actor.Play(WukongMoves.Whirl, 9f); }
+            else _actor.Play(FidgetMoves[next], 9f);
             _untilFidget = 2.2f + 3.5f * (float)_rng.NextDouble();
         }
 
@@ -253,7 +275,7 @@ namespace DesktopDragon3D
 
             float k = Side / _side;
             float still = Math.Max(0f, speed - moving) * Way.Cos;      // on the stage of the shop the air moves instead of him
-            _body.StepCloth(dt, new V3((_velX + still) * k, _velY * k, 0f), new V3(_pushX * Side * FacingSign, _pushY * Side, 0f), _animTime, _rush);
+            StepCloth(dt, new V3((_velX + still) * k, _velY * k, 0f), new V3(_pushX * Side * FacingSign, _pushY * Side, 0f), _animTime, _rush);
         }
 
         private void StandStill()
@@ -269,9 +291,10 @@ namespace DesktopDragon3D
         {
             _body.Star = _star;
             Array.Copy(_actor.Pose, _pose, _pose.Length);
+            Rework(_pose);
             float face = (float)Math.Sin(_yaw) / 0.853f, open = _pose[WukongPose.OPEN] * face;
-            _pose[WukongPose.YAW] += open;
-            _pose[WukongPose.HYAW] -= open * 0.8f;
+            _pose[OpensWhole ? WukongPose.TURN : WukongPose.YAW] += open;
+            _pose[WukongPose.HYAW] -= open * HeadKept;
             // To the left the other leg stands in front, or the viewer would see his legs crossed. Turning round he steps past.
             float swap = Smooth(-0.6f, 0.6f, -face);
             for (int i = 0; i < 5; i++) Swap(WukongPose.RX + i, WukongPose.FX + i, i == 2 ? -1f : 1f, swap);
@@ -319,14 +342,14 @@ namespace DesktopDragon3D
                 _actor.Step(1f / 60f, 0f);
                 StandStill();
                 PoseBody();
-                _body.StepCloth(1f / 60f, new V3(wind, 0f, 0f), new V3(), _animTime, wind > 0f ? 0.6f : 0f);
+                StepCloth(1f / 60f, new V3(wind, 0f, 0f), new V3(), _animTime, wind > 0f ? 0.6f : 0f);
             }
             Particles.Clear();
         }
 
         // ---------------------------------------------------------------- places
 
-        private V3 OnScreen(V3 p, float x, float y)
+        protected V3 OnScreen(V3 p, float x, float y)
         {
             float k = _side / Side, grow = k * (1f + p.Z * 0.00055f);
             return new V3(x + p.X * grow, y + (GroundY - JointY + CloudBob) * _side + p.Y * grow, p.Z * k);
@@ -348,7 +371,8 @@ namespace DesktopDragon3D
             float speed, bool forceEyesClosed, float comboHeat)
         {
             Wear(gear);
-            _eyes = forceEyesClosed || SleepBlend > 0.5f ? 0 : gear.EyeCode;
+            _shut = forceEyesClosed || SleepBlend > 0.5f;
+            _eyes = _shut ? 0 : gear.EyeCode;
             base.DrawMascot(g, winX, winY, clipW, clipH, realm, gear, scale, jointCount, speed, forceEyesClosed, comboHeat);
         }
 
@@ -365,6 +389,7 @@ namespace DesktopDragon3D
         }
 
         private int _eyes, _clipW, _clipH;
+        protected bool _shut;                           // the eyes
 
         protected override void DrawBody(Graphics g, float x, float y, float side, int clipW, int clipH, RealmInfo realm)
         {
@@ -379,7 +404,7 @@ namespace DesktopDragon3D
                 _actor.Step(0f, 1f);
                 StandStill();
                 PoseBody();
-                _body.StepCloth(0f, new V3(), new V3(), 0.0, 0f);
+                StepCloth(0f, new V3(), new V3(), 0.0, 0f);
             }
             if (_ride > 0.3f && _star != 5) HeadRoom = Math.Max(HeadRoom, (JointY - 0.10f) * side);
             float cloud = Smooth(0f, 1f, _ride);
@@ -388,11 +413,11 @@ namespace DesktopDragon3D
             DrawTrail(x, y, false, clipW, clipH);
             _batch.Clear();
             V3 at = OnScreen(new V3(), x, y);
-            _body.Draw(_batch, WukongSkins.Get(_star, _outfit), side / Side, at.X, at.Y);
+            DrawFigure(side / Side, at.X, at.Y);
             _batch.Draw(Target);
             DrawTrail(x, y, true, clipW, clipH);
-            if (cloud > 0.01f) _cloudFront.Lay(Target, _cloudMiddle, _cloudTall, _side > 230f);
-            if (_eyes > 0) DrawEyes(x, y);
+            if (cloud > 0.01f) DrawCloudInFront();
+            DrawEyes(x, y);
             DrawWaves(x, y);
         }
 
@@ -404,8 +429,9 @@ namespace DesktopDragon3D
         }
 
         // Hỏa nhãn kim tinh.
-        private void DrawEyes(float x, float y)
+        protected virtual void DrawEyes(float x, float y)
         {
+            if (_eyes <= 0) return;
             Color c = EyeColour(_eyes);
             for (int sd = -1; sd <= 1; sd += 2)
             {

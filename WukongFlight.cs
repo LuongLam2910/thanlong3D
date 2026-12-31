@@ -7,22 +7,22 @@ namespace DesktopDragon3D
     // =========================================================================
     // CÂN ĐẨU VÂN: when he rides his cloud, how it carries him, and what it leaves behind.
     // =========================================================================
-    internal sealed partial class WukongRenderer
+    internal partial class WukongRenderer
     {
         private const float FeetY = 0.951f, HipX = 0.50f;
 
         private bool _riding, _fresh = true;
-        private float _ride;                    // 0..1: how much cloud there is
+        protected float _ride;                    // 0..1: how much cloud there is
         private WukongClip _leaps;              // how he is about to get onto it
         private float _groundTime = 10f, _runTime, _stillTime;
-        private float _rush;                    // 0..1: how fast he flies
+        protected float _rush;                    // 0..1: how fast he flies
         private float _crouch, _crouchV, _bend, _bendV;
         private float _oldVelX, _oldVelY, _pushX, _pushY, _wakeLeft;
-        private float _side = FramePx, _drift;
+        protected float _side = FramePx, _drift;
 
         private sealed class Puff { public float X, Y, VX, VY, R, Life, Full; public int Seed; }
         private readonly List<Puff> _wake = new List<Puff>();
-        private readonly CloudBank _cloudBack = new CloudBank(), _cloudFront = new CloudBank();
+        protected readonly CloudBank _cloudBack = new CloudBank(), _cloudFront = new CloudBank();
         private int _puffs;
 
         // ---------------------------------------------------------------- simulation
@@ -131,7 +131,7 @@ namespace DesktopDragon3D
         private static float Toward(float v, float goal, float step) { return v < goal ? Math.Min(goal, v + step) : Math.Max(goal, v - step); }
         private static float Range(float v, float most) { return Math.Max(-most, Math.Min(most, v)); }
 
-        private static float Smooth(float from, float to, float v)
+        protected static float Smooth(float from, float to, float v)
         {
             float t = Math.Max(0f, Math.Min(1f, (v - from) / (to - from)));
             return t * t * (3f - 2f * t);
@@ -140,9 +140,9 @@ namespace DesktopDragon3D
         // ---------------------------------------------------------------- places
 
         // The cloud goes up and down under him, and gives way when he leans on it.
-        private float CloudBob { get { return _ride * (0.012f * (float)Math.Sin(_animTime * 2.3 - 0.5) + 0.35f * Math.Max(0f, _crouch)); } }
+        protected float CloudBob { get { return _ride * (0.012f * (float)Math.Sin(_animTime * 2.3 - 0.5) + 0.35f * Math.Max(0f, _crouch)); } }
 
-        private V3 CloudAt(float u, float v, float z, float x, float y)
+        protected V3 CloudAt(float u, float v, float z, float x, float y)
         {
             // Seen a little from above: what is nearer lies lower.
             return InSpace(u, v + z * 0.30f, z, _lean * 0.75f, x, y + CloudBob * _side);
@@ -165,9 +165,9 @@ namespace DesktopDragon3D
 
         // ---------------------------------------------------------------- cloud
 
-        private float _cloudMiddle, _cloudTall;
+        protected float _cloudMiddle, _cloudTall;
 
-        private static float Hash(int i, int salt)
+        protected static float Hash(int i, int salt)
         {
             uint h = (uint)(i * 374761393 + salt * 668265263);
             h = (h ^ h >> 13) * 1274126177u;
@@ -188,7 +188,7 @@ namespace DesktopDragon3D
             }
         }
 
-        private void DrawCloudBehind(float x, float y, float grown, RealmInfo realm)
+        protected virtual void DrawCloudBehind(float x, float y, float grown, RealmInfo realm)
         {
             Color gold = CloudColour(realm);
             bool pale = _star == 1 && _cloudCode == 0;

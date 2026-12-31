@@ -288,6 +288,7 @@ namespace DesktopDragon3D
         public float RunPhase;
         public bool Running { get; private set; }
         public float RunHaste;
+        public WukongClip First = WukongMoves.Ride;     // what he begins with
 
         public void Reset() { _set = false; Clip = null; Running = false; Array.Clear(_off, 0, _off.Length); Array.Clear(_offWay, 0, _offWay.Length); }
 
@@ -322,7 +323,7 @@ namespace DesktopDragon3D
 
         public void Step(float dt, float rate)
         {
-            if (Clip == null && !Running) Play(WukongMoves.Ride, 12f);
+            if (Clip == null && !Running) Play(First, 12f);
             if (dt <= 0f && _set && !_cut) return;
             Time += dt * rate;
             Take(_now);

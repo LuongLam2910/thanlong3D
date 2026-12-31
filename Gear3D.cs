@@ -90,7 +90,7 @@ namespace DesktopDragon3D
     {
         Gold, Steel, SkySteel, RedLacquer, BlueCrystal, Amethyst, Ruby, Emerald, Sapphire, Topaz, Pearl, Ice, Lava,
         SunGold, StormOrb, DragonPearl, SilkRed, SilkGold, SilkJade, SilkAstral, GoldThread, Flame, Jade, Storm, Star,
-        Peach, Leaf, Blossom, Vine, Count
+        Peach, Leaf, Blossom, Vine, Ink, Moon, Soul, Count
     }
 
     // Colour by direction of the surface (a lit ball seen from the front), so reflections glide when the piece turns.
@@ -107,6 +107,7 @@ namespace DesktopDragon3D
         // it is metal << 24 | how it tilts (dx + 128) << 16 | (dy + 128) << 8.
         public const int PaintLog = 10;
         public int[][] Paint, Grain;
+        public byte[][] Cut;                // how solid the picture and its smaller copies are at every place; null = everywhere. Less than half is a hole.
         private static int[] _daylight;     // by direction: light on cloth, light on metal, gleam of cloth, gleam of metal
 
         public static int[] Daylight { get { return _daylight ?? (_daylight = MakeDaylight()); } }
@@ -182,6 +183,9 @@ namespace DesktopDragon3D
                 case GearMat.Leaf: g.Ball = Shine(Finish.Silk, 0x0B3A12, 0x1F7A2A, 0x4DB545, 0xA6E67A, 0xF0FFD0); break;
                 case GearMat.Blossom: g.Ball = Shine(Finish.Silk, 0xB04A72, 0xF08CB0, 0xFFBED4, 0xFFE4EE, 0xFFFFFF); break;
                 case GearMat.Vine: g.Ball = Shine(Finish.Lacquer, 0x1E2A0A, 0x47701E, 0x84AC3C, 0xCFE084, 0xFFFFE6); break;
+                case GearMat.Ink: g.Ball = Shine(Finish.Lacquer, 0x03090D, 0x0B2029, 0x1C4653, 0x62A6B0, 0xEFFFFF); break;
+                case GearMat.Moon: g.Ball = Shine(Finish.Metal, 0x0A161C, 0x4A6470, 0xB4CDD5, 0xEEFBFC, 0xFFFFFF); break;
+                case GearMat.Soul: g.Ball = Shine(Finish.Glow, 0x0A8C80, 0x24D8C4, 0x7CF6E6, 0xD8FFFA, 0xFFFFFF); g.Bright = true; break;
                 default: g.Ball = Shine(Finish.Glow, 0x7A3CE0, 0xC084FF, 0xF0C8FF, 0xFFF4FF, 0xFFFFFF); g.Bright = true; break;
             }
             if (g.Inlay == null) g.Inlay = g.Ball;
@@ -1112,7 +1116,8 @@ namespace DesktopDragon3D
                 for (int i = 0; i < count; i++)
                 {
                     if (_rows[i] >> 16 >= s1 || (short)_rows[i] < s0) continue;
-                    Cover(ref _edges[i], (uint)i + 1u, cells, deep, offset, ox, w, s0, s1, first, last);
+                    if (_skins[i].Cut != null) CoverCut(ref _edges[i], ref _tris[i], _skins[i].Cut[_tris[i].Mip], (uint)i + 1u, cells, deep, offset, ox, w, s0, s1, first, last);
+                    else Cover(ref _edges[i], (uint)i + 1u, cells, deep, offset, ox, w, s0, s1, first, last);
                 }
 
                 bool glint = !float.IsNaN(GlintAt);
@@ -1251,6 +1256,38 @@ namespace DesktopDragon3D
                     if (depth < 1) depth = 1; else if (depth > 65535) depth = 65535;
                     if ((uint)depth <= o[x] >> 16) continue;
                     o[x] = (uint)depth << 16 | id;
+                }
+            }
+        }
+
+        // The same for a skin with holes: every sample looks whether there is anything at its place.
+        private static unsafe void CoverCut(ref Edges t, ref Tri s, byte[] cut, uint id, uint* cells, float deep, float offset, int ox, int w, int s0, int s1, int* first, int* last)
+        {
+            int wide = 1 << GearMaterial.PaintLog - s.Mip;
+            float shrink = 1f / (1 << s.Mip);
+            int y0 = Math.Max(s0, t.MinY), y1 = Math.Min(s1 - 1, t.MaxY), left = Math.Max(ox, t.MinX), right = Math.Min(ox + w - 1, t.MaxX);
+            float w1x = t.W1X, w2x = t.W2X, w3x = -w1x - w2x, zx = (w1x * t.Z1 + w2x * t.Z2) * deep;
+            for (int y = y0; y <= y1; y++)
+            {
+                float cy = y + 0.5f - t.Y0, cx = left + 0.5f - t.X0;
+                float w1 = cx * w1x + cy * t.W1Y + 0.0005f, w2 = cx * w2x + cy * t.W2Y + 0.0005f, w3 = 1.0015f - w1 - w2;
+                float z = (t.Z0 + w1 * t.Z1 + w2 * t.Z2) * deep + offset;
+                int at = (y - s0) * w - ox, r = (y - s0) >> 1;
+                for (int x = left; x <= right; x++, w1 += w1x, w2 += w2x, w3 += w3x, z += zx)
+                {
+                    if (w1 < 0f || w2 < 0f || w3 < 0f) continue;
+                    int depth = (int)z;
+                    if (depth < 1) depth = 1; else if (depth > 65535) depth = 65535;
+                    if ((uint)depth <= cells[at + x] >> 16) continue;
+                    float fu = (s.U0 + w1 * s.U1 + w2 * s.U2) * shrink, fv = (s.V0 + w1 * s.V1 + w2 * s.V2) * shrink;
+                    if (fu < 0f) fu = 0f; else if (fu > wide - 2) fu = wide - 2;
+                    if (fv < 0f) fv = 0f; else if (fv > wide - 2) fv = wide - 2;
+                    int u = (int)fu, v = (int)fv, on = v * wide + u;
+                    fu -= u; fv -= v;
+                    if ((cut[on] * (1f - fu) + cut[on + 1] * fu) * (1f - fv) + (cut[on + wide] * (1f - fu) + cut[on + wide + 1] * fu) * fv < 127.5f) continue;
+                    cells[at + x] = (uint)depth << 16 | id;
+                    if (x - ox < first[r]) first[r] = x - ox;
+                    if (x - ox > last[r]) last[r] = x - ox;
                 }
             }
         }

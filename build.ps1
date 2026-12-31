@@ -61,6 +61,7 @@ for ($s = 1; $s -le 5; $s++) {
 }
 $resArgs += "/resource:$dir\assets\arena_thienvandai.jpg,arena_thienvandai.jpg"
 $resArgs += "/resource:$dir\assets\arena_thienvandai_small.jpg,arena_thienvandai_small.jpg"
+foreach ($s in 1, 2, 4, 5) { $resArgs += "/resource:$dir\assets\demon_skin_$s.png,demon_skin_$s.png"; $resArgs += "/resource:$dir\assets\demon_look_$s.png,demon_look_$s.png" }     # nobody has drawn star 3 yet
 
 $resArgs += "$dir\AppVersion.cs"
 $resArgs += "$dir\UpdateKey.cs"
@@ -92,6 +93,14 @@ $resArgs += "$dir\WukongAttack.cs"
 $resArgs += "$dir\WukongArts.cs"
 $resArgs += "$dir\WukongSkills.cs"
 $resArgs += "$dir\WukongPeaches.cs"
+$resArgs += "$dir\RavenGear.cs"
+$resArgs += "$dir\RavenBody.cs"
+$resArgs += "$dir\RavenMascot.cs"
+$resArgs += "$dir\DemonAtlas.cs"
+$resArgs += "$dir\DemonShape.cs"
+$resArgs += "$dir\DemonBody.cs"
+$resArgs += "$dir\DemonAura.cs"
+$resArgs += "$dir\DemonMascot.cs"
 $resArgs += "$dir\MascotCatalog.cs"
 $resArgs += "$dir\GiftCodes.cs"
 $resArgs += "$dir\PortalSurface.cs"

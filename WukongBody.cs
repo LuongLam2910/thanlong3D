@@ -17,6 +17,8 @@ namespace DesktopDragon3D
         private readonly float[] _long;         // between two rows, for each column
         public float Stiff = 5f, Limp = 1.6f;   // how strongly it is drawn back to its shape, at the top and at the end
         public float Weight = 700f, Air = 1f;
+        public float Bend;                      // 0 = folds as it likes; towards 1 it keeps the bow of its shape
+        public float Stray;                     // how far its end may be thrown from its shape, 0 = anywhere
         private bool _set;
 
         public WukongCloth(int across, int rows)
@@ -64,7 +66,15 @@ namespace DesktopDragon3D
                         if (v.Length > most) v = v * (most / v.Length);
                         _old[i] = p;
                         p = p + v + new V3(push.X * Air, push.Y * Air + Weight, push.Z * Air) * (h * h * (0.35f + 0.65f * down));
-                        P[i] = p + (Goal[i] - p) * draw;
+                        p = p + (Goal[i] - p) * draw;
+                        if (Stray > 0f)
+                        {
+                            // Softly: the nearer to the limit, the harder it gets.
+                            V3 off = p - Goal[i];
+                            float far = off.Length, room = Stray * (0.15f + 0.85f * down);
+                            if (far > room * 0.5f) p = Goal[i] + off * (room * (1f - 0.25f * room / far) / far);
+                        }
+                        P[i] = p;
                     }
                 }
                 for (int round = 0; round < 3; round++)
@@ -85,9 +95,33 @@ namespace DesktopDragon3D
                                 float wide = (Goal[i] - Goal[i - 1]).Length * 1.12f + 0.5f, is_ = e.Length;
                                 if (is_ > wide) { e = e * (0.5f * (1f - wide / is_)); P[i] = P[i] - e; P[i - 1] = P[i - 1] + e; }
                             }
+                            if (Bend > 0f) Unfold(i, r, c);
                         }
                     for (int s = 0; s < solids; s++)
                         for (int i = Across; i < P.Length; i++) P[i] = Out != null ? Around(P[i], Out[i], solid[2 * s], solid[2 * s + 1], thick[s]) : Outside(P[i], solid[2 * s], solid[2 * s + 1], thick[s]);
+                }
+            }
+        }
+
+        // Thick cloth: never doubled up between a point and the one two rows above, nor crumpled sideways.
+        private void Unfold(int i, int r, int c)
+        {
+            if (r > 1)
+            {
+                int far = i - 2 * Across;
+                V3 d = P[i] - P[far], shape = Goal[i] - Goal[far];
+                float least = shape.Length * Bend, len = d.Length;
+                if (len < least) P[i] = P[i] + (len > 1f ? d * ((least - len) / len) : shape.Unit() * least);
+            }
+            if (c > 0)
+            {
+                V3 e = P[i] - P[i - 1], shape = Goal[i] - Goal[i - 1];
+                float least = shape.Length * Bend * 0.75f, len = e.Length;
+                if (len < least)
+                {
+                    e = (len > 1f ? e * (1f / len) : shape.Unit()) * ((least - len) * 0.5f);
+                    P[i] = P[i] + e;
+                    P[i - 1] = P[i - 1] - e;
                 }
             }
         }
@@ -292,6 +326,19 @@ namespace DesktopDragon3D
             if (side.Length < 0.05f) side = new V3(u.Y, -u.X, 0.2f);
             return from + u * along + side.Unit() * off;
         }
+
+        // The bones, for a figure with another body on them. side: 0 = right, 1 = left; row: 0 = neck, 12 = hips.
+        public const int SpineRows = TorsoRows;
+        public GearFrame Spine(int row) { return _spine[row]; }
+        public V3 Shoulder(int side) { return _shoulder[side]; }
+        public V3 Elbow(int side) { return _elbow[side]; }
+        public V3 Wrist(int side) { return _wrist[side]; }
+        public V3 Hip(int side) { return _hip[side]; }
+        public V3 Knee(int side) { return _knee[side]; }
+        public V3 Ankle(int side) { return _ankle[side]; }
+        public V3 Toe(int side) { return _toe[side]; }
+        public V3 ArmPole(int side) { return _armPole[side]; }
+        public V3 LegPole(int side) { return _legPole[side]; }
 
         // Where the fire of other mascots would come from: what he hits with.
         public V3 StaffEnd(float side) { return StaffMiddle + StaffDir * (side * StaffHalf * StaffSize); }
@@ -757,7 +804,7 @@ namespace DesktopDragon3D
         }
 
         // A place on a chain, along a smooth bow through its points.
-        private static V3 Line(WukongCloth n, float r)
+        public static V3 Line(WukongCloth n, float r)
         {
             int i = Math.Min(n.Rows - 2, (int)r);
             V3 sum = new V3();
@@ -811,7 +858,7 @@ namespace DesktopDragon3D
         }
 
         // Between the points of a net, along smooth bows.
-        private static V3 Round(WukongCloth n, float r, float c)
+        public static V3 Round(WukongCloth n, float r, float c)
         {
             int ir = Math.Min(n.Rows - 2, (int)r), ic = Math.Min(Math.Max(0, n.Across - 2), (int)c);
             float fr = r - ir, fc = c - ic;
