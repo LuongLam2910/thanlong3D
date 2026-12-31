@@ -1,4 +1,5 @@
-- Xích Dương có tab Bộ lông mới trong cửa hàng với 10 màu, từ Anh Đào, Hoàng Kim, Hàn Băng đến Lôi Giác có tia sét giữa cặp sừng và Thất Sắc cầu vồng. Bấm thử đồ để xem trước miễn phí. Bộ lông chỉ đổi hình dáng, không cộng sức mạnh.
-- Chiêu E của Ngộ Không đổi thành Bàn Đào Định Thân: ném 3 quả đào làm bẫy. Ai đi qua là đào nổ, bị rễ đào trói chân và mất 10% máu. Không ai chạm thì một lúc sau đào tự biến mất. Đang có khiên thì không bị trói.
-- Chiêu Q của Ngộ Không: hai cú gậy đầu đánh gần hơn một chút.
-- Bạn bè trong phòng cần cùng cập nhật lên 1.14.0 thì mới bị đào trói và mới thấy màu lông mới.
+- Tổ mây mới dựng 3D và chuyển động thật: các tầng mây xoay chậm, vòng vàng nạm ngọc lơ lửng quanh mây, đài sen vàng trên mặt tổ, sương tràn qua mép và ánh sáng đổi theo màu linh vật. Gõ phím hay bấm chuột thì mây sáng lên.
+- Rồng không chỉ nằm ngủ: về tổ là đứng ngó quanh, sải bước nhanh vòng quanh đám mây với thân uốn theo vòng tròn, mệt thì cuộn mình ngủ rồi dậy đi tiếp.
+- Rồng sắc nét hơn khi để cỡ nhỏ hoặc lúc xoay người, thân và cổ không còn hở khi nhìn từ phía sau.
+- Viên ngọc rồng nằm đúng giữa hai hàm và đi theo đầu rồng. Khi phun lửa hay ngủ thì ngọc tạm ẩn.
+- Tổ mây nhỏ có bảng điểm rút gọn chữ to dễ đọc. Các nút Cửa hàng, Linh thú, Phòng đấu, Ẩn tổ của tổ nhỏ nằm trong menu chuột phải.
