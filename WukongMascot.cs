@@ -1,6 +1,5 @@
 using System;
 using System.Drawing;
-using System.Threading;
 
 namespace DesktopDragon3D
 {
@@ -67,143 +66,42 @@ namespace DesktopDragon3D
         }
     }
 
-    internal enum WukongMove { None = 0, Kick = 1, Jump = 2 }
-
     // =========================================================================
-    // THE PICTURES OF ONE STAR, exactly as they were supplied: one standing (assets/wukong_idle_{star}.png) and 24 each of
-    // running, kicking and jumping (assets/wukong_{run|kick|jump}_{star}.jpg with their _alpha.png, 6 x 4), all square, all
-    // facing right. Kicking and jumping are read in the background when they are first wanted, and dropped again later.
+    // THE STANDING PICTURES (assets/wukong_idle_{star}.png), for cards, lists and small round tiles.
     // =========================================================================
-    internal sealed class WukongStageArt : IDisposable
+    internal static class WukongPictures
     {
-        public const int Frames = 24;
-        private const int PerRow = 6;
-        private const int MovesRest = 60000;            // milliseconds nobody asked for a kick or a jump
+        private static readonly PointF[] Mouth = new PointF[] { new PointF(307f, 160f), new PointF(307f, 151f), new PointF(297f, 157f), new PointF(299f, 152f), new PointF(313f, 192f) };   // of 576
 
-        public readonly Bitmap Standing;
-        public readonly Bitmap[] Running;
-
-        public int LastUsed;    // Environment.TickCount
-
-        private readonly int _star;
-        private readonly object _gate = new object();   // the pictures below come from another thread
-        private Bitmap[][] _moves;
-        private bool _loading, _gone;
-        private int _movesUsed;
-
-        public WukongStageArt(int star)
-        {
-            _star = star;
-            Standing = AssetLoader.LoadPng("wukong_idle_" + star + ".png");
-            Running = PictureSheet.Load("wukong_run_" + star, PerRow, Frames);
-        }
-
-        // The pictures of a move, or null while they are still being read. For the thread of the windows.
-        public Bitmap[] GetMove(WukongMove move)
-        {
-            _movesUsed = Environment.TickCount;
-            lock (_gate)
-            {
-                if (_moves != null) return _moves[move == WukongMove.Kick ? 0 : 1];
-                if (_loading) return null;
-                _loading = true;
-            }
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                Bitmap[] kick = null, jump = null;
-                try
-                {
-                    kick = PictureSheet.Load("wukong_kick_" + _star, PerRow, Frames);
-                    jump = PictureSheet.Load("wukong_jump_" + _star, PerRow, Frames);
-                }
-                catch { PictureSheet.Dispose(kick); return; }   // it goes on without them
-                lock (_gate)
-                {
-                    if (!_gone) { _moves = new Bitmap[][] { kick, jump }; _loading = false; return; }
-                }
-                PictureSheet.Dispose(kick);
-                PictureSheet.Dispose(jump);
-            });
-            return null;
-        }
-
-        public bool HasMoves { get { lock (_gate) return _moves != null; } }
-
-        public void DropUnusedMoves()
-        {
-            if (HasMoves && unchecked(Environment.TickCount - _movesUsed) > MovesRest) DropMoves();
-        }
-
-        private void DropMoves()
-        {
-            lock (_gate)
-            {
-                if (_moves == null) return;
-                foreach (Bitmap[] move in _moves) PictureSheet.Dispose(move);
-                _moves = null;
-            }
-        }
-
-        // The standing picture without the empty space around it, for cards and lists.
         public static Bitmap MakePortrait(int star)
         {
             RectangleF part = star >= 5 ? new RectangleF(0.0f, 0.005f, 0.955f, 0.955f) : new RectangleF(0.09f, 0.150f, 0.815f, 0.815f);
             return PictureSheet.CutOut("wukong_idle_" + star + ".png", part, 360);
         }
 
-        // Only the face, for tiny round pictures.
         public static Bitmap MakeFace(int star)
         {
-            PointF mouth = WukongRenderer.StandingMouth(star);
-            return PictureSheet.CutOut("wukong_idle_" + star + ".png", new RectangleF(mouth.X - 0.17f, mouth.Y - 0.18f, 0.28f, 0.28f), 200);
-        }
-
-        public void Dispose()
-        {
-            lock (_gate) _gone = true;
-            DropMoves();
-            Standing.Dispose();
-            PictureSheet.Dispose(Running);
+            PointF mouth = Mouth[star - 1];
+            return PictureSheet.CutOut("wukong_idle_" + star + ".png", new RectangleF(mouth.X / 576f - 0.17f, mouth.Y / 576f - 0.18f, 0.28f, 0.28f), 200);
         }
     }
 
     // =========================================================================
-    // NGỘ KHÔNG RENDERER: runs on two legs, kicks when it breathes fire or throws a skill, and jumps for a shield, for a
-    // new star and when it leaves its nest. Everything else is in PictureRenderer.
+    // NGỘ KHÔNG RENDERER: a body with bones and joints (WukongBody.cs) that plays moves (WukongMoves.cs). Everywhere but in a
+    // battle he rides his cloud (WukongFlight.cs); he fights with the staff instead of breathing fire (WukongAttack.cs).
     // =========================================================================
-    internal sealed class WukongRenderer : PictureRenderer
+    internal sealed partial class WukongRenderer : PictureRenderer
     {
-        private const float Side = 576f;                // of the supplied pictures: the numbers below count in their pixels
-        private const float RunSeconds = 0.030f, KickSeconds = 0.030f, JumpSeconds = 0.040f;    // for each picture
-        private const int KickFrom = 5;                 // the skill is thrown at once, so the foot has to come up quickly
-        private const float WantedFor = 0.6f;           // a move that cannot start within this time is left out
-        private const int StandingSlot = WukongStageArt.Frames, KickSlot = StandingSlot + 1, JumpSlot = KickSlot + WukongStageArt.Frames;
+        private const float Side = 576f;                // what 1 is in WukongBody
+        private const float Tick = 1f / 240f;           // the staff is so fast that its way is followed in small steps
 
-        // What is not empty in the pictures: stars 1 to 4, then star 5 with its long feathers.
-        private static readonly RectangleF[] StandingBox = new RectangleF[] { RectangleF.FromLTRB(0.300f, 0.158f, 0.698f, 0.958f), RectangleF.FromLTRB(0.203f, 0.011f, 0.696f, 0.956f) };
-        private static readonly RectangleF[] RunningBox = new RectangleF[] { RectangleF.FromLTRB(0.085f, 0.097f, 0.769f, 0.962f), RectangleF.FromLTRB(0.106f, 0.139f, 0.743f, 0.960f) };
-        private static readonly RectangleF[] KickBox = new RectangleF[] { RectangleF.FromLTRB(0.058f, 0.054f, 0.965f, 0.960f), RectangleF.FromLTRB(0.078f, 0.097f, 0.943f, 0.958f) };
-        private static readonly RectangleF[] JumpBox = new RectangleF[] { RectangleF.FromLTRB(0.085f, 0.045f, 0.779f, 0.962f), RectangleF.FromLTRB(0.106f, 0.089f, 0.752f, 0.960f) };
-
-        // The mouth of each star, standing and in the running picture number 9, and how far the head is from there in all
-        // the others (x and y, stars 1 to 4; a little less for star 5).
-        private static readonly Point[] StandMouth = new Point[] { new Point(307, 160), new Point(307, 151), new Point(297, 157), new Point(299, 152), new Point(313, 192) };
-        private static readonly Point[] RunMouth = new Point[] { new Point(349, 188), new Point(349, 188), new Point(352, 190), new Point(351, 189), new Point(342, 220) };
-        private static readonly int[] RunHead = new int[] { 3, 7, 6, 14, 9, 21, 10, 25, 10, 26, 9, 23, 7, 17, 4, 10, 1, 4, 0, 0, 0, -1, 1, 2 };     // the second step is like the first
-        private static readonly int[] KickHead = new int[]
-        {
-            -14, 2, -7, 12, 0, 23, 3, 31, 6, 30, 5, 23, 2, 14, -5, 6, -19, -5, -33, -7, -42, -8, -47, -6,
-            -48, -5, -43, -5, -32, -2, -19, 1, -10, 8, 0, 15, 10, 24, 17, 30, 19, 32, 11, 24, -1, 13, -14, 2
-        };
-        private static readonly int[] JumpHead = new int[]
-        {
-            -14, 2, 5, 19, 22, 38, 34, 52, 29, 42, 12, 15, 2, -6, -3, -20, -2, -26, 2, -30, 7, -32, 11, -33,
-            13, -32, 13, -29, 11, -23, 8, -16, 5, -9, 2, -1, 3, 11, 19, 35, 27, 52, 20, 40, 3, 20, -14, 2
-        };
-
-        private WukongMove _move, _wanted;
-        private float _moveClock, _wantedLeft;
-        private bool _burning, _rested, _movesKept;
+        private readonly WukongBody _body = new WukongBody();
+        private readonly WukongActor _actor = new WukongActor();
+        private readonly GearBatch _batch = new GearBatch();
+        private readonly float[] _pose = new float[WukongPose.Count];
+        private bool _posed, _rested;
+        private int _outfit, _cloudCode, _lastFidget = -1, _whirls;
+        private float _untilFidget = 3f, _flown;
         private PkFighter _followed;
         private int _castsSeen;
 
@@ -213,122 +111,329 @@ namespace DesktopDragon3D
         protected override int MaxStar { get { return WukongCatalog.MaxStar; } }
         protected override float JointY { get { return 0.52f; } }
         protected override float GroundY { get { return 0.951f; } }
-        protected override float StandingMiddle { get { return _star == 5 ? 0.47f : 0.49f; } }
-        protected override float TopY { get { return StandingBox[Shape].Top; } }
-        protected override RectangleF FlightArea { get { return RectangleF.FromLTRB(0.13f, _star == 5 ? 0.05f : 0.10f, 0.80f, 0.956f); } }
-        protected override int MipsKept { get { return 80; } }
+        protected override float StandingMiddle { get { return 0.50f; } }
+        protected override float TopY { get { return _star == 5 ? 0.02f : 0.155f; } }
+        protected override RectangleF FlightArea { get { return RectangleF.FromLTRB(0.00f, _star == 5 ? 0.02f : 0.06f, 1.02f, 1.09f); } }     // with cloud and staff
+        protected override RectangleF BodyArea { get { return RectangleF.FromLTRB(0.17f, _star == 5 ? 0.04f : 0.12f, 0.83f, 0.956f); } }
+        protected override bool Airborne { get { return _ride > 0.3f; } }
+        public override float RestingHeight { get { return (_star == 5 ? 0.76f : 0.62f) * FramePx; } }    // he squats
 
-        private int Shape { get { return _star == 5 ? 1 : 0; } }
-        private int RunFrame { get { return (int)(_clock / RunSeconds) % WukongStageArt.Frames; } }
-        private int MoveFrame { get { return Math.Min(WukongStageArt.Frames - 1, (int)(_moveClock / MoveSeconds)); } }
-        private float MoveSeconds { get { return _move == WukongMove.Kick ? KickSeconds : JumpSeconds; } }
-
-        // The feet keep to the ground: one round of 24 pictures covers about the width of a picture.
-        protected override float Pace(float moving, float speed, float side)
-        {
-            if (moving < 40f) return speed >= 140f ? 1f : 0.75f;    // on the spot, on the stage of the shop
-            float stride = (_star == 5 ? 544f : 572f) / Side * side;
-            return Math.Max(0.75f, Math.Min(1.9f, moving * RunSeconds * WukongStageArt.Frames / stride));
-        }
-
-        public static PointF StandingMouth(int star)
-        {
-            Point p = StandMouth[star - 1];
-            return new PointF(p.X / Side, p.Y / Side);
-        }
-
-        protected override PointF MouthPlace
-        {
-            get
-            {
-                if (_move == WukongMove.None && !_running) return StandingMouth(_star);
-                int[] head = _move == WukongMove.Kick ? KickHead : _move == WukongMove.Jump ? JumpHead : RunHead;
-                int i = _move == WukongMove.None ? RunFrame % 12 : MoveFrame;
-                float k = _star == 5 ? 0.9f : 1f;
-                Point p = RunMouth[_star - 1];
-                return new PointF((p.X + head[2 * i] * k) / Side, (p.Y + head[2 * i + 1] * k) / Side);
-            }
-        }
+        // What he looks at the viewer with: to the right 58 degrees away from him, and around past the front to the left.
+        private float Yaw { get { return ((float)Math.PI * 0.5f - _turn.HeadingAt(0f).Angle) * 0.65f; } }
+        private float Aside { get { return (float)Math.Sin(Yaw) / 0.853f; } }        // 1 = to the right, -1 = to the left
+        private float _yaw, _leant, _bent, _crouched;                                // how he has been drawn, between two pictures
 
         // ---------------------------------------------------------------- moves
 
         public override void ResetPose(float x, float y)
         {
             base.ResetPose(x, y);
-            _move = _wanted = WukongMove.None;
-            _burning = _rested = false;
+            _actor.Reset();
+            _body.ResetCloth();
+            _posed = _rested = false;
+            ResetFlight();
+            ResetAttack();
         }
 
         public override void PlayEvolution(float scale)
         {
             base.PlayEvolution(scale);
-            Want(WukongMove.Jump);
+            _actor.Play(WukongMoves.Jump, 16f);
         }
 
         public override void FollowFighter(PkFighter f)
         {
             if (f == null) { _followed = null; return; }
-            _assets.GetWukongArt(_star).GetMove(WukongMove.Kick);       // so that they are there when the first skill is thrown
             if (f != _followed) { _followed = f; _castsSeen = f.Casts; }
             if (f.Casts == _castsSeen) return;
             _castsSeen = f.Casts;
-            Want(f.Skill(f.LastCast).Shape == SkillShape.Aura ? WukongMove.Jump : WukongMove.Kick);
-        }
-
-        private void Want(WukongMove move)
-        {
-            // A kick that has not struck yet serves for both.
-            if (move == WukongMove.Kick && _move == move && _moveClock < 12 * KickSeconds) return;
-            _wanted = move;
-            _wantedLeft = WantedFor;
+            SkillShape shape = f.Skill(f.LastCast).Shape;
+            if (shape == SkillShape.Dash) _actor.Play(WukongMoves.Jump, 18f);
+            else Strike(shape == SkillShape.Blast ? WukongMoves.Smash : WukongMoves.Round);
         }
 
         public override void StepKinematics(
             float dt, float headX, float headY, float headAng,
             float scale, int jointCount, float speed, int whiskerCode, PointF perch, RealmInfo realm)
         {
-            StepMoves(dt);
             base.StepKinematics(dt, headX, headY, headAng, scale, jointCount, speed, whiskerCode, perch, realm);
+            StepFlight(dt, speed, scale);
+            ChooseMove(dt);
+            Act(dt, speed);
+            StepWaves(dt);
+            ReachOut();
         }
 
-        private void StepMoves(float dt)
+        // What he does next. Blows and leaps are played to the point from where another move may follow.
+        private void ChooseMove(float dt)
         {
-            bool burning = _muzzleFlashHeat > 0.9f;
-            if (burning && !_burning) Want(WukongMove.Kick);
-            _burning = burning || _burning && _muzzleFlashHeat > 0.05f;
-
-            if (PerchBlend > 0.9f) _rested = true;
-            else if (_rested && PerchBlend < 0.5f) { _rested = false; Want(WukongMove.Jump); }
-
-            if (_move != WukongMove.None)
+            bool rests = PerchBlend >= 0.5f;
+            if (_fighting > 0f && !rests)
             {
-                _moveClock += dt;
-                if (_moveClock >= WukongStageArt.Frames * MoveSeconds || PerchBlend >= 0.5f) _move = WukongMove.None;
+                if (_actor.Open || !IsBlow(_actor.Clip) && _actor.Clip != WukongMoves.Jump) NextBlow();
+                return;
             }
-            if (_wanted == WukongMove.None) return;
-            _wantedLeft -= dt;
-            if (PerchBlend >= 0.5f || _wantedLeft <= 0f) { _wanted = WukongMove.None; return; }
-            if (_assets.GetWukongArt(_star).GetMove(_wanted) == null) return;
-            _move = _wanted;
-            _moveClock = _move == WukongMove.Kick ? KickFrom * KickSeconds : 0f;
-            _wanted = WukongMove.None;
+            if (rests)
+            {
+                _rested = true;
+                if (_actor.Clip == null || _actor.Open) _actor.Play(SleepBlend > 0.5f ? WukongMoves.Sleep : WukongMoves.Squat, 7f);
+                return;
+            }
+            if (!_actor.Open) return;
+            if (_leaps != null)
+            {
+                _actor.Play(_leaps, 18f);
+                _leaps = null;
+                return;
+            }
+            if (!_riding)
+            {
+                if (_rested) { _rested = false; if (_followed != null) { _actor.Play(WukongMoves.Jump, 14f); return; } }
+                if (_running) _actor.Run(12f);
+                else _actor.Play(WukongMoves.Guard, 9f);
+                return;
+            }
+            _rested = false;
+
+            if (_rush > 0.42f || _rush > 0.30f && _flown > 0f)
+            {
+                // Low over the cloud, and again and again the staff whirls beside him.
+                float before = _flown;
+                _flown += dt;
+                if (_actor.Clip != WukongMoves.Whirl && _flown % 3.4f > 0.55f && (before % 3.4f <= 0.55f || before == 0f)) _actor.Play(WukongMoves.Whirl, 10f);
+                else if (_actor.Clip != WukongMoves.Whirl || _flown % 3.4f <= 0.55f) _actor.Play(WukongMoves.Fly, 8f);
+                _untilFidget = Math.Max(_untilFidget, 1.2f);
+                return;
+            }
+            _flown = 0f;
+            if (_actor.Clip == WukongMoves.Whirl && _actor.Time < WukongMoves.Whirl.Seconds * _whirls) return;
+            _untilFidget -= dt;
+            if (_untilFidget > 0f)
+            {
+                if (_actor.Clip == null || _actor.Clip.Loops || _actor.Done || _actor.Clip == WukongMoves.Hop || IsBlow(_actor.Clip)) _actor.Play(WukongMoves.Ride, 7f);
+                return;
+            }
+            // Something to do while nothing happens, never the same twice.
+            int next = _rng.Next(WukongMoves.Fidgets.Length + 2);
+            if (next == _lastFidget) next = (next + 1) % (WukongMoves.Fidgets.Length + 2);
+            _lastFidget = next;
+            if (next >= WukongMoves.Fidgets.Length) { _whirls = 2 + _rng.Next(2); _actor.Play(WukongMoves.Whirl, 9f); }
+            else _actor.Play(WukongMoves.Fidgets[next], 9f);
+            _untilFidget = 2.2f + 3.5f * (float)_rng.NextDouble();
         }
 
-        protected override Bitmap PickPicture(out int slot, out RectangleF box)
+        private void Act(float dt, float speed)
         {
-            WukongStageArt art = _assets.GetWukongArt(_star);
-            Bitmap[] move = _move != WukongMove.None ? art.GetMove(_move) : null;
-            if (move != null)
+            float moving = (float)Math.Sqrt(_velX * _velX + _velY * _velY), pace = moving < 40f ? speed : moving;
+            float rate = _actor.Clip == WukongMoves.Whirl ? 0.85f + 0.55f * _rush : IsBlow(_actor.Clip) ? 1.12f : 1f;
+            _actor.RunHaste = Math.Min(1f, pace / 520f);
+            float left = Math.Min(dt, 0.1f);
+            if (!_posed) StandStill();
+            do
             {
-                _movesKept = true;
-                slot = (_move == WukongMove.Kick ? KickSlot : JumpSlot) + MoveFrame;
-                box = (_move == WukongMove.Kick ? KickBox : JumpBox)[Shape];
-                return move[MoveFrame];
+                float h = Math.Min(left, Tick), before = _actor.Time, part = left > 0f ? h / left : 1f;
+                left -= h;
+                // In small steps too, or the trail of the staff would have teeth.
+                _yaw += (Yaw - _yaw) * part;
+                _leant += (_lean - _leant) * part;
+                _bent += (_bend - _bent) * part;
+                _crouched += (_crouch - _crouched) * part;
+                if (_actor.Running) _actor.RunPhase += h * Math.Max(1.1f, Math.Min(2.6f, pace / (WukongMoves.Stride / Side * _side)));
+                _actor.Step(h, rate);
+                PoseBody();
+                Remember(h);
+                WukongClip c = _actor.Clip;
+                if (c != null && c.Hit >= 0f && before < c.Hit && _actor.Time >= c.Hit) Hit(c);
             }
-            if (_movesKept && !art.HasMoves) { _movesKept = false; ForgetFrom(KickSlot); }
-            slot = _running ? RunFrame : StandingSlot;
-            box = (_running ? RunningBox : StandingBox)[Shape];
-            return _running ? art.Running[slot] : art.Standing;
+            while (left > 0.00001f);
+
+            float k = Side / _side;
+            float still = Math.Max(0f, speed - moving) * Way.Cos;      // on the stage of the shop the air moves instead of him
+            _body.StepCloth(dt, new V3((_velX + still) * k, _velY * k, 0f), new V3(_pushX * Side * FacingSign, _pushY * Side, 0f), _animTime, _rush);
         }
+
+        private void StandStill()
+        {
+            _yaw = Yaw;
+            _leant = _lean;
+            _bent = _bend;
+            _crouched = _crouch;
+        }
+
+        // The move, and on top of it what the way he flies does to him.
+        private void PoseBody()
+        {
+            _body.Star = _star;
+            Array.Copy(_actor.Pose, _pose, _pose.Length);
+            float face = (float)Math.Sin(_yaw) / 0.853f, open = _pose[WukongPose.OPEN] * face;
+            _pose[WukongPose.YAW] += open;
+            _pose[WukongPose.HYAW] -= open * 0.8f;
+            // To the left the other leg stands in front, or the viewer would see his legs crossed. Turning round he steps past.
+            float swap = Smooth(-0.6f, 0.6f, -face);
+            for (int i = 0; i < 5; i++) Swap(WukongPose.RX + i, WukongPose.FX + i, i == 2 ? -1f : 1f, swap);
+            Swap(WukongPose.KR, WukongPose.KL, 1f, swap);
+            _pose[WukongPose.PY] -= _crouched * Side;
+            _pose[WukongPose.BEND] += _bent * 57f;
+            _pose[WukongPose.PITCH] += _bent * 34f;
+            _pose[WukongPose.HPITCH] -= _bent * 50f;
+            _body.Pose(_pose, _yaw, _leant * face);
+            _posed = true;
+        }
+
+        private void Swap(int a, int b, float sign, float t)
+        {
+            float p = _pose[a], q = _pose[b];
+            _pose[a] = p + (q * sign - p) * t;
+            _pose[b] = q + (p * sign - q) * t;
+        }
+
+        // The wind and the window ask where he ends: his waves may be far ahead.
+        private void ReachOut()
+        {
+            foreach (Wave w in _waves)
+            {
+                if (w.X > Jx[4] == FacingSign > 0f) Jx[4] = w.X;
+                if (w.Y < Jy[1]) Jy[1] = w.Y;
+                if (w.Y > Jy[2]) Jy[2] = w.Y;
+            }
+        }
+
+        // He holds a pose for the pictures of the shop. wind: how fast the air passes him.
+        public void PoseForPicture(WukongClip clip, float at, int steps, float scale, float wind, RealmInfo realm, DragonVisualLoadout gear)
+        {
+            float x = Jx[0], y = Jy[0];
+            Wear(gear);
+            _side = FramePx * scale;
+            for (int i = 0; i < steps; i++)
+            {
+                base.StepKinematics(1f / 60f, x, y, 0f, scale, realm.SpineCount, 0f, 0, new PointF(x, y), realm);
+                StepFlight(1f / 60f, 0f, scale);
+                _actor.Play(clip, 14f);
+                _actor.Time = at;
+                _actor.Step(1f / 60f, 0f);
+                StandStill();
+                PoseBody();
+                _body.StepCloth(1f / 60f, new V3(wind, 0f, 0f), new V3(), _animTime, wind > 0f ? 0.6f : 0f);
+            }
+            Particles.Clear();
+        }
+
+        // ---------------------------------------------------------------- places
+
+        private V3 OnScreen(V3 p, float x, float y)
+        {
+            float k = _side / Side, grow = k * (1f + p.Z * 0.00055f);
+            return new V3(x + p.X * grow, y + (GroundY - JointY + CloudBob) * _side + p.Y * grow, p.Z * k);
+        }
+
+        protected override void GetOpenJawsMouthWorldPos(float scale, out float mx, out float my)
+        {
+            // In a somersault it would run around him.
+            _side = FramePx * scale;
+            mx = Jx[0] + 0.10f * _side * Aside;
+            my = Jy[0] - 0.20f * _side;
+        }
+
+        // ---------------------------------------------------------------- drawing
+
+        protected override void DrawMascot(
+            Graphics g, int winX, int winY, int clipW, int clipH,
+            RealmInfo realm, DragonVisualLoadout gear, float scale, int jointCount,
+            float speed, bool forceEyesClosed, float comboHeat)
+        {
+            Wear(gear);
+            _eyes = forceEyesClosed || SleepBlend > 0.5f ? 0 : gear.EyeCode;
+            base.DrawMascot(g, winX, winY, clipW, clipH, realm, gear, scale, jointCount, speed, forceEyesClosed, comboHeat);
+        }
+
+        private void Wear(DragonVisualLoadout gear)
+        {
+            _outfit = gear.SkinCode;
+            _cloudCode = gear.CloudCode;
+            _breath = gear.BreathCode;
+            bool other = _body.CrownCode != gear.HatCode || _body.RobeCode != gear.RobeCode;
+            _body.CrownCode = gear.HatCode;
+            _body.RobeCode = gear.RobeCode;
+            _body.StaffCode = gear.BreathCode;
+            if (other && _posed) _body.DressUp(_animTime);      // a new cape or new feathers hang right from the first picture
+        }
+
+        private int _eyes, _clipW, _clipH;
+
+        protected override void DrawBody(Graphics g, float x, float y, float side, int clipW, int clipH, RealmInfo realm)
+        {
+            _side = side;
+            _clipW = clipW;
+            _clipH = clipH;
+            if (!_posed)
+            {
+                // For pictures of him that never moved.
+                _fresh = true;
+                StepFlight(0f, 0f, side / FramePx);
+                _actor.Step(0f, 1f);
+                StandStill();
+                PoseBody();
+                _body.StepCloth(0f, new V3(), new V3(), 0.0, 0f);
+            }
+            if (_ride > 0.3f && _star != 5) HeadRoom = Math.Max(HeadRoom, (JointY - 0.10f) * side);
+            float cloud = Smooth(0f, 1f, _ride);
+            if (cloud > 0.01f || _wake.Count > 0) DrawCloudBehind(x, y, cloud, realm);
+            else DrawFootShade(x, y);
+            DrawTrail(x, y, false, clipW, clipH);
+            _batch.Clear();
+            V3 at = OnScreen(new V3(), x, y);
+            _body.Draw(_batch, WukongSkins.Get(_star, _outfit), side / Side, at.X, at.Y);
+            _batch.Draw(Target);
+            DrawTrail(x, y, true, clipW, clipH);
+            if (cloud > 0.01f) _cloudFront.Lay(Target, _cloudMiddle, _cloudTall, _side > 230f);
+            if (_eyes > 0) DrawEyes(x, y);
+            DrawWaves(x, y);
+        }
+
+        private void DrawFootShade(float x, float y)
+        {
+            float high = _pose[WukongPose.AIR];
+            _lights.Shade(x, y + (GroundY - JointY + 0.004f) * _side, 0.40f * _side, 0.070f * _side, 0f, 0.34f / (1f + high * 0.02f));
+            DrawLights();
+        }
+
+        // Hỏa nhãn kim tinh.
+        private void DrawEyes(float x, float y)
+        {
+            Color c = EyeColour(_eyes);
+            for (int sd = -1; sd <= 1; sd += 2)
+            {
+                V3 p = _body.HeadAt.At(33f, 2f, sd * 9.5f);
+                V3 look = _body.HeadAt.F * 1f + _body.HeadAt.S * (sd * 0.45f);
+                if (look.Z < 0.15f) continue;
+                V3 at = OnScreen(p, x, y);
+                float pulse = 0.85f + 0.15f * (float)Math.Sin(_animTime * 5.0 + sd), r = 0.040f * _side * Math.Min(1f, look.Z + 0.3f);
+                _lights.Add(LightBatch.Disc, at.X, at.Y, r * 1.5f, r * 1.2f, 0f, c, 0.75f * pulse);
+                _lights.Add(LightBatch.Star, at.X, at.Y, r * 2.4f, r * 1.1f, 0.1f, Mix(c, Color.White, 0.55f), 0.8f * pulse);
+            }
+            DrawLights();
+        }
+
+        private Color EyeColour(int code)
+        {
+            switch (code)
+            {
+                case 1: return Color.FromArgb(255, 120, 24);
+                case 2: return Color.FromArgb(70, 200, 255);
+                case 3: return Color.FromArgb(190, 80, 255);
+                default: return Rainbow((float)(_animTime * 0.35));
+            }
+        }
+
+        private static Color Rainbow(float turn)
+        {
+            double a = turn * Math.PI * 2.0;
+            return Color.FromArgb((int)(150 + 105 * Math.Sin(a)), (int)(150 + 105 * Math.Sin(a + 2.094)), (int)(150 + 105 * Math.Sin(a + 4.189)));
+        }
+
+        // Nothing of him is a picture any more.
+        protected override PointF MouthPlace { get { return new PointF(0.60f, 0.32f); } }
+        protected override int MipsKept { get { return 1; } }
+        protected override Bitmap PickPicture(out int slot, out RectangleF box) { throw new InvalidOperationException(); }
     }
 }

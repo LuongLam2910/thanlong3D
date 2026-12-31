@@ -633,10 +633,12 @@ namespace DesktopDragon3D
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(0, 0, s, s), Mix(glow, Color.FromArgb(24, 10, 26), 0.72f), Color.FromArgb(18, 8, 24), 60f))
                         g.FillRectangle(b, 0, 0, s, s);
-                    PaintGoatIcon(g, assets, skill.Shape, s, glow);
+                    if (skill.Staff) PaintStaffIcon(g, canvas, assets, skill.Shape, skill.Stun > 0f, s, breathCode);
+                    else PaintGoatIcon(g, assets, skill.Shape, s, glow);
                     if (skill.Toss > 0f) RockArt.Volcano(canvas, mid, s * 0.62f, s * 0.34f, 1f, 9f, true, glow, 4);
                     fx.Draw(g, canvas, 0, 0, true, delegate
                     {
+                        if (skill.Staff) { fx.StaffIcon(skill.Shape, skill.Stun > 0f, s, glow); return; }
                         switch (skill.Shape)
                         {
                             case SkillShape.Bolt:
@@ -682,6 +684,7 @@ namespace DesktopDragon3D
                         }
                     }, delegate
                     {
+                        if (skill.Staff) return;
                         if (skill.Shape == SkillShape.Beam) fx.TorrentHeart(s * 0.10f, s * 0.86f, -0.76f, 1f, 1f, s * 1.15f, s * 0.15f, glow);
                         if (skill.Shape == SkillShape.Aura) fx.Glow(mid, s * 0.58f, s * 0.52f, Hot(glow, 0.5f), 0.7f);
                         if (skill.Shape == SkillShape.Net) fx.Glow(mid, mid, s * 0.30f, Hot(glow, 0.6f), 0.8f);

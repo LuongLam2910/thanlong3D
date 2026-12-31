@@ -135,7 +135,7 @@ namespace DesktopDragon3D
         private int _vfxW, _vfxH;
         private float _breathStreamAccum = 0.0f;
         protected float _muzzleFlashHeat = 0.0f;
-        private float _lastBreathAimRad = 0.0f;
+        protected float _lastBreathAimRad = 0.0f;
         private float _lastBreathReach = 180.0f;
         private float _prevMouthX = float.NaN;
         private float _prevMouthY = float.NaN;
@@ -253,6 +253,8 @@ namespace DesktopDragon3D
             return RectangleF.Empty;
         }
 
+        // The same without what only surrounds the mascot, such as a cloud: how big it is as an opponent.
+        public virtual RectangleF GetBodyBox() { return GetFlightBox(); }
 
         // Side of the square window the mascot is drawn in, in pixels.
         public virtual int GetCanvasSize(float scale)
@@ -732,7 +734,7 @@ namespace DesktopDragon3D
         }
 
         // Continuous 3D Volumetric Dragon Breath Streamer (for Middle-Mouse Hold & Drag + Fitting Room!)
-        public void StreamContinuous3DBreath(float dt, int bCode, float scale, float baseVx, float baseVy, PointF? aimTarget)
+        public virtual void StreamContinuous3DBreath(float dt, int bCode, float scale, float baseVx, float baseVy, PointF? aimTarget)
         {
             _muzzleFlashHeat = 1.0f;
             if (SleepBlend < 0.35f) _roarLiftBlend = Math.Min(1.0f, Math.Max(_roarLiftBlend, 0.78f) + dt * 15.0f);
@@ -751,7 +753,7 @@ namespace DesktopDragon3D
             SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, toSpawn, aimTarget, Math.Min(1f, toSpawn / rate * TunedFramesPerSecond));
         }
 
-        public void SpawnBreathBurst(int bCode, float scale, float baseVx, float baseVy, int count)
+        public virtual void SpawnBreathBurst(int bCode, float scale, float baseVx, float baseVy, int count)
         {
             _muzzleFlashHeat = 1.0f;
             if (SleepBlend < 0.35f) _roarLiftBlend = 1.0f;
@@ -779,7 +781,7 @@ namespace DesktopDragon3D
             my = mouth.Y;
         }
 
-        private void UpdateLiveBreathAim(float scale, PointF? aimTarget)
+        protected void UpdateLiveBreathAim(float scale, PointF? aimTarget)
         {
             float mx, my;
             GetOpenJawsMouthWorldPos(scale, out mx, out my);

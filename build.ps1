@@ -25,7 +25,8 @@ $resArgs = @(
     "/resource:$dir\assets\body_meta.cfg,body_meta.cfg",
     "/resource:$dir\assets\cloud_nest.png,cloud_nest.png",
     "/resource:$dir\assets\shop_icons_atlas.png,shop_icons_atlas.png",
-    "/resource:$dir\assets\shop_icons_phoenix.png,shop_icons_phoenix.png"
+    "/resource:$dir\assets\shop_icons_phoenix.png,shop_icons_phoenix.png",
+    "/resource:$dir\assets\shop_icons_wukong.png,shop_icons_wukong.png"
 )
 
 for ($p = 0; $p -lt 9; $p++) {
@@ -56,8 +57,7 @@ for ($s = 1; $s -le 5; $s++) {
     if (Test-Path "$dir\assets\pikachu_$s.png") {
         $resArgs += "/resource:$dir\assets\pikachu_$s.png,pikachu_$s.png"
     }
-    foreach ($file in "wukong_idle_$s.png", "wukong_run_$s.jpg", "wukong_run_${s}_alpha.png",
-        "wukong_kick_$s.jpg", "wukong_kick_${s}_alpha.png", "wukong_jump_$s.jpg", "wukong_jump_${s}_alpha.png") {
+    foreach ($file in "wukong_idle_$s.png", "wukong_skin_$s.png", "wukong_mask_$s.png") {
         $resArgs += "/resource:$dir\assets\$file,$file"
     }
 }
@@ -80,7 +80,15 @@ $resArgs += "$dir\PhoenixMascot.cs"
 $resArgs += "$dir\GoatMascot.cs"
 $resArgs += "$dir\PictureMascot.cs"
 $resArgs += "$dir\PikachuMascot.cs"
+$resArgs += "$dir\CloudBank.cs"
+$resArgs += "$dir\WukongRig.cs"
+$resArgs += "$dir\WukongGear.cs"
+$resArgs += "$dir\WukongBody.cs"
+$resArgs += "$dir\WukongMoves.cs"
 $resArgs += "$dir\WukongMascot.cs"
+$resArgs += "$dir\WukongFlight.cs"
+$resArgs += "$dir\WukongAttack.cs"
+$resArgs += "$dir\WukongSkills.cs"
 $resArgs += "$dir\MascotCatalog.cs"
 $resArgs += "$dir\GiftCodes.cs"
 $resArgs += "$dir\PortalSurface.cs"

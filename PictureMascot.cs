@@ -78,8 +78,8 @@ namespace DesktopDragon3D
         protected int _star = 1;
         protected bool _running;
         protected float _clock;         // seconds since it started to run
-        private float _lean;            // radians, positive = nose down
-        private float _velX, _velY;
+        protected float _lean;          // radians, positive = nose down
+        protected float _velX, _velY;
         private float _prevHeadX = float.NaN, _prevHeadY = float.NaN;
         private float _evolveGlow;
 
@@ -91,8 +91,12 @@ namespace DesktopDragon3D
         protected abstract float StandingMiddle { get; }    // of the body, from left to right
         protected abstract float TopY { get; }              // the tips of the ears or the feathers while it stands
         protected abstract RectangleF FlightArea { get; }   // the room it takes while it moves
+        protected virtual RectangleF BodyArea { get { return FlightArea; } }    // the same without what surrounds it
         protected abstract PointF MouthPlace { get; }       // where fire comes out of the picture shown now
         protected abstract int MipsKept { get; }
+
+        // In the air it leans with the way it takes, whether its legs run or not.
+        protected virtual bool Airborne { get { return false; } }
 
         // The picture to show now; slot: a number of its own; box: the part of it that is not empty.
         protected abstract Bitmap PickPicture(out int slot, out RectangleF box);
@@ -116,7 +120,13 @@ namespace DesktopDragon3D
 
         public override RectangleF GetFlightBox()
         {
-            RectangleF area = FlightArea;
+            return Around(FlightArea);
+        }
+
+        public override RectangleF GetBodyBox() { return Around(BodyArea); }
+
+        private RectangleF Around(RectangleF area)
+        {
             return RectangleF.FromLTRB(
                 (area.Left - 0.5f) * FramePx, (area.Top - JointY) * FramePx,
                 (area.Right - 0.5f) * FramePx, (area.Bottom - JointY) * FramePx);
@@ -186,6 +196,7 @@ namespace DesktopDragon3D
             float scale, int jointCount, float speed, int whiskerCode, PointF perch, RealmInfo realm)
         {
             StepHeadTimers(dt);
+            _turn.Step(dt, FacingSign);
             if (_evolveGlow > 0f) _evolveGlow = Math.Max(0f, _evolveGlow - dt * 0.7f);
 
             if (!float.IsNaN(_prevHeadX) && dt > 0f)
@@ -206,7 +217,7 @@ namespace DesktopDragon3D
             _clock += dt * Pace(moving, speed, FramePx * scale);
 
             // Uphill the nose goes up, downhill down.
-            float lean = run ? (float)Math.Atan2(_velY, 320f + Math.Abs(_velX)) * 0.5f : 0f;
+            float lean = run || Airborne ? (float)Math.Atan2(_velY, 320f + Math.Abs(_velX)) * 0.5f : 0f;
             _lean += (Math.Max(-0.35f, Math.Min(0.35f, lean)) - _lean) * Ease(dt, 9f);
 
             Jx[0] = headX;
@@ -248,25 +259,67 @@ namespace DesktopDragon3D
             float x = Jx[0] - winX, y = Jy[0] - winY, side = FramePx * scale;
             if (_evolveGlow > 0.01f) DrawEvolutionBurst(x, y, 0.45f * side * (1.5f - 0.4f * _evolveGlow), _evolveGlow, realm);
 
-            int slot;
-            RectangleF box;
-            Bitmap picture = PickPicture(out slot, out box);
             BeginMeshLayer(clipW, clipH);
-            DrawPicture(picture, slot, box, side, x, y, clipW, clipH);
-            CompositeMeshLayer();
+            DrawBody(g, x, y, side, clipW, clipH, realm);
 
             RenderHdrVolumetricBreathAndParticles(g, winX, winY, clipW, clipH, gear.BreathCode, scale);
         }
 
-        private void DrawPicture(Bitmap picture, int slot, RectangleF box, float side, float x, float y, int clipW, int clipH)
+        protected virtual void DrawBody(Graphics g, float x, float y, float side, int clipW, int clipH, RealmInfo realm)
         {
+            int slot;
+            RectangleF box;
+            Bitmap picture = PickPicture(out slot, out box);
             PremulTextureBuffer tex = GetMip(slot, picture, side);
+            DrawPicture(tex, picture, box, side, x, y, clipW, clipH);
+            CompositeMeshLayer();
+        }
+
+        private void DrawPicture(PremulTextureBuffer tex, Bitmap picture, RectangleF box, float side, float x, float y, int clipW, int clipH)
+        {
+            if (_turn.Moving(0f))
+            {
+                DrawTurning(tex, Relief.Of(picture), box, side, x, y, clipW, clipH);
+                return;
+            }
             PointF a = Place(box.Left, box.Top, side, x, y), b = Place(box.Right, box.Top, side, x, y);
             PointF c = Place(box.Right, box.Bottom, side, x, y), d = Place(box.Left, box.Bottom, side, x, y);
             float um = tex.Width - 1.001f, vm = tex.Height - 1.001f;
             float u0 = box.Left * um, u1 = box.Right * um, v0 = box.Top * vm, v1 = box.Bottom * vm;
             RasterizeTexturedTri(a.X, a.Y, u0, v0, b.X, b.Y, u1, v0, c.X, c.Y, u1, v1, tex, clipW, clipH);
             RasterizeTexturedTri(a.X, a.Y, u0, v0, c.X, c.Y, u1, v1, d.X, d.Y, u0, v1, tex, clipW, clipH);
+        }
+
+        // Which way it looks. Seen exactly from the front a picture painted from the side would be as thin as a pole, so
+        // the last bit of the way round is skipped.
+        protected Heading Way
+        {
+            get
+            {
+                Heading h = _turn.HeadingAt(0f);
+                if (Math.Abs(h.Cos) < 0.42f) { h.Cos = h.Cos < 0f ? -0.42f : 0.42f; h.Sin = 0.9075f; }
+                return h;
+            }
+        }
+
+        // Turning around it is a body with two sides, not a sheet of paper.
+        private void DrawTurning(PremulTextureBuffer tex, Relief relief, RectangleF box, float side, float x, float y, int clipW, int clipH)
+        {
+            const int Cells = 28;
+            Heading h = Way;
+            float cs = (float)Math.Cos(_lean), sn = (float)Math.Sin(_lean);
+            for (int r = 0; r <= Cells; r++) _sheetV[r] = box.Top + box.Height * r / Cells;
+            for (int r = 0; r <= Cells; r++)
+            {
+                _sheetSide[r] = new V3(-h.Sin, 0f, h.Cos);
+                SpreadColumns(relief, r, Cells + 1, Cells + 1, box.Left, box.Right);
+                for (int c = 0; c <= Cells; c++)
+                {
+                    float dx = (_sheetU[r, c] - 0.5f) * side, dy = (_sheetV[r] - JointY) * side, ahead = dx * cs - dy * sn;
+                    _sheet[r, c] = new V3(x + h.Cos * ahead, y + dx * sn + dy * cs, h.Sin * ahead);
+                }
+            }
+            DrawSolid(tex, relief, Cells + 1, Cells + 1, side * 0.62f, new PointF(x, y), 1400f, clipW, clipH);
         }
 
         // Where a point of the picture (0..1) lands when its joint is at (x, y).
@@ -291,13 +344,6 @@ namespace DesktopDragon3D
             return buf;
         }
 
-        // Copies of pictures with this number or a higher one are not needed for now.
-        protected void ForgetFrom(int slot)
-        {
-            foreach (int key in new List<int>(_mips.Keys))
-                if (key >> 8 >= slot) _mips.Remove(key);
-        }
-
-        private static float Ease(float dt, float rate) { return 1f - (float)Math.Exp(-dt * rate); }
+        protected static float Ease(float dt, float rate) { return 1f - (float)Math.Exp(-dt * rate); }
     }
 }

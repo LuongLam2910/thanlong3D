@@ -662,7 +662,7 @@ namespace DesktopDragon3D
             Controls.Add(_people);
             _chatTitle = Add(this, UiKit.Label("Trò chuyện trong phòng", 13f, true, UiKit.White));
             _chat = new RoomChatView();
-            _chat.WhenEmpty = "Tạo phòng mới rồi gửi mã phòng cho bạn bè, hoặc nhập mã phòng của họ.\n\nKhi đã vào phòng, linh thú của mọi người sẽ bay trên màn hình của nhau. Giữ con lăn chuột và kéo để phun lửa, hoặc bấm MENU → PK để đánh bằng chiêu Q W E R.\n\nMuốn nhắn tin mà không cần vào phòng, hãy bấm Bạn bè ở phía trên.";
+            _chat.WhenEmpty = "Tạo phòng mới rồi gửi mã phòng cho bạn bè, hoặc nhập mã phòng của họ.\n\nKhi đã vào phòng, linh thú của mọi người sẽ bay trên màn hình của nhau. Giữ con lăn chuột và kéo để tấn công, hoặc bấm MENU → PK để đánh bằng chiêu Q W E R.\n\nMuốn nhắn tin mà không cần vào phòng, hãy bấm Bạn bè ở phía trên.";
             Controls.Add(_chat);
             _input = UiKit.Box("", 140);
             OnEnter(_input, SendChat);

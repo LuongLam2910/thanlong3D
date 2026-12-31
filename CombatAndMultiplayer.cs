@@ -1855,7 +1855,7 @@ namespace DesktopDragon3D
                 SendEncryptedPacket("MODE|" + eid + "|" + _state.PlayerUid + "|" + SanitizeField(_state.PlayerNickname) + "|" + (enabled ? "1" : "0"));
             }
             AddSystemChat(enabled
-                ? "Bạn đã bật đánh nhau. MENU → PK để đánh bằng chiêu, giữ con lăn chuột và kéo để phun lửa, hoặc bật Tự động đánh."
+                ? "Bạn đã bật đánh nhau. MENU → PK để đánh bằng chiêu, giữ con lăn chuột và kéo để tấn công, hoặc bật Tự động đánh."
                 : "Bạn đã tắt đánh nhau. Mọi người chỉ bay cùng và trò chuyện.");
             NotifyUi();
         }
@@ -2094,7 +2094,7 @@ namespace DesktopDragon3D
             });
 
             string pkt = string.Format(CultureInfo.InvariantCulture,
-                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}",
+                "ST|{0}|{1}|{2}|{3:F2}|{4}|{5:F4}|{6:F4}|{7:F3}|{8:F3}|{9:F0}|{10:F1}|{11}|{12}|{13:F4}|{14:F4}|{15}|{16}|{17:F1}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}|{29}",
                 _state.PlayerUid,
                 SanitizeField(_state.PlayerNickname),
                 _state.GetCurrentLevel(),
@@ -2116,7 +2116,8 @@ namespace DesktopDragon3D
                 _state.GetFormStar(_state.ActiveMascot),
                 _state.ActiveMascot == MascotKind.Pikachu ? _state.GetMascotStar(MascotKind.Pikachu) : 0,
                 SkillState != null ? SkillState() : "-",
-                _state.ActiveMascot == MascotKind.Wukong ? _state.GetMascotStar(MascotKind.Wukong) : 0);
+                _state.ActiveMascot == MascotKind.Wukong ? _state.GetMascotStar(MascotKind.Wukong) : 0,
+                string.Join(",", new string[] { GetEq(EquipCategory.WukongOutfit), GetEq(EquipCategory.WukongCrown), GetEq(EquipCategory.WukongCloud) }));
 
             SendEncryptedPacket(pkt);
         }
@@ -2191,6 +2192,9 @@ namespace DesktopDragon3D
                 string[] phoenixIds = p.Length >= 25 ? p[24].Split(',') : new string[0];
                 EquipCategory[] phoenixOrder = new EquipCategory[] { EquipCategory.PhoenixPlumage, EquipCategory.PhoenixArmor, EquipCategory.PhoenixCrown };
                 for (int k = 0; k < phoenixOrder.Length && k < phoenixIds.Length; k++) WearIfReal(peer, phoenixOrder[k], phoenixIds[k]);
+                string[] wukongIds = p.Length >= 31 ? p[30].Split(',') : new string[0];
+                EquipCategory[] wukongOrder = new EquipCategory[] { EquipCategory.WukongOutfit, EquipCategory.WukongCrown, EquipCategory.WukongCloud };
+                for (int k = 0; k < wukongOrder.Length && k < wukongIds.Length; k++) WearIfReal(peer, wukongOrder[k], wukongIds[k]);
 
                 int star = 0;
                 if (p.Length >= 22) int.TryParse(p[21], out star);

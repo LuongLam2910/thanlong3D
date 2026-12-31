@@ -102,6 +102,33 @@ namespace DesktopDragon3D
         public float Relief = 1f;
         public bool Bright;         // shines by itself: no shading from folds, no travelling glint
 
+        // A painted skin instead of one colour: the picture (RGB, 1024 x 1024 and smaller copies) and for every place how much
+        // it is metal << 24 | how it tilts (dx + 128) << 16 | (dy + 128) << 8.
+        public const int PaintLog = 10;
+        public int[][] Paint, Grain;
+        private static int[] _daylight;     // by direction: light on cloth, light on metal, gleam of cloth, gleam of metal
+
+        public static int[] Daylight { get { return _daylight ?? (_daylight = MakeDaylight()); } }
+
+        private static int[] MakeDaylight()
+        {
+            int n = BallSize;
+            int[] px = new int[n * n];
+            for (int iy = 0; iy < n; iy++)
+                for (int ix = 0; ix < n; ix++)
+                {
+                    float x = ((ix + 0.5f) / n * 2f - 1f) * 1.02f, y = -((iy + 0.5f) / n * 2f - 1f) * 1.02f, d = x * x + y * y;
+                    if (d > 0.998f) { float k = (float)Math.Sqrt(0.998f / d); x *= k; y *= k; d = 0.998f; }
+                    float z = (float)Math.Sqrt(1f - d), rx = 2f * z * x, ry = 2f * z * y, rz = 2f * z * z - 1f;
+                    float light = Math.Max(0f, x * -0.45f + y * 0.62f + z * 0.64f), rim = (1f - z) * (1f - z) * (1f - z);
+                    float window = rx * -0.42f + ry * 0.66f + rz * 0.62f, strip = rx * 0.86f + ry * 0.22f + rz * 0.46f;
+                    float cloth = 0.56f + 0.72f * light + 0.16f * rim, metal = 0.58f + 0.54f * light + 0.42f * Step(0.70f, 0.95f, window) + 0.22f * Step(0.84f, 0.96f, strip) - 0.16f * (1f - Step(0f, 0.34f, Math.Abs(ry + 0.2f)));
+                    float gleam = 0.05f * (float)Math.Pow(light, 12.0) + 0.10f * rim, flash = 0.62f * Step(0.88f, 0.985f, window) + 0.20f * Step(0.90f, 0.98f, strip) + 0.10f * rim;
+                    px[iy * n + ix] = (int)Math.Min(255f, cloth * 128f) << 24 | (int)Math.Min(255f, metal * 128f) << 16 | (int)Math.Min(255f, gleam * 255f) << 8 | (int)Math.Min(255f, flash * 255f);
+                }
+            return px;
+        }
+
         private static readonly GearMaterial[] All = new GearMaterial[(int)GearMat.Count];
         private static readonly object Gate = new object();
 
@@ -123,34 +150,34 @@ namespace DesktopDragon3D
             GearMaterial g = new GearMaterial();
             int[] gold = null;
             if (m == GearMat.Gold || m >= GearMat.SilkRed && m <= GearMat.SilkAstral || m == GearMat.RedLacquer || m == GearMat.SkySteel || m == GearMat.Steel || m == GearMat.SunGold)
-                gold = Paint(Finish.Metal, 0x2E0D02, 0x9A4B08, 0xF2A81E, 0xFFE07A, 0xFFFDEB);
+                gold = Shine(Finish.Metal, 0x2E0D02, 0x9A4B08, 0xF2A81E, 0xFFE07A, 0xFFFDEB);
             switch (m)
             {
-                case GearMat.Gold: g.Ball = gold; g.Inlay = Paint(Finish.Metal, 0x240A02, 0x7A3505, 0xD9881A, 0xFFD262, 0xFFF8DC); g.Pattern = GearPattern.Scroll; break;
-                case GearMat.SunGold: g.Ball = Paint(Finish.Metal, 0x7A2400, 0xE0720A, 0xFFC63A, 0xFFEFA0, 0xFFFFFF); g.Inlay = gold; g.Pattern = GearPattern.Scroll; break;
-                case GearMat.Steel: g.Ball = Paint(Finish.Metal, 0x0C1018, 0x4B5669, 0xA9B7CC, 0xE6EEFA, 0xFFFFFF); g.Inlay = gold; g.Pattern = GearPattern.Scroll; break;
-                case GearMat.SkySteel: g.Ball = Paint(Finish.Metal, 0x04142E, 0x145A96, 0x4DB6EC, 0xC2F1FF, 0xFFFFFF); g.Inlay = Paint(Finish.Metal, 0x0B3350, 0x4FA8D0, 0xC8F4FF, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Scroll; break;
-                case GearMat.RedLacquer: g.Ball = Paint(Finish.Lacquer, 0x24020A, 0x80060E, 0xD21A1C, 0xFF6A48, 0xFFF0E0); g.Inlay = gold; g.Pattern = GearPattern.Scroll; break;
-                case GearMat.BlueCrystal: g.Ball = Paint(Finish.Gem, 0x032A66, 0x0E7ACB, 0x3FD0FF, 0xBDF7FF, 0xFFFFFF); break;
-                case GearMat.Ice: g.Ball = Paint(Finish.Gem, 0x2C78B8, 0x5CC4F0, 0xA6ECFF, 0xE6FCFF, 0xFFFFFF); break;
-                case GearMat.Amethyst: g.Ball = Paint(Finish.Gem, 0x25044E, 0x7118C4, 0xB65CFF, 0xEBC4FF, 0xFFFFFF); break;
-                case GearMat.Ruby: g.Ball = Paint(Finish.Gem, 0x3A0008, 0xB4051C, 0xFF2E42, 0xFFB0A8, 0xFFFFFF); break;
-                case GearMat.Emerald: g.Ball = Paint(Finish.Gem, 0x012E1E, 0x058A54, 0x22E08E, 0xB4FFDC, 0xFFFFFF); break;
-                case GearMat.Sapphire: g.Ball = Paint(Finish.Gem, 0x020C4A, 0x0D3CC4, 0x3C8CFF, 0xBCE0FF, 0xFFFFFF); break;
-                case GearMat.Topaz: g.Ball = Paint(Finish.Gem, 0x5A2200, 0xD87800, 0xFFC52E, 0xFFF1A8, 0xFFFFFF); break;
-                case GearMat.Pearl: g.Ball = Paint(Finish.Pearl, 0x6E6480, 0xC0B6C8, 0xF4ECEA, 0xFFFAF2, 0xFFFFFF); break;
-                case GearMat.Lava: g.Ball = Paint(Finish.Metal, 0x120304, 0x3A0A06, 0x8A2408, 0xFF8A20, 0xFFE9A0); break;
-                case GearMat.StormOrb: g.Ball = Paint(Finish.Glow, 0x1A0A6A, 0x5A2BE8, 0x9A6BFF, 0xA8F0FF, 0xFFFFFF); g.Inlay = Paint(Finish.Glow, 0x6FB8FF, 0xB4F4FF, 0xE8FDFF, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Swirl; break;
-                case GearMat.DragonPearl: g.Ball = Paint(Finish.Glow, 0x8A2E00, 0xF08A10, 0xFFCB3C, 0xFFF2B0, 0xFFFFFF); g.Inlay = Paint(Finish.Glow, 0xFFB030, 0xFFE070, 0xFFF6C8, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Swirl; break;
-                case GearMat.SilkRed: g.Ball = Paint(Finish.Silk, 0x3C0208, 0x960A16, 0xDC2026, 0xFF6A58, 0xFFD2BC); g.Inlay = gold; g.Pattern = GearPattern.Clouds; break;
-                case GearMat.SilkGold: g.Ball = Paint(Finish.Silk, 0x5C2A02, 0xB86C08, 0xF0B01E, 0xFFDC6A, 0xFFF9D6); g.Inlay = Paint(Finish.Metal, 0x4A0206, 0xA00C10, 0xE03024, 0xFF9A68, 0xFFF2DC); g.Pattern = GearPattern.Scales; break;
-                case GearMat.SilkJade: g.Ball = Paint(Finish.Silk, 0x02382C, 0x0A8464, 0x2CCB9C, 0x92F6D2, 0xF0FFF8); g.Inlay = Paint(Finish.Metal, 0x3A6A50, 0xA8D8B8, 0xE8FFE8, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Waves; break;
-                case GearMat.SilkAstral: g.Ball = Paint(Finish.Silk, 0x0C0438, 0x34128E, 0x6E34DC, 0xB88CFF, 0xF2E4FF); g.Inlay = Paint(Finish.Metal, 0x2C5CB0, 0x86D8FF, 0xE4FAFF, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Stars; break;
-                case GearMat.GoldThread: g.Ball = Paint(Finish.Metal, 0x4A2204, 0xB0700E, 0xF6C850, 0xFFF0A8, 0xFFFFF4); break;
-                case GearMat.Flame: g.Ball = Paint(Finish.Glow, 0xB01800, 0xFF5A0C, 0xFFA024, 0xFFE070, 0xFFFFE8); g.Bright = true; break;
-                case GearMat.Jade: g.Ball = Paint(Finish.Gem, 0x064A34, 0x18A878, 0x58F0BC, 0xD0FFEC, 0xFFFFFF); break;
-                case GearMat.Storm: g.Ball = Paint(Finish.Glow, 0x2A6AE0, 0x5CC0FF, 0xB0F0FF, 0xEEFDFF, 0xFFFFFF); g.Bright = true; break;
-                default: g.Ball = Paint(Finish.Glow, 0x7A3CE0, 0xC084FF, 0xF0C8FF, 0xFFF4FF, 0xFFFFFF); g.Bright = true; break;
+                case GearMat.Gold: g.Ball = gold; g.Inlay = Shine(Finish.Metal, 0x240A02, 0x7A3505, 0xD9881A, 0xFFD262, 0xFFF8DC); g.Pattern = GearPattern.Scroll; break;
+                case GearMat.SunGold: g.Ball = Shine(Finish.Metal, 0x7A2400, 0xE0720A, 0xFFC63A, 0xFFEFA0, 0xFFFFFF); g.Inlay = gold; g.Pattern = GearPattern.Scroll; break;
+                case GearMat.Steel: g.Ball = Shine(Finish.Metal, 0x0C1018, 0x4B5669, 0xA9B7CC, 0xE6EEFA, 0xFFFFFF); g.Inlay = gold; g.Pattern = GearPattern.Scroll; break;
+                case GearMat.SkySteel: g.Ball = Shine(Finish.Metal, 0x04142E, 0x145A96, 0x4DB6EC, 0xC2F1FF, 0xFFFFFF); g.Inlay = Shine(Finish.Metal, 0x0B3350, 0x4FA8D0, 0xC8F4FF, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Scroll; break;
+                case GearMat.RedLacquer: g.Ball = Shine(Finish.Lacquer, 0x24020A, 0x80060E, 0xD21A1C, 0xFF6A48, 0xFFF0E0); g.Inlay = gold; g.Pattern = GearPattern.Scroll; break;
+                case GearMat.BlueCrystal: g.Ball = Shine(Finish.Gem, 0x032A66, 0x0E7ACB, 0x3FD0FF, 0xBDF7FF, 0xFFFFFF); break;
+                case GearMat.Ice: g.Ball = Shine(Finish.Gem, 0x2C78B8, 0x5CC4F0, 0xA6ECFF, 0xE6FCFF, 0xFFFFFF); break;
+                case GearMat.Amethyst: g.Ball = Shine(Finish.Gem, 0x25044E, 0x7118C4, 0xB65CFF, 0xEBC4FF, 0xFFFFFF); break;
+                case GearMat.Ruby: g.Ball = Shine(Finish.Gem, 0x3A0008, 0xB4051C, 0xFF2E42, 0xFFB0A8, 0xFFFFFF); break;
+                case GearMat.Emerald: g.Ball = Shine(Finish.Gem, 0x012E1E, 0x058A54, 0x22E08E, 0xB4FFDC, 0xFFFFFF); break;
+                case GearMat.Sapphire: g.Ball = Shine(Finish.Gem, 0x020C4A, 0x0D3CC4, 0x3C8CFF, 0xBCE0FF, 0xFFFFFF); break;
+                case GearMat.Topaz: g.Ball = Shine(Finish.Gem, 0x5A2200, 0xD87800, 0xFFC52E, 0xFFF1A8, 0xFFFFFF); break;
+                case GearMat.Pearl: g.Ball = Shine(Finish.Pearl, 0x6E6480, 0xC0B6C8, 0xF4ECEA, 0xFFFAF2, 0xFFFFFF); break;
+                case GearMat.Lava: g.Ball = Shine(Finish.Metal, 0x120304, 0x3A0A06, 0x8A2408, 0xFF8A20, 0xFFE9A0); break;
+                case GearMat.StormOrb: g.Ball = Shine(Finish.Glow, 0x1A0A6A, 0x5A2BE8, 0x9A6BFF, 0xA8F0FF, 0xFFFFFF); g.Inlay = Shine(Finish.Glow, 0x6FB8FF, 0xB4F4FF, 0xE8FDFF, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Swirl; break;
+                case GearMat.DragonPearl: g.Ball = Shine(Finish.Glow, 0x8A2E00, 0xF08A10, 0xFFCB3C, 0xFFF2B0, 0xFFFFFF); g.Inlay = Shine(Finish.Glow, 0xFFB030, 0xFFE070, 0xFFF6C8, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Swirl; break;
+                case GearMat.SilkRed: g.Ball = Shine(Finish.Silk, 0x3C0208, 0x960A16, 0xDC2026, 0xFF6A58, 0xFFD2BC); g.Inlay = gold; g.Pattern = GearPattern.Clouds; break;
+                case GearMat.SilkGold: g.Ball = Shine(Finish.Silk, 0x5C2A02, 0xB86C08, 0xF0B01E, 0xFFDC6A, 0xFFF9D6); g.Inlay = Shine(Finish.Metal, 0x4A0206, 0xA00C10, 0xE03024, 0xFF9A68, 0xFFF2DC); g.Pattern = GearPattern.Scales; break;
+                case GearMat.SilkJade: g.Ball = Shine(Finish.Silk, 0x02382C, 0x0A8464, 0x2CCB9C, 0x92F6D2, 0xF0FFF8); g.Inlay = Shine(Finish.Metal, 0x3A6A50, 0xA8D8B8, 0xE8FFE8, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Waves; break;
+                case GearMat.SilkAstral: g.Ball = Shine(Finish.Silk, 0x0C0438, 0x34128E, 0x6E34DC, 0xB88CFF, 0xF2E4FF); g.Inlay = Shine(Finish.Metal, 0x2C5CB0, 0x86D8FF, 0xE4FAFF, 0xFFFFFF, 0xFFFFFF); g.Pattern = GearPattern.Stars; break;
+                case GearMat.GoldThread: g.Ball = Shine(Finish.Metal, 0x4A2204, 0xB0700E, 0xF6C850, 0xFFF0A8, 0xFFFFF4); break;
+                case GearMat.Flame: g.Ball = Shine(Finish.Glow, 0xB01800, 0xFF5A0C, 0xFFA024, 0xFFE070, 0xFFFFE8); g.Bright = true; break;
+                case GearMat.Jade: g.Ball = Shine(Finish.Gem, 0x064A34, 0x18A878, 0x58F0BC, 0xD0FFEC, 0xFFFFFF); break;
+                case GearMat.Storm: g.Ball = Shine(Finish.Glow, 0x2A6AE0, 0x5CC0FF, 0xB0F0FF, 0xEEFDFF, 0xFFFFFF); g.Bright = true; break;
+                default: g.Ball = Shine(Finish.Glow, 0x7A3CE0, 0xC084FF, 0xF0C8FF, 0xFFF4FF, 0xFFFFFF); g.Bright = true; break;
             }
             if (g.Inlay == null) g.Inlay = g.Ball;
             if (m >= GearMat.SilkRed && m <= GearMat.SilkAstral) g.Relief = 0.6f;
@@ -158,7 +185,7 @@ namespace DesktopDragon3D
         }
 
         // Lights a ball in a studio: a big soft window up left, a rim strip on the right, a dark horizon, a warm floor.
-        private static int[] Paint(Finish finish, params int[] ramp)
+        private static int[] Shine(Finish finish, params int[] ramp)
         {
             int n = BallSize;
             int[] px = new int[n * n];
@@ -868,6 +895,47 @@ namespace DesktopDragon3D
                     }
         }
 
+        // A painted skin given point by point on screen: rows of "across" points. round: it closes to a tube, whose inside nobody sees.
+        // u, v: the place of every point in the picture, in its pixels.
+        public unsafe void AddSkin(GearMaterial skin, V3[] points, float[] u, float[] v, int first, int across, int rows, bool round, float shade)
+        {
+            int n = across * rows;
+            if (_moved.Length < n) _moved = new Moved[n * 2];
+            for (int j = 0; j < rows; j++)
+            {
+                V3 mid = new V3();
+                if (round) { for (int i = 0; i < across - 1; i++) mid = mid + points[first + j * across + i]; mid = mid * (1f / (across - 1)); }
+                float vote = 0f;
+                for (int i = 0; i < across; i++)
+                {
+                    int at = j * across + i, w = across - 1;
+                    int left = round ? (i + w - 1) % w : Math.Max(0, i - 1), right = round ? (i + 1) % w : Math.Min(w, i + 1);
+                    V3 p = points[first + at];
+                    V3 du = points[first + Math.Min(rows - 1, j + 1) * across + i] - points[first + Math.Max(0, j - 1) * across + i];
+                    V3 dv = points[first + j * across + right] - points[first + j * across + left];
+                    V3 nn = V3.Cross(du, dv).Unit();
+                    if (round) vote += V3.Dot(nn, p - mid);
+                    Moved m = new Moved();
+                    m.X = p.X; m.Y = p.Y; m.Z = p.Z;
+                    m.Nx = nn.X; m.Ny = nn.Y; m.Nz = nn.Z;
+                    m.U = u[first + at]; m.V = v[first + at];
+                    m.Shade = shade;
+                    _moved[at] = m;
+                }
+                if (vote < 0f) for (int i = 0; i < across; i++) { int at = j * across + i; _moved[at].Nx *= -1f; _moved[at].Ny *= -1f; _moved[at].Nz *= -1f; }
+            }
+            int whole = ++_smoothBase;
+            fixed (Moved* moved = _moved)
+                for (int j = 0; j < rows - 1; j++)
+                    for (int i = 0; i < across - 1; i++)
+                    {
+                        Moved* a = moved + j * across + i;
+                        if (round && a->Nz < 0f && a[1].Nz < 0f && a[across].Nz < 0f && a[across + 1].Nz < 0f) continue;
+                        Emit(a, a + 1, a + across + 1, skin, 0, 0f, whole);
+                        Emit(a, a + across + 1, a + across, skin, 0, 0f, whole);
+                    }
+        }
+
         private unsafe void Emit(Moved* a, Moved* b, Moved* c, GearMaterial mat, int part, float middleZ, int smooth)
         {
             if (_count == _tris.Length)
@@ -913,7 +981,7 @@ namespace DesktopDragon3D
                     t->U0 = a->U; t->U1 = b->U - a->U; t->U2 = c->U - a->U;
                     t->V0 = a->V; t->V1 = b->V - a->V; t->V2 = c->V - a->V;
                     t->Mip = 0;
-                    if (mat.Pattern != null)
+                    if (mat.Pattern != null || mat.Paint != null)
                     {
                         float ux = t->U1 * e->W1X + t->U2 * e->W2X, uy = t->U1 * e->W1Y + t->U2 * e->W2Y;
                         float vx = t->V1 * e->W1X + t->V2 * e->W2X, vy = t->V1 * e->W1Y + t->V2 * e->W2Y;
@@ -921,7 +989,8 @@ namespace DesktopDragon3D
                         float ku = lu > 1e-6f ? 1f / lu : 0f, kv = lv > 1e-6f ? 1f / lv : 0f;
                         t->TuX = ux * ku; t->TuY = uy * ku; t->TvX = vx * kv; t->TvY = vy * kv;
                         float dense = Math.Max(lu, lv) * 2f;     // seen once per pixel, not once per sample
-                        while (t->Mip < mat.Pattern.Mips.Length - 1 && dense > 1.45f) { t->Mip++; dense *= 0.5f; }
+                        int most = (mat.Paint ?? mat.Pattern.Mips).Length - 1;
+                        while (t->Mip < most && dense > 1.45f) { t->Mip++; dense *= 0.5f; }
                     }
                 }
                 _skins[_count] = mat;
@@ -1125,6 +1194,41 @@ namespace DesktopDragon3D
             }
         }
 
+        // Between four pixels of a picture, all four channels at once. fx, fy: 0..15.
+        private static uint Between(int[] px, int at, int wide, uint fx, uint fy)
+        {
+            uint a = (uint)px[at], b = (uint)px[at + 1], c = (uint)px[at + wide], d = (uint)px[at + wide + 1];
+            uint w11 = fx * fy, w10 = (fx << 4) - w11, w01 = (fy << 4) - w11, w00 = 256u - w11 - w10 - w01;
+            uint rb = (a & 0x00FF00FFu) * w00 + (b & 0x00FF00FFu) * w10 + (c & 0x00FF00FFu) * w01 + (d & 0x00FF00FFu) * w11;
+            uint ag = (a >> 8 & 0x00FF00FFu) * w00 + (b >> 8 & 0x00FF00FFu) * w10 + (c >> 8 & 0x00FF00FFu) * w01 + (d >> 8 & 0x00FF00FFu) * w11;
+            return rb >> 8 & 0x00FF00FFu | ag & 0xFF00FF00u;
+        }
+
+        private static uint Painted(ref Tri t, GearMaterial mat, float w1, float w2, float nx, float ny, float shade)
+        {
+            const int ball = GearMaterial.BallSize;
+            int wide = 1 << GearMaterial.PaintLog - t.Mip;
+            float shrink = 1f / (1 << t.Mip), u = (t.U0 + w1 * t.U1 + w2 * t.U2) * shrink, v = (t.V0 + w1 * t.V1 + w2 * t.V2) * shrink;
+            if (u < 0f) u = 0f; else if (u > wide - 2) u = wide - 2;
+            if (v < 0f) v = 0f; else if (v > wide - 2) v = wide - 2;
+            int iu = (int)u, iv = (int)v, at = iv * wide + iu;
+            uint fx = (uint)((u - iu) * 16f), fy = (uint)((v - iv) * 16f);
+            uint c = Between(mat.Paint[t.Mip], at, wide, fx, fy), m = Between(mat.Grain[t.Mip], at, wide, fx, fy);
+            float relief = mat.Relief * (1f / 128f), du = ((int)(m >> 16 & 255u) - 128) * relief, dv = ((int)(m >> 8 & 255u) - 128) * relief;
+            nx += du * t.TuX + dv * t.TvX;
+            ny += du * t.TuY + dv * t.TvY;
+            int bx = (int)((nx + 1f) * (ball * 0.5f)), by = (int)((ny + 1f) * (ball * 0.5f));
+            if (bx < 0) bx = 0; else if (bx >= ball) bx = ball - 1;
+            if (by < 0) by = 0; else if (by >= ball) by = ball - 1;
+            uint day = (uint)GearMaterial.Daylight[by * ball + bx], metal = m >> 24;
+            uint lit = (uint)(((day >> 24) * (255u - metal) + (day >> 16 & 255u) * metal) * shade), gleam = (day >> 8 & 255u) * (255u - metal) + (day & 255u) * metal;     // 255 * 128 and 255 * 255 = full
+            uint r = (c >> 16 & 255u), g = (c >> 8 & 255u), b = c & 255u, top = (r + g + b) / 3u + 40u;
+            r = ((r * lit) >> 15) + (gleam * (top + 24u) >> 16);
+            g = ((g * lit) >> 15) + (gleam * (top + 14u) >> 16);
+            b = ((b * lit) >> 15) + (gleam * top >> 16);
+            return (r > 255u ? 255u : r) << 16 | (g > 255u ? 255u : g) << 8 | (b > 255u ? 255u : b);
+        }
+
         // The colour of a triangle at a point in sample coordinates, which may lie a little outside of it.
         private static uint Colour(ref Edges e, ref Tri t, GearMaterial mat, float px, float py)
         {
@@ -1135,6 +1239,7 @@ namespace DesktopDragon3D
             if (w2 < 0f) w2 = 0f; else if (w2 > 1f - w1) w2 = 1f - w1;
             float nx = t.Nx0 + w1 * t.Nx1 + w2 * t.Nx2, ny = t.Ny0 + w1 * t.Ny1 + w2 * t.Ny2;
             float shade = t.S0 + w1 * t.S1 + w2 * t.S2;
+            if (mat.Paint != null) return Painted(ref t, mat, w1, w2, nx, ny, shade);
             uint mix = 0u;
             if (mat.Pattern != null)
             {

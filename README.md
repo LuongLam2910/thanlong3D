@@ -40,8 +40,9 @@
 - **Chọn linh thú trước, chọn đồ sau**: cửa hàng có năm thẻ *Thần Long*, *Phượng Hoàng*, *Xích Dương*, *Pikachu* và *Ngộ Không* ở trên cùng; bấm vào con nào thì hiện các mục của con đó, kèm ảnh món đồ mặc trên chính con đó.
   - **Thần Long**: *Tiến hóa, Skin, Phun lửa, Áo giáp, Áo choàng, Mũ, Mắt, Râu, Móng vuốt*.
   - **Phượng Hoàng**: *Tiến hóa, Bộ lông* (9 màu)*, Phun lửa, Áo giáp, Dải lụa, Vương miện, Mắt, Mào, Móng vuốt*.
-  - **Xích Dương**, **Pikachu** và **Ngộ Không**: *Tiến hóa, Phun lửa*.
-  - *Bộ lông, Áo giáp, Vương miện* là đồ riêng của phượng hoàng. *Dải lụa, Mắt, Mào, Móng vuốt* dùng chung với *Áo choàng, Mắt, Râu, Móng vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả năm con.
+  - **Xích Dương** và **Pikachu**: *Tiến hóa, Phun lửa*.
+  - **Ngộ Không**: *Tiến hóa, Chiến giáp, Thiết bổng, Kim cô và mũ, Áo choàng, Mắt, Mây*.
+  - *Bộ lông, Áo giáp, Vương miện* là đồ riêng của phượng hoàng. *Dải lụa, Mắt, Mào, Móng vuốt* dùng chung với *Áo choàng, Mắt, Râu, Móng vuốt* của rồng: đổi một lần, cả hai cùng mặc. Phun Lửa dùng chung cho cả năm con; trên tay Ngộ Không nó là *Thiết bổng*.
 - **Trang bị là mô hình 3D thật**: giáp, vương miện, hào quang, long châu là khối kim loại và đá quý có ánh sáng, phản chiếu; dải lụa bay theo chuyển động; vảy và lông vũ được chiếu sáng theo hướng quay của thân.
 - **Chọn hình dáng xuất chiến**: trong mục *Tiến hóa* (hoặc `MENU` → **Linh thú**), mỗi linh thú có công tắc riêng. Bật lên rồi bấm sao muốn dùng trong các sao đã đạt: con 3★ chọn được 1★, 2★, 3★; con 5★ chọn được cả năm. Chỉ đổi hình dáng và kích cỡ, sức mạnh PvP vẫn theo sao cao nhất. Tắt đi thì luôn ra sao cao nhất.
 - **Phòng Mặc Thử 3D**: Hỗ trợ cả cửa sổ lớn và cửa sổ thu nhỏ (**Thu nhỏ** / **Mở rộng**), cho phép click mặc thử bất kỳ món đồ hay hiệu ứng phun lửa nào lên linh thú bên cạnh trước khi đổi điểm. Nút **Mang ra màn hình** cho linh thú đang bay mặc nguyên bộ đang thử (cần đã sở hữu đồ, hoặc đang trong giờ dùng thử của mã quà tặng).
@@ -92,7 +93,14 @@
 | `E` | **Kim Giác Hoàn Chiêu**: trong 1 giây (5★: 1,25 giây), cầu lửa, lưới, tia sáng, sấm cầu và đạn khóa bay trúng dê đều dội ngược về người tung, mạnh như cũ; ai phun luồng lửa dài vào dê thì tự mất máu. Không phản được: núi lửa, cú lao, sao xoay, chiêu của dê khác và lửa thường | 6% | 9 giây |
 | `R` | **Vạn Dương Bôn Đằng**: phân thân thành 4 đợt, mỗi đợt 5 con dê lửa (5★: 6 con) húc liên tục về phía con trỏ, đẩy lùi và làm chậm; trúng đủ 4 đợt mất 50% máu | 20% | 22,5 giây |
 
-Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app. Ngộ Không đang dùng chiêu tạm.
+| Ngộ Không | Chiêu | Mana | Hồi chiêu |
+|:---:|:---|:---:|:---:|
+| `Q` | **Côn Khí Phá Không**: vung gậy đánh ra một luồng côn khí bay thẳng, mất 15% máu | 2% | 2 giây |
+| `W` | **Định Hải Thần Châm**: gậy khổng lồ từ trời giáng xuống một vùng, làm chậm 35% và mất 10% máu | 4% | 4,5 giây |
+| `E` | **Cân Đẩu Vân**: lộn nhào trên mây lướt về phía con trỏ, húc trúng mất 10% máu | 6% | 7 giây |
+| `R` | **Đại Náo Thiên Cung**: sáu cây gậy cắm thành vòng rồi gậy như ý to bằng cột trời giáng xuống giữa, làm choáng 0,7 giây và mất 50% máu | 20% | 22,5 giây |
+
+Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app.
 
 ### 6. 🔒 Kho Lưu Trữ Mã Hóa Kép Chống Hack (`DPAPI + AES-256 + HMAC-SHA256`)
 - Không dùng file `.cfg` dạng chữ: Toàn bộ dữ liệu cày điểm được niêm phong nhị phân bằng **Windows OS DPAPI khóa theo phần cứng máy & tài khoản Windows** kết hợp **AES-256-CBC + chữ ký HMAC-SHA256** và **chốt chống tua ngược trong Registry**, cùng bộ lọc chống Auto-Clicker / gói tin sát thương giả mạo.
@@ -154,8 +162,10 @@ Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app. Ng�
 | 4★ | Tề Thiên Đại Thánh | 30.000 |
 | 5★ | Huyền Giáp Đại Thánh | 90.000 |
 
-- **Đứng yên thì đứng thẳng, di chuyển thì chạy**: 24 khung hình, nhịp chân nhanh chậm theo quãng đường đi được. Quay sang trái thì lật ảnh.
-- **Đá** khi phun lửa hoặc tung chiêu PK; **nhảy** khi bật khiên, khi lên sao và khi rời tổ.
+- **Thân 3D có khớp xương**: đầu, cổ, sống lưng, vai, khuỷu, cổ tay, hông, gối và bàn chân đều gập, xoay được. Khi quay trái/phải, Ngộ Không xoay cả người qua phía người xem. Vạt giáp, dải lụa, đuôi, lông trĩ và áo choàng bay theo từng cú tăng tốc, phanh và đáp.
+- **Cưỡi cân đẩu vân**: rời tổ thì lộn một vòng rồi đáp xuống mây; mây lún theo sức nặng, để lại vệt khi bay nhanh. Về tổ thì mây tan và Ngộ Không ngồi xổm chống gậy. Lúc rảnh có múa gậy, che tay nhìn xa, gãi đầu, vác gậy nghỉ.
+- **Không phun lửa mà vung thiết bổng**: giữ chuột tấn công thì tung liên hoàn côn: bổ, quét, hất, đâm, xoay người. Mỗi đòn đánh ra một lưỡi côn khí theo gậy đang cầm: vàng, lửa, băng, ngọc, sét, tinh tú.
+- **Đồ riêng**: 8 *Chiến giáp*, 6 *Thiết bổng*, 5 *Kim cô, mũ*, 5 *Áo choàng*, 5 *Mắt* và 6 *Mây*. Chiến giáp, mũ và mây chỉ đổi hình dáng, không cộng sức mạnh. Thiết bổng, áo choàng và mắt dùng chung với *Phun lửa, Áo choàng, Mắt* của các con khác, giữ nguyên chỉ số.
 - **PvP**: mạnh bằng Thần Long cùng sao. Bạn bè dùng bản cũ chưa có Ngộ Không sẽ thấy một con rồng cùng sao.
 
 ---
@@ -196,7 +206,15 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `GoatMascot.cs`: Bảng sao của Xích Dương và bộ dựng hình theo khớp: đầu, thân, đuôi, bốn chân biết gập khi chạy.
 - `PictureMascot.cs`: Bộ phát khung hình dùng chung cho các linh thú làm bằng ảnh vẽ sẵn: đứng, chạy, lật ảnh khi quay sang trái.
 - `PikachuMascot.cs`: Bảng sao của Pikachu và phần chuyển động 2.5D: quay người, nhún, lướt, bay và tia điện theo từng sao.
-- `WukongMascot.cs`: Bảng sao của Ngộ Không: một ảnh đứng, 24 ảnh chạy, 24 ảnh đá và 24 ảnh nhảy cho mỗi sao.
+- `WukongMascot.cs`: Bảng sao của Ngộ Không, chọn động tác theo tình huống và vẽ ra màn hình.
+- `WukongRig.cs`: Số đo thân thể từng sao, vị trí các mảnh trên ảnh da và 8 màu chiến giáp.
+- `WukongBody.cs`: Xương, khớp tự tính góc theo tay chân, lớp da 3D, vải, đuôi và lông trĩ.
+- `WukongMoves.cs`: Các động tác (đứng, bay, múa gậy, năm đòn côn, chạy, nhảy, ngồi, ngủ) và cách nối mượt giữa chúng.
+- `WukongGear.cs`: Kim cô, mũ phượng và sáu cây thiết bổng bằng kim loại.
+- `WukongAttack.cs`: Liên hoàn côn, lưỡi côn khí và vệt sáng của gậy.
+- `WukongSkills.cs`: Hình ảnh bốn chiêu PK: côn khí, gậy khổng lồ, vòng gậy và cú lướt mây.
+- `WukongFlight.cs`: Cân đẩu vân: lộn lên mây, nhún theo lò xo, vệt mây và vệt gió.
+- `CloudBank.cs`: Dựng đám mây 3D có ánh sáng từ nhiều khối tròn hòa vào nhau.
 - `MascotTurn.cs`: Quay đầu trái/phải của rồng, phượng hoàng và dê: đầu vòng qua phía người xem, cổ, thân và đuôi lần lượt theo sau; dựng khối cho ảnh phẳng trong lúc quay.
 - `MascotCatalog.cs`: Danh sách linh thú dùng chung (tên, EXP, kích cỡ, bộ dựng hình). Thêm linh thú mới thì bắt đầu từ đây.
 - `Gear3D.cs`: Bộ dựng khối 3D cho trang bị: lưới tam giác, vật liệu (vàng, thép, đá quý, lụa) và ánh sáng.
@@ -226,4 +244,4 @@ Lệnh này build, ký, commit và đẩy tag `v1.2.0`. GitHub Actions sẽ đư
 - `DesktopDragon.cs`: Bộ dựng lưới Spine-3D 76 trạm, bộ hòa trộn Phun Lửa 3D HDR, cơ chế dí & kéo con lăn phun lửa và điều phối ứng dụng.
 - `AppUpdater.cs`: Kiểm tra, tải phần khác biệt, kiểm chữ ký và thay file khi có bản mới.
 - `release.ps1`, `release/`: Phát hành và ký bản mới.
-- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu.png` (1★) và `pikachu_{2..5}.png`. Ngộ Không có `wukong_idle_{1..5}.png` và các khung xếp 6 × 4 trong `wukong_{run|kick|jump}_{1..5}.jpg` cùng `_alpha.png`.
+- `assets/`: Toàn bộ tài nguyên kết cấu 3D độ phân giải cao. Ảnh phượng hoàng đặt tên `phoenix_{head|body|wing|tail|leg|portrait}_{1..5}.png`, ảnh Xích Dương đặt tên `goat_{head|body|tail|leg_front|leg_back|portrait}_{1..5}.png`. Pikachu có `pikachu.png` (1★) và `pikachu_{2..5}.png`. Ngộ Không có `wukong_idle_{1..5}.png` (ảnh chân dung), `wukong_skin_{1..5}.png` (da phủ lên khối 3D) và `wukong_mask_{1..5}.png` (vùng đổi màu của chiến giáp). `wukong_{run|kick|jump}_{1..5}` là ảnh của bản cũ, không còn được đóng vào exe.

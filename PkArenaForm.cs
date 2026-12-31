@@ -306,7 +306,7 @@ namespace DesktopDragon3D
             NativeMethods.POINT at;
             NativeMethods.GetCursorPos(out at);
             _cursor = new Point(at.X - screen.Left, at.Y - screen.Top);
-            Notice("Chuột: linh thú bay theo  •  Giữ chuột trái: phun lửa  •  Q W E R: chiêu  •  B: về tổ  •  Esc: tắt PK", 7f);
+            Notice("Chuột: linh thú bay theo  •  Giữ chuột trái: tấn công  •  Q W E R: chiêu  •  B: về tổ  •  Esc: tắt PK", 7f);
         }
 
         private const float PerchDrop = 26f;    // the mascot rests a little below the middle of its nest

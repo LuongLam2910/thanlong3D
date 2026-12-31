@@ -65,6 +65,7 @@ namespace DesktopDragon3D
         public Color Glow = Color.FromArgb(255, 150, 60);
         public int Flame;                       // 0-1 lửa, 2 tàn lửa, 3 băng, 4 mảnh băng, 5 lửa ngọc, 6 sấm tím, 7 tinh hà
         public bool WearsBreath;                // đổi màu theo Phun Lửa đang mặc
+        public bool Staff;                      // côn pháp của Ngộ Không: côn khí và gậy khổng lồ thay cho lửa, đổi màu theo gậy đang cầm
 
         // Phần sát thương của mỗi viên đạn, mỗi nhịp của luồng lửa, hoặc mỗi lần một ngôi sao quét qua.
         public float PowerPerHit
@@ -280,22 +281,22 @@ namespace DesktopDragon3D
             Pikachu[3].Better(delegate(MascotSkill s) { s.Radius = 62f; s.Range = 940f; s.Turn = 50f; })
         };
 
-        // ------------------------------------------------------------ chiêu tạm
+        // ------------------------------------------------------------ Ngộ Không: côn pháp
 
-        private static readonly MascotSkill[] Wukong = Temporary(Flame, 0);
+        private static readonly MascotSkill[] Wukong = StaffArts(Color.FromArgb(255, 196, 78));
 
-        private static MascotSkill[] Temporary(Color glow, int flame)
+        private static MascotSkill[] StaffArts(Color glow)
         {
             return new MascotSkill[]
             {
-                new MascotSkill { Name = "Chiêu 1 (tạm)", Info = "Phun một viên lửa bay thẳng, mất 15% máu.", Shape = SkillShape.Bolt,
-                    Cooldown = 2f, Mana = 0.02f, Power = 0.15f, Range = 780f, Radius = 30f, Speed = 900f, Glow = glow, Flame = flame },
-                new MascotSkill { Name = "Chiêu 2 (tạm)", Info = "Gọi lửa giáng xuống một vùng, làm chậm và mất 10% máu.", Shape = SkillShape.Blast,
-                    Cooldown = 4.5f, Mana = 0.04f, Power = 0.10f, Range = 620f, Radius = 130f, Delay = 0.55f, Slow = 0.35f, SlowFor = 1.5f, Glow = glow, Flame = flame },
-                new MascotSkill { Name = "Chiêu 3 (tạm)", Info = "Lao nhanh về phía con trỏ, húc trúng mất 10% máu.", Shape = SkillShape.Dash,
-                    Cooldown = 7f, Mana = 0.06f, Power = 0.10f, Range = 360f, Radius = 40f, Speed = 1300f, Glow = glow, Flame = flame },
-                new MascotSkill { Name = "Chiêu 4 (tạm)", Info = "Chiêu cuối: vụ nổ lớn, làm choáng và mất 50% máu.", Shape = SkillShape.Blast,
-                    Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 700f, Radius = 230f, Delay = 0.95f, Stun = 0.7f, Glow = glow, Flame = flame }
+                new MascotSkill { Name = "Côn Khí Phá Không", Info = "Vung gậy đánh ra một luồng côn khí bay thẳng, mất 15% máu.", Shape = SkillShape.Bolt,
+                    Cooldown = 2f, Mana = 0.02f, Power = 0.15f, Range = 780f, Radius = 30f, Speed = 900f, Glow = glow, Staff = true },
+                new MascotSkill { Name = "Định Hải Thần Châm", Info = "Gậy khổng lồ từ trời giáng xuống một vùng, làm chậm và mất 10% máu.", Shape = SkillShape.Blast,
+                    Cooldown = 4.5f, Mana = 0.04f, Power = 0.10f, Range = 620f, Radius = 130f, Delay = 0.55f, Slow = 0.35f, SlowFor = 1.5f, Glow = glow, Staff = true },
+                new MascotSkill { Name = "Cân Đẩu Vân", Info = "Lộn nhào lên mây lướt về phía con trỏ, húc trúng mất 10% máu.", Shape = SkillShape.Dash,
+                    Cooldown = 7f, Mana = 0.06f, Power = 0.10f, Range = 360f, Radius = 40f, Speed = 1300f, Glow = glow, Staff = true },
+                new MascotSkill { Name = "Đại Náo Thiên Cung", Info = "Chiêu cuối: gậy như ý dài đến tận trời quật nát một vùng lớn, làm choáng và mất 50% máu.", Shape = SkillShape.Blast,
+                    Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 700f, Radius = 230f, Delay = 0.95f, Stun = 0.7f, Glow = glow, Staff = true }
             };
         }
 
@@ -334,6 +335,7 @@ namespace DesktopDragon3D
 
         public static Color GlowOf(MascotSkill skill, int breathCode)
         {
+            if (skill.Staff) return WukongRenderer.ElementColour(breathCode);
             if (!skill.WearsBreath) return skill.Glow;
             switch (breathCode)
             {

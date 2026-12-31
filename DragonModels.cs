@@ -662,12 +662,15 @@ namespace DesktopDragon3D
         Claws = 7,
         PhoenixPlumage = 8,
         PhoenixArmor = 9,
-        PhoenixCrown = 10
+        PhoenixCrown = 10,
+        WukongOutfit = 11,
+        WukongCrown = 12,
+        WukongCloud = 13
     }
 
     internal sealed class ShopItemDef
     {
-        public int AtlasIndex;      // tile in the two sheets of pictures; phoenix gear shares a tile with the dragon's piece
+        public int AtlasIndex;      // tile in the sheets of pictures, one sheet for each of the three that wear gear; the same number may be another piece there
         public string Id;
         public EquipCategory Category;
         public string Name;
@@ -779,7 +782,31 @@ namespace DesktopDragon3D
             Items.Add(new ShopItemDef(27, "plumecrown_azure",  EquipCategory.PhoenixCrown, "Phượng Miện Đế Vương", "Miện hoàng đế rủ chuỗi ngọc châu đẳng cấp!", 12000, 3, Color.FromArgb(255, 220, 80)));
             Items.Add(new ShopItemDef(28, "plumecrown_ember",  EquipCategory.PhoenixCrown, "Thần Miện Thái Dương", "Vương miện 5 đỉnh thái dương tỏa hào quang!", 45000, 4, Color.FromArgb(230, 110, 255)));
 
+            // NGỘ KHÔNG'S GEAR: outfits, crowns and clouds. His staffs are the breath weapons of the others, under names of their own.
+            Items.Add(new ShopItemDef(0,  "wk_outfit_star",   EquipCategory.WukongOutfit, "Chiến Bào Theo Sao",     "Y phục vốn có, đổi theo từng sao từ Thạch Hầu đến Đại Thánh.", 0, 0, Color.FromArgb(255, 196, 90)));
+            Items.Add(new ShopItemDef(1,  "wk_outfit_flame",  EquipCategory.WukongOutfit, "Hỏa Diệm Sơn",           "Lụa đỏ và giáp nung như vừa bước ra từ Hỏa Diệm Sơn.", 400, 1, Color.FromArgb(245, 78, 48)));
+            Items.Add(new ShopItemDef(2,  "wk_outfit_silver", EquipCategory.WukongOutfit, "Bạch Long Ngân Giáp",    "Giáp bạc, áo trắng, lụa lam của Đông Hải Long Cung.", 2500, 2, Color.FromArgb(205, 224, 250)));
+            Items.Add(new ShopItemDef(3,  "wk_outfit_jade",   EquipCategory.WukongOutfit, "Hoa Quả Sơn Ngọc Bào",   "Ngọc bích viền vàng, linh khí của Hoa Quả Sơn.", 6500, 3, Color.FromArgb(60, 226, 172)));
+            Items.Add(new ShopItemDef(4,  "wk_outfit_ice",    EquipCategory.WukongOutfit, "Hàn Băng Chiến Giáp",    "Giáp băng lam lấp lánh, lụa xanh lạnh như tuyết.", 15000, 4, Color.FromArgb(100, 212, 255)));
+            Items.Add(new ShopItemDef(5,  "wk_outfit_violet", EquipCategory.WukongOutfit, "Tử Kim Tiên Giáp",       "Tím ngân hà viền tử kim, dáng vẻ bậc tiên trên trời.", 35000, 5, Color.FromArgb(182, 104, 255)));
+            Items.Add(new ShopItemDef(6,  "wk_outfit_black",  EquipCategory.WukongOutfit, "Hắc Ma Lục Nhĩ",         "Giáp đen viền dung nham của Lục Nhĩ Mỹ Hầu.", 75000, 6, Color.FromArgb(255, 150, 50)));
+            Items.Add(new ShopItemDef(7,  "wk_outfit_gold",   EquipCategory.WukongOutfit, "Đấu Chiến Thắng Phật",   "Toàn thân vàng ròng, hào quang của Đấu Chiến Thắng Phật.", 160000, 7, Color.FromArgb(255, 222, 96)));
+
+            Items.Add(new ShopItemDef(24, "wk_crown_star",    EquipCategory.WukongCrown, "Theo Sao",               "Mũ vốn có: từ 3★ có kim cô, 5★ có lông trĩ.", 0, 0, Color.FromArgb(160, 160, 175)));
+            Items.Add(new ShopItemDef(25, "wk_crown_circlet", EquipCategory.WukongCrown, "Kim Cô",                 "Vòng vàng cuộn mây trên trán, nạm hồng ngọc.", 350, 1, Color.FromArgb(255, 206, 76)));
+            Items.Add(new ShopItemDef(26, "wk_crown_phoenix", EquipCategory.WukongCrown, "Phượng Sí Tử Kim Quan",  "Mũ cánh phượng cắm hai lông trĩ dài tung bay!", 2800, 2, Color.FromArgb(255, 176, 60)));
+            Items.Add(new ShopItemDef(27, "wk_crown_war",     EquipCategory.WukongCrown, "Mũ Thiên Tướng",         "Mũ chiến cánh thép nạm ngọc lam của thiên binh.", 12000, 3, Color.FromArgb(95, 225, 255)));
+            Items.Add(new ShopItemDef(28, "wk_crown_sun",     EquipCategory.WukongCrown, "Thái Dương Thần Miện",   "Vương miện lửa vàng và thạch anh tím.", 45000, 4, Color.FromArgb(230, 110, 255)));
+
+            Items.Add(new ShopItemDef(34, "wk_cloud_gold",    EquipCategory.WukongCloud, "Cân Đẩu Vân",            "Mây vàng một bước vạn dặm.", 0, 0, Color.FromArgb(255, 210, 100)));
+            Items.Add(new ShopItemDef(35, "wk_cloud_white",   EquipCategory.WukongCloud, "Bạch Vân",               "Mây trắng ánh lam nhẹ như sương sớm.", 300, 1, Color.FromArgb(205, 226, 255)));
+            Items.Add(new ShopItemDef(36, "wk_cloud_fire",    EquipCategory.WukongCloud, "Hỏa Vân",                "Mây lửa đỏ cam cuồn cuộn dưới chân.", 2200, 2, Color.FromArgb(255, 112, 52)));
+            Items.Add(new ShopItemDef(37, "wk_cloud_jade",    EquipCategory.WukongCloud, "Thanh Vân",              "Mây ngọc bích mang linh khí núi rừng.", 8000, 3, Color.FromArgb(70, 226, 172)));
+            Items.Add(new ShopItemDef(38, "wk_cloud_violet",  EquipCategory.WukongCloud, "Tử Vân",                 "Mây tím của tiên giới lúc hoàng hôn.", 20000, 4, Color.FromArgb(172, 104, 255)));
+            Items.Add(new ShopItemDef(39, "wk_cloud_rainbow", EquipCategory.WukongCloud, "Thất Sắc Tường Vân",     "Mây bảy sắc đổi màu theo từng nhịp bay!", 45000, 5, Color.FromArgb(255, 170, 220)));
+
             NamePhoenixGear();
+            NameWukongGear();
         }
 
         private static readonly EquipCategory[] DragonCategories = new EquipCategory[]
@@ -796,10 +823,16 @@ namespace DesktopDragon3D
 
         private static readonly EquipCategory[] BreathOnly = new EquipCategory[] { EquipCategory.Breath };
 
-        // What a mascot can wear. The phoenix has feathers, armor and crowns of its own; the rest it shares with the dragon.
+        private static readonly EquipCategory[] WukongCategories = new EquipCategory[]
+        {
+            EquipCategory.WukongOutfit, EquipCategory.Breath, EquipCategory.WukongCrown, EquipCategory.Robe,
+            EquipCategory.Eyes, EquipCategory.WukongCloud
+        };
+
+        // What a mascot can wear. The phoenix and Ngộ Không have some kinds of their own; the rest they share with the dragon.
         public static EquipCategory[] GetCategories(MascotKind kind)
         {
-            return kind == MascotKind.Phoenix ? PhoenixCategories : kind == MascotKind.Dragon ? DragonCategories : BreathOnly;
+            return kind == MascotKind.Phoenix ? PhoenixCategories : kind == MascotKind.Dragon ? DragonCategories : kind == MascotKind.Wukong ? WukongCategories : BreathOnly;
         }
 
         public static bool IsWornBy(EquipCategory cat, MascotKind kind)
@@ -833,16 +866,45 @@ namespace DesktopDragon3D
             On("claw_sovereign", "Vuốt Phượng Châu Đế Tôn", "Đôi chân quắp Phượng Châu hoàng kim!");
         }
 
+        // The same for Ngộ Không: what is fire for the others is a staff in his hands.
+        private static readonly Dictionary<string, string[]> WukongTexts = new Dictionary<string, string[]>();
+        private static void OnWukong(string id, string name, string description) { WukongTexts[id] = new string[] { name, description }; }
+
+        private static void NameWukongGear()
+        {
+            OnWukong("breath_ember", "Thiết Bổng Theo Sao", "Từ gậy gỗ của Thạch Hầu đến gậy vàng của Đại Thánh.");
+            OnWukong("breath_crimson", "Hỏa Diệm Thần Bổng", "Gậy sơn son đầu dung nham, mỗi đòn cuốn theo lửa.");
+            OnWukong("breath_frost", "Hàn Băng Côn", "Gậy băng tinh, côn khí mang gai băng buốt giá.");
+            OnWukong("breath_jade", "Thanh Long Bổng", "Gậy ngọc bích có rồng vàng quấn quanh.");
+            OnWukong("breath_lightning", "Lôi Đình Côn", "Gậy thép lam, mỗi đòn đánh ra tia sét.");
+            OnWukong("breath_cosmic", "Định Hải Thần Châm", "Gậy tinh hà trấn biển, côn khí rắc đầy sao!");
+            OnWukong("robe_none", "Không khoác áo", "Để lộ trọn bộ giáp sau lưng.");
+            OnWukong("robe_red", "Hồng Vân Chiến Bào", "Áo choàng đỏ thêu mây vàng tung bay sau lưng.");
+            OnWukong("robe_emperor", "Tề Thiên Hoàng Bào", "Áo choàng vàng kim của Tề Thiên Đại Thánh!");
+            OnWukong("robe_jade", "Bích Ngọc Tiên Bào", "Áo choàng ngọc bích nhẹ như sương tiên giới.");
+            OnWukong("robe_astral", "Tinh Không Thần Bào", "Áo choàng tím ngân hà lấm tấm sao băng!");
+            OnWukong("eye_default", "Mắt Tự Nhiên", "Ánh mắt sắc của Mỹ Hầu Vương.");
+            OnWukong("eye_fire", "Hỏa Nhãn Kim Tinh", "Luyện trong lò Bát Quái, nhìn thấu yêu ma!");
+        }
+
+        private static string[] OwnTexts(ShopItemDef item, MascotKind kind)
+        {
+            string[] t = null;
+            if (kind == MascotKind.Phoenix) PhoenixTexts.TryGetValue(item.Id, out t);
+            else if (kind == MascotKind.Wukong) WukongTexts.TryGetValue(item.Id, out t);
+            return t;
+        }
+
         public static string NameFor(ShopItemDef item, MascotKind kind)
         {
-            string[] t;
-            return kind == MascotKind.Phoenix && PhoenixTexts.TryGetValue(item.Id, out t) ? t[0] : item.Name;
+            string[] t = OwnTexts(item, kind);
+            return t != null ? t[0] : item.Name;
         }
 
         public static string DescriptionFor(ShopItemDef item, MascotKind kind)
         {
-            string[] t;
-            return kind == MascotKind.Phoenix && PhoenixTexts.TryGetValue(item.Id, out t) ? t[1] : item.Description;
+            string[] t = OwnTexts(item, kind);
+            return t != null ? t[1] : item.Description;
         }
 
         public static ShopItemDef Find(string id)
@@ -879,6 +941,9 @@ namespace DesktopDragon3D
                 case EquipCategory.Claws:          return "claw_sovereign";
                 case EquipCategory.PhoenixPlumage: return "plume_ice";
                 case EquipCategory.PhoenixArmor:   return "wingarmor_gold";
+                case EquipCategory.WukongOutfit:   return "wk_outfit_gold";
+                case EquipCategory.WukongCrown:    return "wk_crown_phoenix";
+                case EquipCategory.WukongCloud:    return "wk_cloud_gold";
                 default:                           return "plumecrown_gold";
             }
         }
@@ -889,7 +954,7 @@ namespace DesktopDragon3D
             switch (cat)
             {
                 case EquipCategory.Skin:     return "Skin";
-                case EquipCategory.Breath:   return "Phun lửa";
+                case EquipCategory.Breath:   return kind == MascotKind.Wukong ? "Thiết bổng" : "Phun lửa";
                 case EquipCategory.Armor:    return "Áo giáp";
                 case EquipCategory.Robe:     return bird ? "Dải lụa" : "Áo choàng";
                 case EquipCategory.Hat:      return "Mũ";
@@ -899,6 +964,9 @@ namespace DesktopDragon3D
                 case EquipCategory.PhoenixPlumage: return "Bộ lông";
                 case EquipCategory.PhoenixArmor:   return "Áo giáp";
                 case EquipCategory.PhoenixCrown:   return "Vương miện";
+                case EquipCategory.WukongOutfit:   return "Chiến giáp";
+                case EquipCategory.WukongCrown:    return "Kim cô, mũ";
+                case EquipCategory.WukongCloud:    return "Mây";
                 default: return cat.ToString();
             }
         }
@@ -915,17 +983,18 @@ namespace DesktopDragon3D
         public int EyeCode;
         public int WhiskerCode;
         public int ClawCode;
+        public int CloudCode;       // what Ngộ Không rides on
 
         // What this mascot shows of everything the user has equipped.
         public static DragonVisualLoadout FromDictionary(Dictionary<EquipCategory, string> map, RealmInfo realm, MascotKind kind)
         {
-            bool bird = kind == MascotKind.Phoenix;
+            bool bird = kind == MascotKind.Phoenix, ape = kind == MascotKind.Wukong;
             DragonVisualLoadout l = new DragonVisualLoadout();
             l.PaletteIdx = realm.DefaultPaletteIndex;
 
-            ShopItemDef sSkin = GetFromMap(map, bird ? EquipCategory.PhoenixPlumage : EquipCategory.Skin);
+            ShopItemDef sSkin = GetFromMap(map, bird ? EquipCategory.PhoenixPlumage : ape ? EquipCategory.WukongOutfit : EquipCategory.Skin);
             if (sSkin != null && sSkin.VisualCode >= 0) l.SkinCode = sSkin.VisualCode;
-            if (!bird && sSkin != null && sSkin.VisualCode >= 0) l.PaletteIdx = sSkin.VisualCode;
+            if (!bird && !ape && sSkin != null && sSkin.VisualCode >= 0) l.PaletteIdx = sSkin.VisualCode;
 
             ShopItemDef sBreath = GetFromMap(map, EquipCategory.Breath);
             l.BreathCode = (sBreath != null) ? sBreath.VisualCode : 0;
@@ -936,7 +1005,7 @@ namespace DesktopDragon3D
             ShopItemDef sRobe = GetFromMap(map, EquipCategory.Robe);
             l.RobeCode = (sRobe != null) ? sRobe.VisualCode : 0;
 
-            ShopItemDef sHat = GetFromMap(map, bird ? EquipCategory.PhoenixCrown : EquipCategory.Hat);
+            ShopItemDef sHat = GetFromMap(map, bird ? EquipCategory.PhoenixCrown : ape ? EquipCategory.WukongCrown : EquipCategory.Hat);
             l.HatCode = (sHat != null) ? sHat.VisualCode : 0;
 
             ShopItemDef sEye = GetFromMap(map, EquipCategory.Eyes);
@@ -948,6 +1017,8 @@ namespace DesktopDragon3D
             ShopItemDef sClaw = GetFromMap(map, EquipCategory.Claws);
             l.ClawCode = (sClaw != null) ? sClaw.VisualCode : 0;
 
+            ShopItemDef sCloud = GetFromMap(map, EquipCategory.WukongCloud);
+            l.CloudCode = (sCloud != null) ? sCloud.VisualCode : 0;
 
             return l;
         }
@@ -1671,6 +1742,7 @@ namespace DesktopDragon3D
         private const int IconTiles = 48;       // 8 x 6 on each sheet
         private readonly Bitmap[] _dragonCards = new Bitmap[IconTiles], _dragonTabs = new Bitmap[IconTiles];
         private readonly Bitmap[] _phoenixCards = new Bitmap[IconTiles], _phoenixTabs = new Bitmap[IconTiles];
+        private readonly Bitmap[] _wukongCards = new Bitmap[IconTiles], _wukongTabs = new Bitmap[IconTiles];
         private readonly Dictionary<int, PhoenixStageArt> _phoenix = new Dictionary<int, PhoenixStageArt>();
         private readonly Dictionary<int, Bitmap> _phoenixPortraits = new Dictionary<int, Bitmap>();
         private readonly Bitmap[] _dragonPortraits = new Bitmap[DragonCatalog.MaxStar];
@@ -1679,7 +1751,6 @@ namespace DesktopDragon3D
         private readonly Bitmap[] _pikachuStars = new Bitmap[PikachuCatalog.MaxStar];
         private readonly bool[] _pikachuFacesLeft = new bool[PikachuCatalog.MaxStar];
         private readonly Bitmap[] _pikachuPortraits = new Bitmap[PikachuCatalog.MaxStar];
-        private readonly Dictionary<int, WukongStageArt> _wukong = new Dictionary<int, WukongStageArt>();
         private readonly Bitmap[] _wukongPortraits = new Bitmap[WukongCatalog.MaxStar], _wukongFaces = new Bitmap[WukongCatalog.MaxStar];
 
         // Small full-body picture of the dragon at a given star (1★..5★), for cards and star tiles.
@@ -1756,49 +1827,15 @@ namespace DesktopDragon3D
         public Bitmap GetWukongPortrait(int star)
         {
             int idx = Math.Max(1, Math.Min(WukongCatalog.MaxStar, star)) - 1;
-            if (_wukongPortraits[idx] == null) _wukongPortraits[idx] = WukongStageArt.MakePortrait(idx + 1);
+            if (_wukongPortraits[idx] == null) _wukongPortraits[idx] = WukongPictures.MakePortrait(idx + 1);
             return _wukongPortraits[idx];
         }
 
         public Bitmap GetWukongFace(int star)
         {
             int idx = Math.Max(1, Math.Min(WukongCatalog.MaxStar, star)) - 1;
-            if (_wukongFaces[idx] == null) _wukongFaces[idx] = WukongStageArt.MakeFace(idx + 1);
+            if (_wukongFaces[idx] == null) _wukongFaces[idx] = WukongPictures.MakeFace(idx + 1);
             return _wukongFaces[idx];
-        }
-
-        // The pictures of one star, loaded on first use and thrown away like those of the goat below.
-        public WukongStageArt GetWukongArt(int star)
-        {
-            int now = Environment.TickCount;
-            WukongStageArt art;
-            if (!_wukong.TryGetValue(star, out art))
-            {
-                if (_wukong.Count >= 3)
-                {
-                    foreach (int old in new List<int>(_wukong.Keys))
-                    {
-                        if (unchecked(now - _wukong[old].LastUsed) < 5000) continue;
-                        _wukong[old].Dispose();
-                        _wukong.Remove(old);
-                    }
-                }
-                _wukong[star] = art = new WukongStageArt(star);
-            }
-            art.LastUsed = now;
-            art.DropUnusedMoves();
-            if (_wukong.Count > 1)
-            {
-                // Stars that were only looked at in the shop.
-                foreach (KeyValuePair<int, WukongStageArt> kv in _wukong)
-                {
-                    if (unchecked(now - kv.Value.LastUsed) < 60000) continue;
-                    kv.Value.Dispose();
-                    _wukong.Remove(kv.Key);
-                    break;      // the next one goes with the next picture
-                }
-            }
-            return art;
         }
 
         // Body parts of one star of the goat, loaded on first use. Ask again for every frame instead of keeping
@@ -1857,14 +1894,14 @@ namespace DesktopDragon3D
         // Picture of a shop item as this mascot wears it: 80 x 80 for the cards, 22 x 22 for the tabs.
         public Bitmap GetItemCard(int atlasIndex, MascotKind kind)
         {
-            Bitmap[] cards = kind == MascotKind.Phoenix ? _phoenixCards : _dragonCards;
+            Bitmap[] cards = kind == MascotKind.Phoenix ? _phoenixCards : kind == MascotKind.Wukong ? _wukongCards : _dragonCards;
             if (cards[atlasIndex] == null) LoadIcons(kind);
             return cards[atlasIndex];
         }
 
         public Bitmap GetItemTab(int atlasIndex, MascotKind kind)
         {
-            Bitmap[] tabs = kind == MascotKind.Phoenix ? _phoenixTabs : _dragonTabs;
+            Bitmap[] tabs = kind == MascotKind.Phoenix ? _phoenixTabs : kind == MascotKind.Wukong ? _wukongTabs : _dragonTabs;
             if (tabs[atlasIndex] == null) LoadIcons(kind);
             return tabs[atlasIndex];
         }
@@ -1872,8 +1909,8 @@ namespace DesktopDragon3D
         // Cuts the sheet of 8 x 6 tiles and sharpens every picture at the size it is shown.
         private void LoadIcons(MascotKind kind)
         {
-            bool bird = kind == MascotKind.Phoenix;
-            using (Bitmap atlas = AssetLoader.LoadPng(bird ? "shop_icons_phoenix.png" : "shop_icons_atlas.png"))
+            bool bird = kind == MascotKind.Phoenix, ape = kind == MascotKind.Wukong;
+            using (Bitmap atlas = AssetLoader.LoadPng(bird ? "shop_icons_phoenix.png" : ape ? "shop_icons_wukong.png" : "shop_icons_atlas.png"))
             {
                 const int cols = 8;
                 int cell = atlas.Width / cols;
@@ -1885,8 +1922,8 @@ namespace DesktopDragon3D
                     {
                         g.DrawImage(atlas, new Rectangle(0, 0, cell, cell), new Rectangle(i % cols * cell, i / cols * cell, cell, cell), GraphicsUnit.Pixel);
                         g.Flush(FlushIntention.Sync);
-                        (bird ? _phoenixCards : _dragonCards)[i] = ScaledSpriteCache.ResizeAndSharpenArgb(tile, 80, 80, 0.28f);
-                        (bird ? _phoenixTabs : _dragonTabs)[i] = ScaledSpriteCache.ResizeAndSharpenArgb(tile, 22, 22, 0.22f);
+                        (bird ? _phoenixCards : ape ? _wukongCards : _dragonCards)[i] = ScaledSpriteCache.ResizeAndSharpenArgb(tile, 80, 80, 0.28f);
+                        (bird ? _phoenixTabs : ape ? _wukongTabs : _dragonTabs)[i] = ScaledSpriteCache.ResizeAndSharpenArgb(tile, 22, 22, 0.22f);
                     }
                 }
             }
@@ -1917,7 +1954,6 @@ namespace DesktopDragon3D
             foreach (GoatStageArt art in _goat.Values) art.Dispose();
             foreach (Bitmap b in _pikachuStars)
                 if (b != null) b.Dispose();
-            foreach (WukongStageArt art in _wukong.Values) art.Dispose();
             PictureSheet.Dispose(_wukongPortraits);
             PictureSheet.Dispose(_wukongFaces);
             foreach (Bitmap b in _pikachuPortraits)
@@ -1926,7 +1962,7 @@ namespace DesktopDragon3D
                 if (b != null) b.Dispose();
             foreach (PhoenixStageArt art in _phoenix.Values) art.Dispose();
             foreach (Bitmap b in _phoenixPortraits.Values) b.Dispose();
-            foreach (Bitmap[] set in new Bitmap[][] { _dragonCards, _dragonTabs, _phoenixCards, _phoenixTabs })
+            foreach (Bitmap[] set in new Bitmap[][] { _dragonCards, _dragonTabs, _phoenixCards, _phoenixTabs, _wukongCards, _wukongTabs })
                 foreach (Bitmap b in set)
                     if (b != null) b.Dispose();
             for (int i = 0; i < _dragonPortraits.Length; i++)

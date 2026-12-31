@@ -146,14 +146,14 @@ namespace DesktopDragon3D
         {
             float grown = PkArena.SizeOf(form);
             if (kind == MascotKind.Dragon) return 0.86f * grown;
-            return (kind == MascotKind.Phoenix ? 285f : 215f) / r.GetFlightBox().Height * grown;
+            return (kind == MascotKind.Phoenix ? 285f : 215f) / r.GetBodyBox().Height * grown;
         }
 
         // From the middle of the body to the head, on which the pictures hang. side: 1 looks to the right, -1 to the left.
         public static PointF HeadFrom(Dragon3DRenderer r, float side, float scale)
         {
             if (r.Kind == MascotKind.Dragon) return new PointF(side * 74f * scale, -10f * scale);
-            RectangleF box = r.GetFlightBox();
+            RectangleF box = r.GetBodyBox();
             return new PointF(-side * (box.Left + box.Right) * 0.5f * scale, -(box.Top + box.Bottom) * 0.5f * scale);
         }
 
@@ -173,7 +173,8 @@ namespace DesktopDragon3D
             Color glow = SkillBook.GlowOf(skill, f.Gear.BreathCode);
             PointF m = f.Mouth;
             float z = f.Size;
-            if (skill.Toss > 0f) RockArt.Prepare(glow);
+            if (skill.Toss > 0f || skill.Staff) RockArt.Prepare(glow);
+            if (skill.Staff) { OnStaffCast(f, skill, glow); return; }
             if (skill.Shape == SkillShape.Aura)
             {
                 _fx.Burst(ToX(f.X), ToY(f.Y), kind, glow, 18, 300f, 34f * z);
@@ -224,6 +225,7 @@ namespace DesktopDragon3D
             int kind = KindOf(s);
             Color glow = GlowOf(s);
             float px = ToX(x), py = ToY(y), z = s.Size, radius = s.Radius;
+            if (skill.Staff) { OnStaffLanded(s, x, y); return; }
             switch (skill.Shape)
             {
                 case SkillShape.Bolt:
@@ -277,6 +279,7 @@ namespace DesktopDragon3D
             _fx.Step(dt);
             _low.Step(dt);
             StepGoat(dt);
+            StepStaffs(dt);
             for (int i = _marks.Count - 1; i >= 0; i--)
             {
                 _marks[i].Life -= dt;
@@ -298,7 +301,7 @@ namespace DesktopDragon3D
         {
             get
             {
-                if (Arena.Shots.Count > 0 || _marks.Count > 0 || _fx.Particles.Count > 0) return true;
+                if (Arena.Shots.Count > 0 || _marks.Count > 0 || _planted.Count > 0 || _fx.Particles.Count > 0) return true;
                 foreach (PkFighter f in Arena.Fighters) if (f.Alive && (f.StunLeft > 0f || f.TossLeft > 0f)) return true;
                 foreach (Words w in _words.Values) if (w.Seen) return true;
                 return false;
@@ -310,6 +313,7 @@ namespace DesktopDragon3D
         private static int FlameKind(PkFighter f) { return SkillBook.FlameOf(f.Skill(0), f.Gear.BreathCode); }
         private static Color ShieldGlow(PkFighter f) { return SkillBook.GlowOf(f.Skill(2), f.Gear.BreathCode); }
         private static int KindOf(PkShot s) { return SkillBook.FlameOf(s.Skill, s.Owner.Gear.BreathCode); }
+        private static Color GlowOf(PkFighter f) { return SkillBook.GlowOf(f.Skill(0), f.Gear.BreathCode); }
         private static Color GlowOf(PkShot s) { return SkillBook.GlowOf(s.Skill, s.Owner.Gear.BreathCode); }
 
         private static float ShieldPower(PkFighter f)
@@ -341,7 +345,8 @@ namespace DesktopDragon3D
             if (InChain(f)) _fx.ChainFire(x, y + 8f * s, 84f * s, Math.Min(1f, f.RootLeft * 5f), 0, Color.FromArgb(255, 96, 40));
             else if (f.RootLeft > 0f) _fx.Bonds(x, y + 6f * s, 74f * s, Math.Min(1f, f.RootLeft * 5f), 1, Color.FromArgb(255, 140, 40), 2);
             Horns(f, x, y, s, false);
-            if (f.DashLeft > 0f && f.Lap == null) _fx.Flames(x - f.Facing * 30f * s, y + 20f * s, 110f * s, 1f, FlameKind(f), 1);
+            if (f.DashLeft > 0f && f.Kind == MascotKind.Wukong) _fx.CloudRush(x, y, 88f * s, f.DashVX, f.DashVY, GlowOf(f));
+            else if (f.DashLeft > 0f && f.Lap == null) _fx.Flames(x - f.Facing * 30f * s, y + 20f * s, 110f * s, 1f, FlameKind(f), 1);
         }
 
         private void Warnings()
@@ -353,7 +358,8 @@ namespace DesktopDragon3D
                 if (s.Skill.Shape == SkillShape.Orbit) _low.Ring(SeenX(s.X), SeenY(s.Y), s.Range * 2.38f * K, GlowOf(s), 0.30f * Math.Min(1f, s.Age * 3f) * Math.Min(1f, (s.Life - s.Age) * 5f));
                 if (s.Skill.Shape != SkillShape.Blast) continue;
                 float t = Math.Min(1f, s.Age / Math.Max(0.05f, s.Life));
-                if (s.Skill.Toss > 0f) _low.Cracks(SeenX(s.X), SeenY(s.Y), s.Radius * K, t, GlowOf(s), s.Seed);
+                if (s.Skill.Staff) StaffWarning(s, t);
+                else if (s.Skill.Toss > 0f) _low.Cracks(SeenX(s.X), SeenY(s.Y), s.Radius * K, t, GlowOf(s), s.Seed);
                 else _low.Warning(SeenX(s.X), SeenY(s.Y), s.Radius * K, t, KindOf(s), GlowOf(s));
             }
         }
@@ -400,7 +406,8 @@ namespace DesktopDragon3D
             {
                 float x = SeenX(s.X), y = SeenY(s.Y);
                 GoatFire(s);
-                if (s.Skill.Shape == SkillShape.Bolt) _fx.FireBall(x, y, (float)Math.Atan2(s.VY * Ky, s.VX * Kx), s.Radius * 0.82f * K, KindOf(s), GlowOf(s), s.Age, s.Seed);
+                if (s.Skill.Shape == SkillShape.Bolt && s.Skill.Staff) _fx.StaffWave(x, y, (float)Math.Atan2(s.VY * Ky, s.VX * Kx), s.Radius * 1.75f * K, GlowOf(s), s.Age, s.Seed);
+                else if (s.Skill.Shape == SkillShape.Bolt) _fx.FireBall(x, y, (float)Math.Atan2(s.VY * Ky, s.VX * Kx), s.Radius * 0.82f * K, KindOf(s), GlowOf(s), s.Age, s.Seed);
                 else if (s.Skill.Shape == SkillShape.Net) _fx.Web(x, y, s.Radius * 0.75f * K, s.Age * 9f, Math.Min(1f, 0.10f + 0.75f * s.Age / Math.Max(0.1f, s.Life)), 1f, KindOf(s), GlowOf(s), s.Seed);
                 else if (s.Skill.Shape == SkillShape.Fork) _fx.Ray(x, y, (float)Math.Atan2(s.VY * Ky, s.VX * Kx), s.Radius * (s.Half ? 0.8f : 1f) * K, Math.Min(7.5f * s.Radius, 40f + s.Age * (s.Half ? s.Skill.ForkSpeed : s.Skill.Speed)) * K, s.Half, KindOf(s), GlowOf(s), s.Age, s.Seed);
                 else if (s.Skill.Shape == SkillShape.Orbit) for (int i = 0; i < s.Skill.Count; i++) _fx.Star(TrailOf(s, i), s.Radius * K, KindOf(s), GlowOf(s), i, PkArena.StarPower(s, s.Age));
@@ -429,6 +436,7 @@ namespace DesktopDragon3D
             foreach (PkShot s in Arena.Shots)
             {
                 float x = SeenX(s.X), y = SeenY(s.Y);
+                if (s.Skill.Staff) continue;
                 if (s.Skill.Shape == SkillShape.Bolt) _fx.FireBallHeart(x, y, s.Radius * 0.82f * K, GlowOf(s), s.Age);
                 else if (s.Skill.Shape == SkillShape.Fork) _fx.FireBallHeart(x, y, s.Radius * (s.Half ? 0.62f : 0.85f) * K, GlowOf(s), 1f);
                 else if ((s.Skill.Shape == SkillShape.Lock && !s.Flying) || (s.Skill.Shape == SkillShape.Beam && !s.Pouring)) _fx.GatherHeart(x, y, Math.Min(1f, s.Age / Math.Max(0.05f, s.Skill.Delay)), s.Radius * K, GlowOf(s));
@@ -473,8 +481,10 @@ namespace DesktopDragon3D
         public void DrawFire(Graphics g, LayeredCanvas canvas, bool withMascots)
         {
             if (withMascots) foreach (PkFighter f in Arena.Fighters) GoatFront(f, g, canvas);
+            DrawStaffs(canvas);
             _fx.Draw(g, canvas, CamX, CamY, true, delegate
             {
+                StaffLight();
                 if (withMascots) foreach (PkFighter f in Arena.Fighters) InFront(f);
                 Flying();
             }, Hearts);

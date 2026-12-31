@@ -1041,7 +1041,7 @@ namespace DesktopDragon3D
             _follow = AddSwitch("Bay theo chuột", ref y, delegate { _state.FollowMouseMode = !_state.FollowMouseMode; });
             _nest = AddSwitch("Hiện tổ mây", ref y, delegate { _state.NestHidden = !_state.NestHidden; });
             _score = AddSwitch("Hiện điểm dưới tổ mây", ref y, delegate { _state.ShowHudAlways = !_state.ShowHudAlways; });
-            _fire = AddSwitch("Giữ con lăn chuột để phun lửa", ref y, delegate { _state.MiddleDragFireEnabled = !_state.MiddleDragFireEnabled; });
+            _fire = AddSwitch("Giữ con lăn chuột để tấn công", ref y, delegate { _state.MiddleDragFireEnabled = !_state.MiddleDragFireEnabled; });
             _smooth = AddSwitch("", ref y, delegate { _state.TargetFpsMode = _state.TargetFpsMode == 0 ? 1 : 0; });
             _startup = AddSwitch("Mở cùng Windows", ref y, ToggleStartup);
 

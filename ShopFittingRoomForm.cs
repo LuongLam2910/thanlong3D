@@ -29,7 +29,7 @@ namespace DesktopDragon3D
         private double _time = 0.0;
         private const float HeadPlace = 0.475f;     // where the dragon's head hovers, so that its tail stays inside too
         private float _backOff = 0.0f;      // 0..1, how far a mascot other than the dragon has moved back to make room for its fire
-        private string _tryingLabel = "giữ chuột và kéo trong khung để phun lửa";
+        private string _tryingLabel = "giữ chuột và kéo trong khung để tung chiêu";
 
         public DragonFittingStageControl(DragonStateData state, DragonAssetBundle assets)
         {
@@ -220,7 +220,7 @@ namespace DesktopDragon3D
         public void ResetToActualEquipped()
         {
             _previewLoadout = _state.GetLoadout(_mascot);
-            _tryingLabel = "bấm một món để mặc thử, kéo chuột để phun lửa";
+            _tryingLabel = _mascot == MascotKind.Wukong ? "bấm một món để mặc thử, kéo chuột để vung gậy" : "bấm một món để mặc thử, kéo chuột để phun lửa";
             _previewSleeping = false;
         }
 
@@ -1263,7 +1263,7 @@ namespace DesktopDragon3D
             _fittingStage = new DragonFittingStageControl(_state, _assets);
             _stageContainer.Controls.Add(_fittingStage);
 
-            _btnTestFire = MakeFlatBtn("Thử phun lửa", new Point(0, 0), new Size(110, 28), Color.FromArgb(128, 52, 24));
+            _btnTestFire = MakeFlatBtn("Thử tấn công", new Point(0, 0), new Size(110, 28), Color.FromArgb(128, 52, 24));
             _btnTestFire.Click += delegate { _fittingStage.TriggerPreviewBreath(); };
             _stageContainer.Controls.Add(_btnTestFire);
 
