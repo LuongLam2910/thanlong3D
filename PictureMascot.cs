@@ -12,22 +12,25 @@ namespace DesktopDragon3D
     // =========================================================================
     internal static class PictureSheet
     {
-        public static Bitmap[] Load(string name, int perRow, int count)
+        public static Bitmap[] Load(string name, int perRow, int count) { return Load(name, perRow, count, 0); }
+
+        // rows: for pictures that are not square; 0 = they are.
+        public static Bitmap[] Load(string name, int perRow, int count, int rows)
         {
             Bitmap[] pictures = new Bitmap[count];
             using (Bitmap color = AssetLoader.LoadPng(name + ".jpg"))
             using (Bitmap alpha = AssetLoader.LoadPng(name + "_alpha.png"))
             {
-                int side = color.Width / perRow;
-                int[] c = new int[side * side], a = new int[side * side];
+                int side = color.Width / perRow, high = rows > 0 ? color.Height / rows : side;
+                int[] c = new int[side * high], a = new int[side * high];
                 for (int i = 0; i < count; i++)
                 {
-                    Rectangle cell = new Rectangle(i % perRow * side, i / perRow * side, side, side);
+                    Rectangle cell = new Rectangle(i % perRow * side, i / perRow * high, side, high);
                     Copy(color, cell, c, false);
                     Copy(alpha, cell, a, false);
                     for (int p = 0; p < c.Length; p++) c[p] = (a[p] & 0xFF) << 24 | c[p] & 0xFFFFFF;
-                    pictures[i] = new Bitmap(side, side, PixelFormat.Format32bppArgb);
-                    Copy(pictures[i], new Rectangle(0, 0, side, side), c, true);
+                    pictures[i] = new Bitmap(side, high, PixelFormat.Format32bppArgb);
+                    Copy(pictures[i], new Rectangle(0, 0, side, high), c, true);
                 }
             }
             return pictures;
@@ -66,7 +69,8 @@ namespace DesktopDragon3D
     // =========================================================================
     // A MASCOT MADE OF WHOLE PICTURES, exactly as they were supplied: nothing is bent or redrawn. It stands while it
     // stays in one place and runs when it moves; going to the left the whole picture is mirrored around its middle.
-    // All pictures are square, face right and have the feet at the same height; places in them count from 0 to 1.
+    // All pictures face right and have the feet at the same height; places in them count from 0 to 1. A picture may be
+    // wider than it is high: then what is added lies on the right, and places in it go on beyond 1.
     // Fire, particles and sleep bubbles come from the dragon.
     // =========================================================================
     internal abstract class PictureRenderer : Dragon3DRenderer
@@ -100,6 +104,10 @@ namespace DesktopDragon3D
 
         // The picture to show now; slot: a number of its own; box: the part of it that is not empty.
         protected abstract Bitmap PickPicture(out int slot, out RectangleF box);
+
+        // The room the picture shown now takes, for the window around it.
+        protected virtual RectangleF ShownArea { get { return FlightArea; } }
+        protected virtual bool BubblesInPicture { get { return false; } }     // it already shows that it sleeps
 
         // How fast the legs go, 1 = as the pictures were made. moving: pixels per second it covers.
         protected virtual float Pace(float moving, float speed, float side) { return 1f; }
@@ -224,14 +232,14 @@ namespace DesktopDragon3D
             Jy[0] = headY;
             Jang[0] = headAng;
             PublishBodyPoints(scale, jointCount);
-            StepSleepBubbles(dt, headX, headY - (JointY - TopY) * FramePx * scale, scale);
+            if (!BubblesInPicture) StepSleepBubbles(dt, headX, headY - (JointY - TopY) * FramePx * scale, scale);
             StepParticles(dt, realm, scale, speed, jointCount);
         }
 
         // Points the overlay window centers itself on; embers rise from them too.
         private void PublishBodyPoints(float scale, int jointCount)
         {
-            RectangleF box = GetFlightBox();
+            RectangleF box = Around(ShownArea);
             for (int i = 1; i < jointCount; i++)
             {
                 if (i == 1) { Jx[i] = Jx[0]; Jy[i] = Jy[0] + box.Top * scale; }
@@ -285,7 +293,8 @@ namespace DesktopDragon3D
             PointF a = Place(box.Left, box.Top, side, x, y), b = Place(box.Right, box.Top, side, x, y);
             PointF c = Place(box.Right, box.Bottom, side, x, y), d = Place(box.Left, box.Bottom, side, x, y);
             float um = tex.Width - 1.001f, vm = tex.Height - 1.001f;
-            float u0 = box.Left * um, u1 = box.Right * um, v0 = box.Top * vm, v1 = box.Bottom * vm;
+            float wide = picture.Width / (float)picture.Height;
+            float u0 = box.Left / wide * um, u1 = box.Right / wide * um, v0 = box.Top * vm, v1 = box.Bottom * vm;
             RasterizeTexturedTri(a.X, a.Y, u0, v0, b.X, b.Y, u1, v0, c.X, c.Y, u1, v1, tex, clipW, clipH);
             RasterizeTexturedTri(a.X, a.Y, u0, v0, c.X, c.Y, u1, v1, d.X, d.Y, u0, v1, tex, clipW, clipH);
         }
@@ -333,13 +342,14 @@ namespace DesktopDragon3D
         // Pre-shrunk copy close to the size on screen, so the outline stays crisp without flickering.
         private PremulTextureBuffer GetMip(int slot, Bitmap picture, float side)
         {
-            int level = Math.Max(0, Math.Min(16, (int)Math.Floor(4.0 * Math.Log(picture.Width / Math.Max(1.0, side), 2.0))));
+            int level = Math.Max(0, Math.Min(16, (int)Math.Floor(4.0 * Math.Log(picture.Height / Math.Max(1.0, side), 2.0))));
             int key = slot << 8 | level;
             PremulTextureBuffer buf;
             if (_mips.TryGetValue(key, out buf)) return buf;
             if (_mips.Count > MipsKept) _mips.Clear();
-            int size = Math.Max(8, (int)Math.Round(picture.Width * Math.Pow(2.0, -level / 4.0)));
-            using (Bitmap small = ScaledSpriteCache.ResizeHq(picture, size, size)) buf = new PremulTextureBuffer(small);
+            float shrink = (float)Math.Pow(2.0, -level / 4.0);
+            int w = Math.Max(8, (int)Math.Round(picture.Width * shrink)), h = Math.Max(8, (int)Math.Round(picture.Height * shrink));
+            using (Bitmap small = ScaledSpriteCache.ResizeHq(picture, w, h)) buf = new PremulTextureBuffer(small);
             _mips[key] = buf;
             return buf;
         }

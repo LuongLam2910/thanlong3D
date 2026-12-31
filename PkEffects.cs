@@ -72,6 +72,7 @@ namespace DesktopDragon3D
 
         public void FireBall(float x, float y, float angle, float r, int kind, Color glow, float age, int seed)
         {
+            if (Volt.Is(kind)) { VoltBall(x, y, angle, r, glow, age, seed); return; }
             float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle), back = angle + (float)Math.PI;
             float grow = Math.Min(1f, 0.45f + age * 6f);
             r *= grow;
@@ -160,6 +161,7 @@ namespace DesktopDragon3D
         // Two burning wings folded around the body. power fades as the shield wears off.
         public void Wings(float x, float y, float size, float power, int kind, Color glow, bool behind)
         {
+            if (Volt.Is(kind)) { VoltArmour(x, y, size, power, glow, behind); return; }
             if (behind)
             {
                 _lights.Add(LightBatch.Disc, x, y, size * 3.4f, size * 3.4f, 0f, glow, 0.42f * power);
@@ -184,6 +186,7 @@ namespace DesktopDragon3D
 
         public void Gather(float x, float y, float angle, float t, float reach, float radius, int kind, Color glow, float power)
         {
+            if (Volt.Is(kind)) { VoltGather(x, y, angle, t, reach, radius, glow, power); return; }
             // Light is drawn into the mouth from all sides and grows brighter.
             for (int i = 0; i < 11; i++)
             {
@@ -228,6 +231,7 @@ namespace DesktopDragon3D
         // left: seconds until it dies down. trail: it hangs behind something that flies, so it begins with nothing.
         public void Torrent(float x, float y, float angle, float age, float left, float reach, float radius, int kind, Color glow, bool trail = false)
         {
+            if (Volt.Is(kind)) { VoltTorrent(x, y, angle, age, left, reach, radius, glow); return; }
             float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
             float open = Math.Min(1f, age / 0.16f), shut = Math.Min(1f, left / 0.22f), power = open * shut;
             float len = reach * (0.15f + 0.85f * open), pulse = 1f + 0.06f * Wave(31.0, 0.0);
@@ -358,6 +362,7 @@ namespace DesktopDragon3D
         // Where the aimed shot has struck. gone: 0 just now .. 1 over.
         public void Flash(float x, float y, float r, float gone, int kind, Color glow, int seed)
         {
+            if (Volt.Is(kind)) { VoltFlash(x, y, r, gone, glow, seed); return; }
             float first = Math.Max(0f, 1f - gone / 0.30f), power = (1f - gone) * (1f - gone), wide = r * (2.2f + 5.5f * (float)Math.Sqrt(gone));
             _lights.Add(LightBatch.Disc, x, y, wide * 2.4f, wide * 2.4f, 0f, Deep(glow), power);
             _lights.Add(LightBatch.Rays, x, y, wide * 2.6f, wide * 2.6f, seed + gone * 0.8f, glow, 0.85f * power);
@@ -550,6 +555,7 @@ namespace DesktopDragon3D
 
         public void Burst(float x, float y, int kind, Color glow, int count, float speed, float size)
         {
+            if (Volt.Is(kind)) { VoltBurst(x, y, glow, count, size); Sparks(x, y, glow, count, speed * 1.5f); return; }
             for (int i = 0; i < count && Particles.Count < 420; i++)
             {
                 double a = (i + 1.7 * _rng.NextDouble()) * Math.PI * 2.0 / count;
@@ -644,6 +650,11 @@ namespace DesktopDragon3D
                         switch (skill.Shape)
                         {
                             case SkillShape.Bolt:
+                                if (skill.Spear)
+                                {
+                                    for (int i = -1; i <= 1; i++) fx.VoltSpear(s * (0.72f + 0.13f * i), s * (0.28f + 0.13f * i) + (i == 0 ? -s * 0.06f : s * 0.04f), -0.785f, s * (i == 0 ? 0.80f : 0.58f), s * (i == 0 ? 0.12f : 0.085f), glow, i + 2);
+                                    break;
+                                }
                                 int balls = Math.Min(3, skill.Count);
                                 for (int i = 0; i < balls; i++)
                                 {
@@ -682,6 +693,7 @@ namespace DesktopDragon3D
                             case SkillShape.Mirror:
                             case SkillShape.Herd: fx.GoatIcon(skill.Shape, s, kind, glow); break;
                             default:
+                                if (Volt.Is(kind)) { fx.VoltDash(s * 0.66f, s * 0.36f, -0.62f, s * 0.24f, glow); break; }
                                 for (int i = 0; i < 3; i++) fx.AddFlame(kind, i * 3, s * (0.36f + 0.10f * i), s * (0.70f - 0.17f * i), s * 0.66f, s * 0.24f, 2.62f, 240, size, size);
                                 break;
                         }
@@ -699,7 +711,7 @@ namespace DesktopDragon3D
                             for (int i = 0; i < skill.Count; i++) { PointF[] trail = IconTrail(s, i / (double)skill.Count); fx.StarHeart(trail[trail.Length - 1].X, trail[trail.Length - 1].Y, s * 0.062f, glow, i, 1f); }
                         }
                         if (skill.Shape == SkillShape.Dash) fx.Glow(s * 0.68f, s * 0.30f, s * 0.34f, Hot(glow, 0.6f), 0.9f);
-                        if (skill.Shape != SkillShape.Bolt) return;
+                        if (skill.Shape != SkillShape.Bolt || skill.Spear) return;
                         int balls = Math.Min(3, skill.Count);
                         for (int i = 0; i < balls; i++)
                         {

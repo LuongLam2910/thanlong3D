@@ -767,6 +767,135 @@ namespace DesktopDragon3D
             SpawnVolumetricBreathInternal(bCode, scale, baseVx, baseVy, count, null, 0f);
         }
 
+        // null: it breathes fire. Otherwise lightning of this colour, and no fire at all.
+        protected virtual Color? LightningOf(int breathCode)
+        {
+            int style = Volt.StyleOf(breathCode);
+            return style > 0 ? Volt.StyleColour(style) : (Color?)null;
+        }
+
+        private void SpawnLightningBreath(Color glow, float scale, int count, float chance)
+        {
+            float vfxScale = Math.Max(0.62f, scale), mx, my;
+            GetOpenJawsMouthWorldPos(scale, out mx, out my);
+            float cos = (float)Math.Cos(_lastBreathAimRad), sin = (float)Math.Sin(_lastBreathAimRad);
+            for (int i = 0; i < count; i++)
+            {
+                if (_rng.NextDouble() > 0.5) continue;
+                // Sparks jump off along the way and fly on.
+                float at = _lastBreathReach * (float)_rng.NextDouble(), speed = 160f + 260f * (float)_rng.NextDouble();
+                double a = _lastBreathAimRad + (_rng.NextDouble() - 0.5) * 2.2;
+                Particle3D p = new Particle3D();
+                p.X = mx + cos * at;
+                p.Y = my + sin * at;
+                p.VX = (float)Math.Cos(a) * speed;
+                p.VY = (float)Math.Sin(a) * speed;
+                p.IsBreath = p.IsEmberSpark = true;
+                p.Size = (2.0f + 2.2f * (float)_rng.NextDouble()) * vfxScale;
+                p.Life = p.MaxLife = 0.18f + 0.22f * (float)_rng.NextDouble();
+                p.MainColor = glow;
+                p.SubColor = Mix(glow, Color.White, 0.75f);
+                Particles.Add(p);
+            }
+            if (_rng.NextDouble() > 0.55 * chance) return;
+            Particle3D bolt = BuildFractalLightningParticle(mx, my, _lastBreathAimRad, _lastBreathReach, vfxScale, false);
+            bolt.MainColor = glow;
+            bolt.SubColor = Mix(glow, Color.White, 0.7f);
+            Particles.Add(bolt);
+        }
+
+        // The bolts that stay at the mouth as long as it goes on; they jump to a new shape all the time.
+        private void AddLightningBreath(float mx, float my, Color glow, float vfxScale, int style)
+        {
+            float cos = (float)Math.Cos(_lastBreathAimRad), sin = (float)Math.Sin(_lastBreathAimRad), len = _lastBreathReach, power = Math.Min(1f, _muzzleFlashHeat);
+            int beat = Volt.Beat(_animTime, 24.0);
+            Color core = Mix(glow, Color.White, style == 4 ? 0.8f : style == 3 ? 0.28f : 0.55f);
+            if (style > 0) { AddWornLightning(mx, my, cos, sin, len, core, glow, power, vfxScale, style, beat); return; }
+            for (int i = 0; i < 3; i++)
+            {
+                float side = (i - 1) * 16f * vfxScale;
+                PointF[] path = Volt.Path(mx, my, mx + cos * len - sin * side, my + sin * len + cos * side, 10, 0.055f + 0.02f * i, beat * 3 + i);
+                _lights.Beam(path, Volt.Taper(path.Length, (i == 1 ? 4.2f : 2.4f) * vfxScale, 1.2f * vfxScale), core, glow, power);
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                float at = len * (0.15f + 0.75f * Volt.Rnd(beat + i * 5)), turn = _lastBreathAimRad + (i % 2 == 0 ? 0.8f : -0.8f), far = (26f + 34f * Volt.Rnd(beat + i * 3)) * vfxScale;
+                float bx = mx + cos * at, by = my + sin * at;
+                PointF[] twig = Volt.Path(bx, by, bx + (float)Math.Cos(turn) * far, by + (float)Math.Sin(turn) * far, 4, 0.2f, beat * 7 + i);
+                _lights.Beam(twig, Volt.Taper(twig.Length, 1.7f * vfxScale, 0.4f * vfxScale), core, glow, 0.9f * power);
+            }
+            _lights.Add(LightBatch.Disc, mx + cos * len, my + sin * len, 90f * vfxScale, 90f * vfxScale, 0f, glow, 0.7f * power);
+            _lights.Add(LightBatch.Star, mx + cos * len, my + sin * len, 120f * vfxScale, 120f * vfxScale, beat, core, 0.8f * power);
+        }
+
+        private void Strand(float x0, float y0, float x1, float y1, int count, float wild, float from, float to, Color core, Color glow, float power, int seed)
+        {
+            PointF[] path = Volt.Path(x0, y0, x1, y1, count, wild, seed);
+            _lights.Beam(path, Volt.Taper(path.Length, from, to), core, glow, power);
+        }
+
+        // The four kinds of lightning from the shop, each with a shape of its own.
+        private void AddWornLightning(float mx, float my, float cos, float sin, float len, Color core, Color glow, float power, float k, int style, int beat)
+        {
+            float ex = mx + cos * len, ey = my + sin * len;
+            switch (style)
+            {
+                case 1:
+                    // A lance, as good as straight, with thorns on both sides.
+                    _lights.Beam(new PointF[] { new PointF(mx, my), new PointF(ex, ey) }, new float[] { 9f * k, 4f * k }, glow, glow, 0.75f * power);
+                    Strand(mx, my, ex, ey, 12, 0.022f, 5.5f * k, 2.6f * k, core, glow, power, beat);
+                    for (int i = 0; i < 10; i++)
+                    {
+                        float at = len * (0.10f + 0.085f * i), turn = _lastBreathAimRad + (i % 2 == 0 ? 0.62f : -0.62f), far = (24f + 34f * Volt.Rnd(beat + i * 3)) * k, bx = mx + cos * at, by = my + sin * at;
+                        Strand(bx, by, bx + (float)Math.Cos(turn) * far, by + (float)Math.Sin(turn) * far, 3, 0.16f, 2.2f * k, 0.4f * k, core, glow, 0.95f * power, beat * 5 + i);
+                    }
+                    break;
+                case 2:
+                    // Two strands that wind around each other and meet again at the end.
+                    for (int twin = 0; twin < 2; twin++)
+                    {
+                        const int steps = 22;
+                        PointF[] path = new PointF[steps + 1];
+                        for (int i = 0; i <= steps; i++)
+                        {
+                            float t = i / (float)steps, wide = 27f * k * (float)Math.Sin(Math.PI * Math.Min(1f, 0.06f + t * 0.94f));
+                            float off = (float)Math.Sin(t * 13.0 - _animTime * 17.0 + twin * Math.PI) * wide + (Volt.Rnd(beat * 7 + twin * 40 + i) - 0.5f) * 11f * k;
+                            path[i] = new PointF(mx + cos * len * t - sin * off, my + sin * len * t + cos * off);
+                        }
+                        _lights.Beam(path, Volt.Taper(steps + 1, 4.4f * k, 2.6f * k), core, glow, power);
+                    }
+                    Strand(mx, my, ex, ey, 10, 0.04f, 1.6f * k, 1.0f * k, core, glow, 0.8f * power, beat);
+                    break;
+                case 3:
+                    // A claw: five bolts that spread out, the middle one the longest.
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float turn = _lastBreathAimRad + (i - 2) * 0.17f, far = len * (1.05f - 0.10f * Math.Abs(i - 2)), tx = mx + (float)Math.Cos(turn) * far, ty = my + (float)Math.Sin(turn) * far;
+                        Strand(mx, my, tx, ty, 9, 0.065f, (i == 2 ? 5.2f : 3.8f) * k, 1.3f * k, core, glow, power, beat * 3 + i * 7);
+                        float fork = turn + (i < 2 ? -0.5f : 0.5f), mid = far * 0.62f, bx = mx + (float)Math.Cos(turn) * mid, by = my + (float)Math.Sin(turn) * mid;
+                        Strand(bx, by, bx + (float)Math.Cos(fork) * 60f * k, by + (float)Math.Sin(fork) * 60f * k, 4, 0.18f, 1.8f * k, 0.4f * k, core, glow, 0.9f * power, beat + i * 11);
+                    }
+                    break;
+                default:
+                    // The storm: a thick stream, and one bolt after the other that comes down on it from above.
+                    _lights.Beam(new PointF[] { new PointF(mx, my), new PointF(ex, ey) }, new float[] { 8f * k, 13f * k }, glow, glow, 0.7f * power);
+                    for (int i = 0; i < 3; i++) Strand(mx, my, ex - sin * (i - 1) * 22f * k, ey + cos * (i - 1) * 22f * k, 10, 0.06f, (i == 1 ? 5.4f : 2.8f) * k, 1.8f * k, core, glow, power, beat * 3 + i);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        double run = _animTime * 3.4 + i / 3.0;
+                        int turnNo = (int)run;
+                        float gone = (float)(run - turnNo), at = len * (0.30f + 0.72f * Volt.Rnd(turnNo * 3 + i)), px = mx + cos * at, py = my + sin * at, fade = (1f - gone) * power;
+                        Strand(px + (Volt.Rnd(turnNo + i * 5) - 0.5f) * 80f * k, py - 185f * k, px, py, 8, 0.08f, 2.4f * k, 5.0f * k, core, glow, fade, beat + i * 9);
+                        float ring = (30f + 110f * gone) * k;
+                        _lights.Add(LightBatch.Ring, px, py, ring, ring * 0.45f, 0f, core, 0.9f * fade);
+                        _lights.Add(LightBatch.Star, px, py, 110f * k, 110f * k, turnNo, core, fade);
+                    }
+                    break;
+            }
+            _lights.Add(LightBatch.Disc, ex, ey, 100f * k, 100f * k, 0f, glow, 0.75f * power);
+            _lights.Add(LightBatch.Star, ex, ey, 140f * k, 140f * k, beat, core, 0.8f * power);
+        }
+
         public float LastBreathAimRad { get { return _lastBreathAimRad; } }
 
         // While PK is on fire goes wherever the player aims, otherwise only where the jaws point naturally.
@@ -828,6 +957,9 @@ namespace DesktopDragon3D
             float mx, my;
             GetOpenJawsMouthWorldPos(scale, out mx, out my);
             UpdateLiveBreathAim(scale, aimTarget);
+
+            Color? volt = LightningOf(bCode);
+            if (volt.HasValue) { SpawnLightningBreath(volt.Value, scale, count, chance); return; }
 
             float aimRad = _lastBreathAimRad;
             float targetDist = _lastBreathReach;
@@ -1541,7 +1673,8 @@ namespace DesktopDragon3D
             float vfxScale = Math.Max(0.62f, scale);
             bool breathing = _muzzleFlashHeat > 0.08f && SleepBlend < 0.3f;
             float mx = 0f, my = 0f;
-            Color breath = BreathColour(activeBreathCode);
+            Color? volt = LightningOf(activeBreathCode);
+            Color breath = volt ?? BreathColour(activeBreathCode);
             if (breathing)
             {
                 GetOpenJawsMouthWorldPos(scale, out mx, out my);
@@ -1552,7 +1685,8 @@ namespace DesktopDragon3D
                 float cosA = (float)Math.Cos(_lastBreathAimRad), sinA = (float)Math.Sin(_lastBreathAimRad);
                 float coreLen = Math.Min(_lastBreathReach * 0.92f, 195f * vfxScale);
                 _lights.Add(LightBatch.Disc, mx + cosA * coreLen * 0.45f, my + sinA * coreLen * 0.45f, coreLen * 1.7f, 120f * vfxScale, _lastBreathAimRad, breath, 0.55f * _muzzleFlashHeat);
-                const int tongues = 8;
+                if (volt.HasValue) AddLightningBreath(mx, my, breath, vfxScale, Volt.StyleOf(activeBreathCode));
+                int tongues = volt.HasValue ? 0 : 8;
                 for (int k = 0; k < tongues; k++)
                 {
                     double run = _animTime * 4.6 + (double)k / tongues;
