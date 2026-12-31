@@ -68,29 +68,29 @@
 - **Máu, hồi sinh, tỷ số, Niết Bàn** là của phòng đấu, giống lúc đánh bằng lửa thường. Khiên đỡ được cả chiêu lẫn lửa thường. Phòng tắt **Cho phép đánh nhau** thì chiêu không gây sát thương.
 - **Sát thương chiêu** tính theo máu đầy của người tung: `Q` 15%, `W` 10%, `R` 50% (rồng: `W` 20%, `E` 10%; dê: `Q` 8% mỗi giây; Pikachu: `W` 12%). Hai bên máu bằng nhau thì đúng bằng chừng đó phần trăm máu đối thủ; giáp không giảm.
 - **Linh thú càng to, chiêu càng to và càng xa**, áp dụng cho mọi con. To gấp đôi thì chiêu rộng gấp đôi và xa gấp rưỡi, sát thương giữ nguyên; bù lại thân to cũng dễ bị trúng hơn. Cỡ tính theo sao và mục **Cỡ linh thú** trong `MENU`; ở võ đài chỉ tính theo sao.
-- Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 500 • 2★ 750 • 3★ 1.125 • 4★ 1.688 • 5★ 2.531, tự hồi 2% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Tung đủ bốn chiêu ngay khi hồi thì chừng 40 giây là cạn, khoảng 15 `Q`, 8 `W`, 5 `E`, 2 `R`.
+- Chiêu thứ n mở khi linh thú đạt n sao. **Mana theo sao**: 1★ 250 • 2★ 375 • 3★ 563 • 4★ 844 • 5★ 1.266, tự hồi 0,5% mỗi giây; nghỉ trong tổ 5 giây là đầy và không ai đánh được. Đánh dồn dập thì một bình được khoảng 10 `Q`, 5 `W`, 5 `E`, 2 `R` cộng lại, chừng 30 đến 40 giây.
 - **Võ đài Thiên Vân Đài**: bấm **Nơi đấu** bên phải thanh chiêu để sang sàn đấu rộng bằng 4 màn hình, có bản đồ nhỏ. Ở đó chỉ gặp bạn nào cũng sang võ đài, và máu theo cấp sao: 1★ 10.000 • 2★ 15.000 • 3★ 22.500 • 4★ 33.750 • 5★ 50.625, trang bị không cộng máu, công, giáp.
 
 | Phượng Hoàng | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
 | `Q` | **Liên Hoàn Hỏa Cầu**: 3 đợt cầu lửa, mỗi đợt 3 quả (5★: 5 quả), trúng hết mất 15% máu, phá khiên mạnh gấp rưỡi | 3% | 3 giây |
-| `W` | **Thiên La Hỏa Võng**: ném lưới lửa trói chân 1,5 giây (5★: 2 giây), mất 10% máu | 4,5% | 6 giây |
-| `E` | **Phượng Vũ Hộ Thể**: khiên bằng 30% máu trong 4 giây, chặn được trói chân | 9% | 9 giây |
-| `R` | **Phần Thiên Thần Diễm**: gồng nửa giây rồi phun luồng lửa cực dài trong 2 giây, trúng trọn mất 50% máu | 25% | 22,5 giây |
+| `W` | **Thiên La Hỏa Võng**: ném lưới lửa trói chân 1,5 giây (5★: 2 giây), mất 10% máu | 4% | 6 giây |
+| `E` | **Phượng Vũ Hộ Thể**: khiên bằng 30% máu trong 4 giây, chặn được trói chân | 6% | 9 giây |
+| `R` | **Phần Thiên Thần Diễm**: gồng nửa giây rồi phun luồng lửa cực dài trong 2 giây, trúng trọn mất 50% máu | 20% | 22,5 giây |
 
 | Thần Long | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
 | `Q` | **Song Long Phân Ảnh**: bắn một tia sáng; bấm `Q` lần nữa, trúng ai hoặc hết tầm thì tách thành 2 tia vuông góc sang hai bên. Mỗi người chỉ dính một lần, mất 15% máu | 3% | 3 giây |
-| `W` | **Tinh Tú Hoàn Vũ**: 3 ngôi sao (5★: 4 sao) xoay quanh rồng trong 4 giây, đứng trong vòng xoay suốt mất 20% máu, áp sát rồng thì không dính | 4,5% | 7 giây |
-| `E` | **Địa Long Chấn**: đất nứt rồi núi lửa phun trào, hất tung kẻ địch và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 9% | 8 giây |
-| `R` | **Thiên Long Phá Diệt**: khóa người gần con trỏ nhất, ngắm 1 giây (5★: 0,8 giây) rồi bắn luồng sức mạnh đuổi theo tới cùng, mất 50% máu; bị choáng lúc đang ngắm thì hỏng | 25% | 22,5 giây |
+| `W` | **Tinh Tú Hoàn Vũ**: 3 ngôi sao (5★: 4 sao) xoay quanh rồng trong 4 giây, đứng trong vòng xoay suốt mất 20% máu, áp sát rồng thì không dính | 4% | 7 giây |
+| `E` | **Địa Long Chấn**: đất nứt rồi núi lửa phun trào, hất tung kẻ địch và làm choáng 1 giây (5★: 1,25 giây), mất 10% máu | 6% | 8 giây |
+| `R` | **Thiên Long Phá Diệt**: khóa người gần con trỏ nhất, ngắm 1 giây (5★: 0,8 giây) rồi bắn luồng sức mạnh đuổi theo tới cùng, mất 50% máu; bị choáng lúc đang ngắm thì hỏng | 20% | 22,5 giây |
 
 | Xích Dương | Chiêu | Mana | Hồi chiêu |
 |:---:|:---|:---:|:---:|
-| `Q` | **Hỏa Đề Trường Lộ**: bấm để bật, bấm lần nữa để tắt. Chạy nhanh hơn 20% và để lại vệt lửa cháy 3 giây (5★: 3,5 giây) trên đường đi, ai đứng trong lửa mất 8% máu mỗi giây | 3% mỗi giây | 0,5 giây sau khi tắt |
-| `W` | **Hỏa Liên Khóa Địa**: dê tự chạy một vòng quanh chỗ con trỏ và thả xích; vòng khép lại thì ai ở trong bị trói chân 1,5 giây (5★: 2 giây), mất 10% máu. Dê bị choáng giữa chừng thì xích đứt | 4,5% | 7 giây |
-| `E` | **Kim Giác Hoàn Chiêu**: trong 1 giây (5★: 1,25 giây), cầu lửa, lưới, tia sáng, sấm cầu và đạn khóa bay trúng dê đều dội ngược về người tung, mạnh như cũ; ai phun luồng lửa dài vào dê thì tự mất máu. Không phản được: núi lửa, cú lao, sao xoay, chiêu của dê khác và lửa thường | 9% | 9 giây |
-| `R` | **Vạn Dương Bôn Đằng**: phân thân thành 4 đợt, mỗi đợt 5 con dê lửa (5★: 6 con) húc liên tục về phía con trỏ, đẩy lùi và làm chậm; trúng đủ 4 đợt mất 50% máu | 25% | 22,5 giây |
+| `Q` | **Hỏa Đề Trường Lộ**: bấm để bật, bấm lần nữa để tắt. Chạy nhanh hơn 20% và để lại vệt lửa cháy 3 giây (5★: 3,5 giây) trên đường đi, ai đứng trong lửa mất 8% máu mỗi giây | 1,5% mỗi giây | 0,5 giây sau khi tắt |
+| `W` | **Hỏa Liên Khóa Địa**: dê tự chạy một vòng quanh chỗ con trỏ và thả xích; vòng khép lại thì ai ở trong bị trói chân 1,5 giây (5★: 2 giây), mất 10% máu. Dê bị choáng giữa chừng thì xích đứt | 4% | 7 giây |
+| `E` | **Kim Giác Hoàn Chiêu**: trong 1 giây (5★: 1,25 giây), cầu lửa, lưới, tia sáng, sấm cầu và đạn khóa bay trúng dê đều dội ngược về người tung, mạnh như cũ; ai phun luồng lửa dài vào dê thì tự mất máu. Không phản được: núi lửa, cú lao, sao xoay, chiêu của dê khác và lửa thường | 6% | 9 giây |
+| `R` | **Vạn Dương Bôn Đằng**: phân thân thành 4 đợt, mỗi đợt 5 con dê lửa (5★: 6 con) húc liên tục về phía con trỏ, đẩy lùi và làm chậm; trúng đủ 4 đợt mất 50% máu | 20% | 22,5 giây |
 
 Pikachu có bộ chiêu sấm sét riêng, xem trên thanh chiêu trong app. Ngộ Không đang dùng chiêu tạm.
 

@@ -115,9 +115,9 @@ namespace DesktopDragon3D
     {
         public const int Slots = 4;
         private const float StarGrowth = 1.5f;              // mỗi sao gấp rưỡi sao trước
-        private const float FirstHp = 10000f, FirstMana = 500f;
-        // Mana các chiêu được chọn để tung đủ bốn chiêu ngay khi hồi, kể cả phần tự hồi này, thì chừng 15 Q, 6 đến 10 W, 5 E, 2 R là cạn bình.
-        public const float ManaRegen = 0.02f;               // phần mana tự hồi mỗi giây
+        private const float FirstHp = 10000f, FirstMana = 250f;
+        // Giá các chiêu: Q 3% (hồi chiêu nhanh hơn thì 2%, bật liên tục thì 1,5% mỗi giây), W 4%, E 6%, R 20%. 10 Q + 5 W + 5 E + 2 R là 120%, bằng một bình đầy và phần tự hồi trong 40 giây đánh.
+        public const float ManaRegen = 0.005f;              // phần mana tự hồi mỗi giây
         public const float NestMana = 0.2f;                 // nghỉ trong tổ: phần mana hồi mỗi giây
         public const float Regen = 0.01f;                   // phần máu tự hồi mỗi giây
         public const float FireTick = 0.125f;               // lửa thường và luồng lửa gây sát thương mỗi 1/8 giây
@@ -138,12 +138,12 @@ namespace DesktopDragon3D
                 Shape = SkillShape.Bolt, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 760f, Radius = 24f, Speed = 880f,
                 Count = 3, Spread = 7f, Volleys = 3, VolleyGap = 0.3f, AgainstShield = 1.5f, Glow = Flame, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Thiên La Hỏa Võng", Info = "Ném lưới lửa bung rộng: trói chân 1,5 giây, mất 10% máu. Người có khiên không bị trói.",
-                Shape = SkillShape.Net, Cooldown = 6f, Mana = 0.045f, Power = 0.10f, Range = 600f, Radius = 105f, Speed = 820f,
+                Shape = SkillShape.Net, Cooldown = 6f, Mana = 0.04f, Power = 0.10f, Range = 600f, Radius = 105f, Speed = 820f,
                 Root = 1.5f, Glow = Flame, Flame = 1, WearsBreath = true },
             new MascotSkill { Name = "Phượng Vũ Hộ Thể", Info = "Đôi cánh lửa bao quanh thân, tạo khiên bằng 30% máu trong 4 giây.",
-                Shape = SkillShape.Aura, Cooldown = 9f, Mana = 0.09f, Range = 0f, Shield = 0.30f, ShieldFor = 4f, Glow = Flame, Flame = 0, WearsBreath = true },
+                Shape = SkillShape.Aura, Cooldown = 9f, Mana = 0.06f, Range = 0f, Shield = 0.30f, ShieldFor = 4f, Glow = Flame, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Phần Thiên Thần Diễm", Info = "Gồng nửa giây rồi phun luồng lửa cực dài trong 2 giây, trúng trọn mất 50% máu. Lúc phun đứng yên và xoay chậm.",
-                Shape = SkillShape.Beam, Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 820f, Radius = 44f, Delay = 0.5f, Hold = 2f, Turn = 38f,
+                Shape = SkillShape.Beam, Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 820f, Radius = 44f, Delay = 0.5f, Hold = 2f, Turn = 38f,
                 Glow = Flame, Flame = 0, WearsBreath = true }
         };
 
@@ -171,13 +171,13 @@ namespace DesktopDragon3D
                 Shape = SkillShape.Fork, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 640f, Radius = 42f, Speed = 600f,
                 ForkRange = 400f, ForkSpeed = 760f, Glow = Flame, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Tinh Tú Hoàn Vũ", Info = "3 ngôi sao xoay quanh rồng trong 4 giây, sao quét trúng ai người đó mất máu. Đứng trong vòng xoay suốt thì mất 20% máu; áp sát rồng thì sao không chạm tới.",
-                Shape = SkillShape.Orbit, Cooldown = 7f, Mana = 0.045f, Power = 0.20f, Range = 250f, Radius = 26f, Count = 3, Hold = 4f, Period = 1.5f,
+                Shape = SkillShape.Orbit, Cooldown = 7f, Mana = 0.04f, Power = 0.20f, Range = 250f, Radius = 26f, Count = 3, Hold = 4f, Period = 1.5f,
                 Glow = Flame, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Địa Long Chấn", Info = "Mặt đất nứt ra, hơn nửa giây sau núi lửa phun trào: hất tung kẻ địch và làm choáng 1 giây, mất 10% máu.",
-                Shape = SkillShape.Blast, Cooldown = 8f, Mana = 0.09f, Power = 0.10f, Range = 640f, Radius = 130f, Delay = 0.6f, Stun = 1f, Toss = 150f,
+                Shape = SkillShape.Blast, Cooldown = 8f, Mana = 0.06f, Power = 0.10f, Range = 640f, Radius = 130f, Delay = 0.6f, Stun = 1f, Toss = 150f,
                 Glow = Flame, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Thiên Long Phá Diệt", Info = "Khóa người gần con trỏ nhất, đứng yên ngắm 1 giây rồi bắn luồng sức mạnh khổng lồ đuổi theo tới cùng, mất 50% máu. Đang ngắm mà bị choáng thì hỏng.",
-                Shape = SkillShape.Lock, Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 1500f, Radius = 60f, Speed = 1150f, Delay = 1f,
+                Shape = SkillShape.Lock, Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 1500f, Radius = 60f, Speed = 1150f, Delay = 1f,
                 Glow = Flame, Flame = 0, WearsBreath = true }
         };
 
@@ -206,15 +206,15 @@ namespace DesktopDragon3D
         private static readonly MascotSkill[] Goat = new MascotSkill[]
         {
             new MascotSkill { Name = "Hỏa Đề Trường Lộ", Info = "Bật lên thì chạy nhanh hơn 20% và để lại vệt lửa cháy 3 giây trên đường đi. Ai đứng trong lửa mất 8% máu mỗi giây. Bấm Q lần nữa để tắt.",
-                Shape = SkillShape.Trail, Cooldown = 0.5f, Mana = 0.03f, Power = 0.08f, Range = 0f, Radius = 46f, Hold = 3f, Haste = 0.20f,
+                Shape = SkillShape.Trail, Cooldown = 0.5f, Mana = 0.015f, Power = 0.08f, Range = 0f, Radius = 46f, Hold = 3f, Haste = 0.20f,
                 Glow = Crimson, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Hỏa Liên Khóa Địa", Info = "Dê tự chạy một vòng quanh chỗ con trỏ và thả xích lửa. Vòng khép lại, ai ở trong bị trói chân 1,5 giây, mất 10% máu. Người có khiên không bị trói; dê bị choáng giữa chừng thì xích đứt.",
-                Shape = SkillShape.Lap, Cooldown = 7f, Mana = 0.045f, Power = 0.10f, Range = 520f, Radius = 150f, Speed = 1500f, Root = 1.5f,
+                Shape = SkillShape.Lap, Cooldown = 7f, Mana = 0.04f, Power = 0.10f, Range = 520f, Radius = 150f, Speed = 1500f, Root = 1.5f,
                 Glow = Crimson, Flame = 0, WearsBreath = true },
             new MascotSkill { Name = "Kim Giác Hoàn Chiêu", Info = "Trong 1 giây, cầu lửa, lưới, tia sáng và đạn khóa bay trúng dê đều dội ngược về người tung, mạnh như cũ. Ai phun luồng lửa dài vào dê thì tự mất máu.",
-                Shape = SkillShape.Mirror, Cooldown = 9f, Mana = 0.09f, Range = 0f, Hold = 1f, Glow = Color.FromArgb(255, 206, 92), Flame = 0 },
+                Shape = SkillShape.Mirror, Cooldown = 9f, Mana = 0.06f, Range = 0f, Hold = 1f, Glow = Color.FromArgb(255, 206, 92), Flame = 0 },
             new MascotSkill { Name = "Vạn Dương Bôn Đằng", Info = "Phân thân thành 4 đợt, mỗi đợt 5 con dê lửa, húc liên tục về phía con trỏ. Mỗi đợt húc một người một lần: đẩy lùi, làm chậm. Trúng đủ 4 đợt mất 50% máu.",
-                Shape = SkillShape.Herd, Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 900f, Radius = 34f, Speed = 1050f, Count = 5, Volleys = 4, VolleyGap = 0.45f,
+                Shape = SkillShape.Herd, Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 900f, Radius = 34f, Speed = 1050f, Count = 5, Volleys = 4, VolleyGap = 0.45f,
                 Slow = 0.25f, SlowFor = 0.6f, Push = 40f, Glow = Crimson, Flame = 0, WearsBreath = true }
         };
 
@@ -250,13 +250,13 @@ namespace DesktopDragon3D
                 Shape = SkillShape.Bolt, Cooldown = 3f, Mana = 0.03f, Power = 0.15f, Range = 780f, Radius = 24f, Speed = 960f,
                 Count = 2, Spread = 8f, Volleys = 3, VolleyGap = 0.24f, Slow = 0.25f, SlowFor = 1.2f, Glow = Thunder, Flame = 6, WearsBreath = true },
             new MascotSkill { Name = "Điện Quang Thiểm", Info = "Hóa tia chớp lao nhanh về phía con trỏ: húc trúng mất 12% máu, choáng 0,5 giây và tăng tốc.",
-                Shape = SkillShape.Dash, Cooldown = 6.5f, Mana = 0.06f, Power = 0.12f, Range = 440f, Radius = 46f, Speed = 1420f,
+                Shape = SkillShape.Dash, Cooldown = 6.5f, Mana = 0.04f, Power = 0.12f, Range = 440f, Radius = 46f, Speed = 1420f,
                 Stun = 0.5f, Haste = 0.25f, HasteFor = 2.5f, Glow = VoltCyan, Flame = 6, WearsBreath = true },
             new MascotSkill { Name = "Lôi Giáp Hộ Thân", Info = "Tụ điện quang quanh thân, tạo khiên bằng 26% máu trong 4 giây và tăng tốc 22%.",
-                Shape = SkillShape.Aura, Cooldown = 9f, Mana = 0.085f, Range = 0f, Shield = 0.26f, ShieldFor = 4f, Haste = 0.22f, HasteFor = 3.5f,
+                Shape = SkillShape.Aura, Cooldown = 9f, Mana = 0.06f, Range = 0f, Shield = 0.26f, ShieldFor = 4f, Haste = 0.22f, HasteFor = 3.5f,
                 Glow = Thunder, Flame = 6, WearsBreath = true },
             new MascotSkill { Name = "Thập Vạn Vôn Thần Lôi", Info = "Gồng nửa giây rồi phóng luồng Thần Lôi cực dài trong 2 giây, trúng trọn mất 50% máu.",
-                Shape = SkillShape.Beam, Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 860f, Radius = 48f, Delay = 0.45f, Hold = 2f, Turn = 44f,
+                Shape = SkillShape.Beam, Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 860f, Radius = 48f, Delay = 0.45f, Hold = 2f, Turn = 44f,
                 Glow = Thunder, Flame = 6, WearsBreath = true }
         };
 
@@ -289,13 +289,13 @@ namespace DesktopDragon3D
             return new MascotSkill[]
             {
                 new MascotSkill { Name = "Chiêu 1 (tạm)", Info = "Phun một viên lửa bay thẳng, mất 15% máu.", Shape = SkillShape.Bolt,
-                    Cooldown = 2f, Mana = 0.025f, Power = 0.15f, Range = 780f, Radius = 30f, Speed = 900f, Glow = glow, Flame = flame },
+                    Cooldown = 2f, Mana = 0.02f, Power = 0.15f, Range = 780f, Radius = 30f, Speed = 900f, Glow = glow, Flame = flame },
                 new MascotSkill { Name = "Chiêu 2 (tạm)", Info = "Gọi lửa giáng xuống một vùng, làm chậm và mất 10% máu.", Shape = SkillShape.Blast,
                     Cooldown = 4.5f, Mana = 0.04f, Power = 0.10f, Range = 620f, Radius = 130f, Delay = 0.55f, Slow = 0.35f, SlowFor = 1.5f, Glow = glow, Flame = flame },
                 new MascotSkill { Name = "Chiêu 3 (tạm)", Info = "Lao nhanh về phía con trỏ, húc trúng mất 10% máu.", Shape = SkillShape.Dash,
-                    Cooldown = 7f, Mana = 0.08f, Power = 0.10f, Range = 360f, Radius = 40f, Speed = 1300f, Glow = glow, Flame = flame },
+                    Cooldown = 7f, Mana = 0.06f, Power = 0.10f, Range = 360f, Radius = 40f, Speed = 1300f, Glow = glow, Flame = flame },
                 new MascotSkill { Name = "Chiêu 4 (tạm)", Info = "Chiêu cuối: vụ nổ lớn, làm choáng và mất 50% máu.", Shape = SkillShape.Blast,
-                    Cooldown = 22.5f, Mana = 0.25f, Power = 0.50f, Range = 700f, Radius = 230f, Delay = 0.95f, Stun = 0.7f, Glow = glow, Flame = flame }
+                    Cooldown = 22.5f, Mana = 0.20f, Power = 0.50f, Range = 700f, Radius = 230f, Delay = 0.95f, Stun = 0.7f, Glow = glow, Flame = flame }
             };
         }
 
@@ -311,7 +311,7 @@ namespace DesktopDragon3D
             return Wukong[slot];
         }
 
-        // Máu đầy và mana đầy ở mỗi cấp sao: 10000 và 500, rồi 15000 và 750, 22500 và 1125...
+        // Máu đầy và mana đầy ở mỗi cấp sao: 10000 và 250, rồi 15000 và 375, 22500 và 563...
         public static int HpOf(int star) { return (int)Math.Round(FirstHp * Math.Pow(StarGrowth, star - 1), MidpointRounding.AwayFromZero); }
         public static int ManaOf(int star) { return (int)Math.Round(FirstMana * Math.Pow(StarGrowth, star - 1), MidpointRounding.AwayFromZero); }
 
